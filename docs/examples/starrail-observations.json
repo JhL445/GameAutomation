@@ -1,0 +1,94 @@
+[
+  {
+    "schema": "gameautomation.observation.v1",
+    "game_schema": "starrail.observation.v1",
+    "source": {
+      "session_id": "example",
+      "frame_id": 1,
+      "captured_ns": 1000,
+      "game": "starrail",
+      "client_size": [
+        1920,
+        1080
+      ],
+      "client_rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "dpi": 96,
+      "is_foreground": false,
+      "source": "synthetic"
+    },
+    "scene": "LOADING",
+    "status": "loading",
+    "detail": "full",
+    "facts": {},
+    "elements": [],
+    "issues": [],
+    "elapsed_ms": 0
+  },
+  {
+    "schema": "gameautomation.observation.v1",
+    "game_schema": "starrail.observation.v1",
+    "source": {
+      "session_id": "example",
+      "frame_id": 2,
+      "captured_ns": 2000,
+      "game": "starrail",
+      "client_size": [
+        1920,
+        1080
+      ],
+      "client_rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "dpi": 96,
+      "is_foreground": false,
+      "source": "synthetic"
+    },
+    "scene": "DAILY_TRAINING",
+    "status": "ok",
+    "detail": "full",
+    "facts": {
+      "activity": {
+        "current": 0,
+        "track_end": 500
+      },
+      "refresh_in_minutes": 120,
+      "task_scope": "fully_visible_only",
+      "clipped_card_visible": true,
+      "tasks": [
+        {
+          "title": "登录游戏",
+          "progress": {
+            "current": 1,
+            "target": 1
+          },
+          "reward_activity": 100,
+          "status_text": "领取",
+          "button": "领取",
+          "status_box_client": [
+            200,
+            800,
+            260,
+            830
+          ],
+          "box_client": [
+            160,
+            380,
+            430,
+            860
+          ]
+        }
+      ]
+    },
+    "elements": [],
+    "issues": [],
+    "elapsed_ms": 0
+  }
+]

@@ -1,0 +1,12 @@
+# Example only. Set your installation path in the launcher.
+name: 绝区零
+subtitle: Zenless Zone Zero
+order: 30
+executable: 'C:\Example\Zenless Zone Zero\games\ZenlessZoneZero Game\ZenlessZoneZero.exe'
+mode: steam
+steam_app_id: 4162040
+window_class: UnityWndClass
+monitor: secondary
+placement: window
+unity_monitor: auto
+timeout_seconds: 240

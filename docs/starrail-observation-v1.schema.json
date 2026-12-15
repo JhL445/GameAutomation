@@ -1,0 +1,176 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Star Rail v1 constraints (apply alongside observation-v1.schema.json)",
+  "type": "object",
+  "required": ["game_schema", "source", "scene", "status", "detail", "facts"],
+  "properties": {
+    "game_schema": {"const": "starrail.observation.v1"},
+    "source": {
+      "required": ["game"],
+      "properties": {
+        "game": {"const": "starrail"},
+        "client_size": {"const": [1920, 1080]},
+        "window_mode": {"const": "fullscreen_like"}
+      }
+    },
+    "scene": {"enum": ["ENTRY", "WORLD", "PHONE", "DAILY_TRAINING", "LOADING", "UNKNOWN",
+                        "STAGE", "TEAM", "SUPPORT", "BATTLE_RESULT", "RELIC", "BUILD_PLAN", "NAMELESS_HONOR",
+                        "CHARACTER", "EQUIPPED_RELIC", "REWARDS", "LOGIN_NETWORK_ERROR",
+                        "NETWORK_ERROR", "RELIC_BAG_FULL", "ECHO_LIST", "GUIDE_CATEGORIES"]},
+    "elements": {
+      "items": {"properties": {
+        "red_badge": {"type": "boolean"},
+        "badge_box_client": {"$ref": "#/definitions/rect"}
+      }}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"scene": {"const": "EQUIPPED_RELIC"}}},
+      "then": {"properties": {"facts": {
+        "required": ["position", "name", "slot", "level", "main", "substats", "hits"],
+        "properties": {
+          "position": {"type": "integer", "minimum": 1, "maximum": 6},
+          "slot": {"enum": ["头部", "手部", "躯干", "脚部", "位面球", "连结绳"]},
+          "name": {"type": "string"}, "level": {"$ref": "#/definitions/numberOrNull"},
+          "main": {"type": ["string", "null"]},
+          "substats": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": ["string", "null"]}},
+          "hits": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"$ref": "#/definitions/numberOrNull"}}
+        }
+      }}}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "CHARACTER"}}},
+      "then": {"properties": {"facts": {
+        "required": ["target", "path", "stats", "effective_substats"],
+        "properties": {
+          "target": {"type": "string"}, "path": {"type": "string"},
+          "stats": {"type": "object", "additionalProperties": {"type": "number"}},
+          "effective_substats": {"$ref": "#/definitions/numberOrNull"},
+          "target_candidates": {"type": "array", "items": {"type": "string"}}
+        }
+      }}}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "LOGIN_NETWORK_ERROR"}}},
+      "then": {"properties": {"facts": {
+        "required": ["error_code"], "properties": {"error_code": {"const": "1001_0"}}
+      }}}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "RELIC"}, "detail": {"const": "full"}}},
+      "then": {"properties": {"facts": {
+        "required": ["set", "set_verified", "slot", "level", "stars", "main", "substats", "active_lines", "mark"],
+        "properties": {
+          "set": {"type": ["string", "null"]}, "set_verified": {"type": "boolean"},
+          "slot": {"type": "string"}, "level": {"type": "integer"}, "stars": {"type": "integer"},
+          "main": {"type": ["string", "null"]}, "active_lines": {"enum": [3, 4, null]},
+          "mark": {"enum": ["none", "lock", "discard", null]},
+          "substats": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": ["string", "null"]}}
+        }
+      }}}
+    },
+    {
+      "if": {"properties": {"scene": {"enum": ["TEAM", "SUPPORT"]}, "detail": {"const": "full"}}},
+      "then": {"properties": {"facts": {
+        "required": ["members", "support"],
+        "properties": {
+          "members": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": ["string", "null"]}},
+          "support": {"type": "boolean"}, "support_slot": {"type": "integer", "minimum": 1, "maximum": 4},
+          "friend_rows": {"$ref": "#/definitions/rows"}, "swap_rows": {"$ref": "#/definitions/rows"},
+          "selected_row": {"type": "integer", "minimum": 1}
+        }
+      }}}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "SUPPORT"}, "detail": {"const": "full"}}},
+      "then": {"properties": {"facts": {"required": ["friend_rows", "swap_rows"]}}}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "BATTLE_RESULT"}}},
+      "then": {"properties": {"facts": {
+        "required": ["success"],
+        "properties": {"success": {"type": "boolean"}, "gold_drops": {"type": "integer", "minimum": 1},
+                       "marks": {"type": "array", "items": {"enum": ["none", "lock", "discard"]}}}
+      }}}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "LOADING"}}},
+      "then": {"properties": {
+        "status": {"const": "loading"},
+        "facts": {"properties": {"visible_tab": {"type": "string"}, "loading_text": {"type": "string"}}}
+      }}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "UNKNOWN"}}},
+      "then": {"properties": {"status": {"const": "unknown"}}}
+    },
+    {
+      "if": {"properties": {"scene": {"enum": ["ENTRY", "WORLD", "PHONE", "DAILY_TRAINING", "STAGE",
+                                               "TEAM", "SUPPORT", "BATTLE_RESULT", "RELIC", "BUILD_PLAN", "NAMELESS_HONOR",
+                                               "CHARACTER", "EQUIPPED_RELIC", "REWARDS", "LOGIN_NETWORK_ERROR",
+                                               "NETWORK_ERROR", "RELIC_BAG_FULL", "ECHO_LIST", "GUIDE_CATEGORIES"]}}},
+      "then": {"properties": {"status": {"enum": ["ok", "partial"]}}}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "WORLD"}}},
+      "then": {"properties": {"facts": {"required": ["area"], "properties": {
+        "area": {"type": "string", "minLength": 1},
+        "latency_ms": {"$ref": "#/definitions/numberOrNull"}
+      }}}}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "WORLD"}, "detail": {"const": "full"}}},
+      "then": {"properties": {"facts": {"required": ["latency_ms"]}}}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "PHONE"}}},
+      "then": {"properties": {"facts": {"required": ["level"], "properties": {
+        "level": {"$ref": "#/definitions/numberOrNull"}
+      }}}}
+    },
+    {
+      "if": {"properties": {"scene": {"const": "DAILY_TRAINING"}, "detail": {"const": "full"}}},
+      "then": {"properties": {"facts": {
+        "required": ["activity", "refresh_in_minutes", "task_scope", "clipped_card_visible", "tasks"],
+        "properties": {
+          "activity": {
+            "type": "object", "required": ["current", "track_end"],
+            "properties": {
+              "current": {"$ref": "#/definitions/numberOrNull"},
+              "track_end": {"$ref": "#/definitions/numberOrNull"}
+            }
+          },
+          "refresh_in_minutes": {"$ref": "#/definitions/numberOrNull"},
+          "milestones_claimed": {"$ref": "#/definitions/milestones"},
+          "milestones_claimable": {"$ref": "#/definitions/milestones"},
+          "task_scope": {"const": "fully_visible_only"},
+          "clipped_card_visible": {"type": "boolean"},
+          "tasks": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/task"}}
+        }
+      }}}
+    }
+  ],
+  "definitions": {
+    "rows": {"type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
+    "milestones": {"type": "array", "uniqueItems": true, "items": {"enum": [100, 200, 300, 400, 500]}},
+    "rect": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
+    "numberOrNull": {"type": ["integer", "null"], "minimum": 0},
+    "task": {
+      "type": "object",
+      "required": ["title", "progress", "reward_activity", "status_text", "button", "status_box_client", "box_client"],
+      "properties": {
+        "title": {"type": ["string", "null"]},
+        "progress": {
+          "type": ["object", "null"], "required": ["current", "target"],
+          "properties": {"current": {"type": "integer", "minimum": 0}, "target": {"type": "integer", "minimum": 1}}
+        },
+        "reward_activity": {"$ref": "#/definitions/numberOrNull"},
+        "status_text": {"enum": ["领取", "前往", "进行中", "已领取", "已完成", "本日活跃度已满", null]},
+        "button": {"enum": ["领取", "前往", null]},
+        "box_client": {"$ref": "#/definitions/rect"},
+        "status_box_client": {"anyOf": [{"$ref": "#/definitions/rect"}, {"type": "null"}]}
+      }
+    }
+  }
+}

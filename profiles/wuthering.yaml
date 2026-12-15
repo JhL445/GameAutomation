@@ -1,0 +1,13 @@
+# Example only. Set your installation path in the launcher.
+name: 鸣潮
+subtitle: Wuthering Waves
+order: 40
+executable: 'C:\Example\Wuthering Waves\Wuthering Waves Game\Client\Binaries\Win64\Client-Win64-Shipping.exe'
+icon: 'C:\Example\Wuthering Waves\Wuthering Waves Game\Wuthering Waves.exe'
+mode: steam
+steam_app_id: 3513350
+window_class: UnrealWindow
+monitor: secondary
+placement: window
+unity_monitor: auto
+timeout_seconds: 240

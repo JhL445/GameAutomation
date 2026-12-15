@@ -1,0 +1,340 @@
+{
+  "version": "3.4.0",
+  "rules": {
+    "ENTRY": {
+      "intent": "enter",
+      "operation": "click_element",
+      "point": [
+        960,
+        890
+      ],
+      "next": [
+        "READY"
+      ]
+    },
+    "READY": {
+      "intent": "enter_world",
+      "operation": "click_element",
+      "point": [
+        960,
+        888
+      ],
+      "next": [
+        "WORLD"
+      ]
+    },
+    "WORLD": {
+      "intent": "open_daily",
+      "operation": "f2",
+      "point": null,
+      "next": [
+        "DAILY_200",
+        "DAILY_300",
+        "DAILY_FULL",
+        "DAILY_START"
+      ]
+    },
+    "DAILY_START": {
+      "intent": "go_coffee",
+      "operation": "click_element",
+      "point": [
+        964,
+        868
+      ],
+      "next": [
+        "CAFE_COUNTER"
+      ]
+    },
+    "CAFE_COUNTER": {
+      "intent": "talk_cafe",
+      "operation": "interact",
+      "point": null,
+      "next": [
+        "CAFE_DIALOG"
+      ]
+    },
+    "CAFE_DIALOG": {
+      "intent": "next_dialog",
+      "operation": "click_element",
+      "point": [
+        984,
+        974
+      ],
+      "next": [
+        "CAFE_CHOICES"
+      ]
+    },
+    "CAFE_CHOICES": {
+      "intent": "coffee_list",
+      "operation": "click_element",
+      "point": [
+        1604,
+        588
+      ],
+      "next": [
+        "COFFEE_REWARD"
+      ]
+    },
+    "COFFEE_REWARD": {
+      "intent": "ack_energy",
+      "operation": "click_element",
+      "point": [
+        966,
+        728
+      ],
+      "next": [
+        "WORLD"
+      ]
+    },
+    "DAILY_200": {
+      "intent": "go_lottery",
+      "operation": "click_element",
+      "point": [
+        966,
+        870
+      ],
+      "next": [
+        "BOX_COUNTER"
+      ]
+    },
+    "BOX_COUNTER": {
+      "intent": "talk_box",
+      "operation": "interact",
+      "point": null,
+      "next": [
+        "FREE_BOX"
+      ]
+    },
+    "FREE_BOX": {
+      "intent": "daily_box",
+      "operation": "click_element",
+      "point": [
+        1378,
+        496
+      ],
+      "next": [
+        "BOX_REVEAL"
+      ]
+    },
+    "BOX_REVEAL": {
+      "intent": "open_box",
+      "operation": "click_element",
+      "point": [
+        954,
+        548
+      ],
+      "next": [
+        "BOX_HALF"
+      ]
+    },
+    "BOX_HALF": {
+      "intent": "reveal_card",
+      "operation": "click_element",
+      "point": [
+        960,
+        464
+      ],
+      "next": [
+        "BOX_REWARD"
+      ]
+    },
+    "BOX_REWARD": {
+      "intent": "ack_box",
+      "operation": "click_element",
+      "point": [
+        974,
+        732
+      ],
+      "next": [
+        "CARD"
+      ]
+    },
+    "CARD": {
+      "intent": "close_card",
+      "operation": "click_element",
+      "point": [
+        960,
+        870
+      ],
+      "next": [
+        "SOLD"
+      ]
+    },
+    "SOLD": {
+      "intent": "leave_box",
+      "operation": "escape",
+      "point": null,
+      "next": [
+        "WORLD"
+      ]
+    },
+    "DAILY_300": {
+      "intent": "go_store",
+      "operation": "click_element",
+      "point": [
+        966,
+        872
+      ],
+      "next": [
+        "STORE_COUNTER"
+      ]
+    },
+    "STORE_COUNTER": {
+      "intent": "talk_store",
+      "operation": "interact",
+      "point": null,
+      "next": [
+        "STORE_DIALOG"
+      ]
+    },
+    "STORE_DIALOG": {
+      "intent": "next_store",
+      "operation": "click_element",
+      "point": [
+        970,
+        974
+      ],
+      "next": [
+        "STORE_CHOICES"
+      ]
+    },
+    "STORE_CHOICES": {
+      "intent": "store_info",
+      "operation": "click_element",
+      "point": [
+        1580,
+        662
+      ],
+      "next": [
+        "STORE_YESTERDAY"
+      ]
+    },
+    "STORE_YESTERDAY": {
+      "intent": "close_ledger",
+      "operation": "click_element",
+      "point": [
+        1366,
+        236
+      ],
+      "next": [
+        "STORE_EMPTY"
+      ]
+    },
+    "STORE_EMPTY": {
+      "intent": "choose_promoter",
+      "operation": "click_element",
+      "point": [
+        898,
+        756
+      ],
+      "next": [
+        "PROMOTER"
+      ]
+    },
+    "PROMOTER": {
+      "intent": "confirm_default",
+      "operation": "click_element",
+      "point": [
+        1690,
+        1024
+      ],
+      "next": [
+        "NEED_TAPES"
+      ]
+    },
+    "NEED_TAPES": {
+      "intent": "select_tapes",
+      "operation": "click_element",
+      "point": [
+        1192,
+        756
+      ],
+      "next": [
+        "TAPES"
+      ]
+    },
+    "TAPES": {
+      "intent": "recommend",
+      "operation": "click_element",
+      "point": [
+        1400,
+        1024
+      ],
+      "next": [
+        "READY_STORE"
+      ]
+    },
+    "READY_STORE": {
+      "intent": "open_store",
+      "operation": "click_element",
+      "point": [
+        1644,
+        976
+      ],
+      "next": [
+        "CONFIRM_STORE"
+      ]
+    },
+    "CONFIRM_STORE": {
+      "intent": "confirm_store",
+      "operation": "click_element",
+      "point": [
+        1136,
+        634
+      ],
+      "next": [
+        "OPENED"
+      ]
+    },
+    "OPENED": {
+      "intent": "ack_store",
+      "operation": "click_element",
+      "point": [
+        978,
+        632
+      ],
+      "next": [
+        "WORLD"
+      ]
+    },
+    "DAILY_FULL": {
+      "intent": "claim_all",
+      "operation": "click_element",
+      "point": [
+        1570,
+        302
+      ],
+      "next": [
+        "DAILY_REWARD"
+      ]
+    },
+    "DAILY_REWARD": {
+      "intent": "ack_daily",
+      "operation": "click_element",
+      "point": [
+        966,
+        726
+      ],
+      "next": [
+        "DONE"
+      ]
+    },
+    "DONE": {
+      "intent": "finish",
+      "operation": "finish",
+      "point": null,
+      "next": []
+    },
+    "MONTHLY": {
+      "intent": "ack_monthly",
+      "operation": "click_element",
+      "point": [
+        960,
+        930
+      ],
+      "next": [
+        "WORLD"
+      ]
+    }
+  }
+}

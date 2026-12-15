@@ -1,0 +1,41 @@
+{
+  "version": "3.4.0",
+  "rules": {
+    "EXP_4": [
+      "click_element",
+      [
+        1726,
+        1018,
+        1734,
+        1026
+      ]
+    ],
+    "YIXUAN_TEAM": [
+      "click_element",
+      [
+        1716,
+        1026,
+        1724,
+        1034
+      ]
+    ],
+    "YIXUAN": [
+      "zzz_hold_attack",
+      null
+    ],
+    "MATERIAL_CLEAR": [
+      "click_element",
+      [
+        1684,
+        1022,
+        1692,
+        1030
+      ]
+    ]
+  },
+  "opener": [
+    "zzz_ultimate",
+    "zzz_hold_dodge"
+  ],
+  "team": true
+}

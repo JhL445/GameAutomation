@@ -1,0 +1,80 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GameAutomation single-frame observation v1",
+  "type": "object",
+  "required": ["schema", "source", "scene", "status", "detail", "facts", "elements", "issues", "elapsed_ms"],
+  "properties": {
+    "schema": {"const": "gameautomation.observation.v1"},
+    "game_schema": {"type": "string", "minLength": 1},
+    "source": {
+      "type": "object",
+      "required": ["session_id", "frame_id", "captured_ns", "game", "client_size", "client_rect", "dpi", "is_foreground"],
+      "properties": {
+        "session_id": {"type": "string", "minLength": 1},
+        "frame_id": {"type": "integer", "minimum": 1},
+        "captured_ns": {"type": "integer"},
+        "received_ns": {"type": "integer"},
+        "ready_ns": {"type": "integer"},
+        "game": {"type": "string", "minLength": 1},
+        "source": {"type": "string"},
+        "pid": {"type": "integer", "minimum": 0},
+        "hwnd": {"type": "integer"},
+        "monitor": {"type": ["string", "null"]},
+        "pixel_format": {"type": "string"},
+        "window_mode": {"type": "string"},
+        "client_size": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2},
+        "client_rect": {"$ref": "#/definitions/rect"},
+        "dpi": {"type": "integer", "minimum": 1},
+        "is_foreground": {"type": "boolean"}
+      }
+    },
+    "scene": {"type": "string", "minLength": 1},
+    "status": {"enum": ["ok", "partial", "unknown", "loading"]},
+    "detail": {"enum": ["brief", "full"]},
+    "facts": {"type": "object"},
+    "elements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "box_client"],
+        "properties": {
+          "id": {"type": "string"},
+          "label": {"type": "string"},
+          "box_client": {"$ref": "#/definitions/rect"}
+        }
+      }
+    },
+    "issues": {"type": "array", "items": {"type": "string"}},
+    "elapsed_ms": {"type": "number", "minimum": 0},
+    "evidence": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "required": ["method"],
+        "properties": {
+          "method": {"type": "string"},
+          "roi_client": {"$ref": "#/definitions/rect"},
+          "options": {"type": "object"},
+          "lines": {
+            "type": "array", "items": {
+              "type": "object", "required": ["text", "box_client"],
+              "properties": {"text": {"type": "string"}, "box_client": {"$ref": "#/definitions/rect"}}
+            }
+          }
+        }
+      }
+    },
+    "trace_path": {"type": "string"},
+    "trace": {
+      "type": "object", "required": ["image", "sha256", "saved_at"],
+      "properties": {
+        "image": {"const": "frame.png"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "saved_at": {"type": "string", "format": "date-time"}
+      }
+    }
+  },
+  "dependencies": {"trace": ["evidence"]},
+  "definitions": {
+    "rect": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4}
+  }
+}

@@ -1,0 +1,11 @@
+# Example only. Set your installation path in the launcher.
+name: 原神
+subtitle: Genshin Impact
+order: 20
+executable: 'C:\Example\Genshin Impact Game\YuanShen.exe'
+mode: direct
+window_class: UnityWndClass
+monitor: secondary
+placement: unity
+unity_monitor: auto
+timeout_seconds: 90

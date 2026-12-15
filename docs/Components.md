@@ -1,0 +1,25 @@
+# 组件台账
+
+[框架图](Framework.svg) · [接口契约](Ext-Intf.md) · [视觉处理](Visual-Processing.md) · [扩展步骤](../CONTRIBUTING.md)
+
+顶层有七个并列职责。启动、版本、窗口、状态、外部接口、视觉处理和智能决策分别演进。编号用于追踪接口，03 与 04 共同构成 Ext. Intf.。反馈、安全、流和用户入口支持多个模块。阶段完成只说明已验收当前范围。
+
+| 编号 | 组件 | 阶段 | 责任边界 | 主要使用方 | 当前能力与验证 | 下一项验收 |
+|---|---|---|---|---|---|---|
+| 01 | Launch Manager | 阶段完成 | 配置与进程生命周期 | GUI、CLI | [启动与实例检查](../ext_intf/launch.py)支持直接、启动器和 Steam 模式 | 新安装目录和多实例 |
+| VM | Version Manager | 部分实现 | 已安装版本、正式分支与预下载 | 01、GUI | [星铁元数据](../version_manager/starrail.py)，其他游戏只校验本地适配版本 | 实际更新后复查 |
+| 02 | Window Manager | 阶段完成 | 客户区、DPI、模式、焦点与坐标 | 03、04、05 | [窗口快照](../ext_intf/window_manager.py)与[单元测试](../tests/test_window_manager.py) | 混合缩放新布局 |
+| 03 | Visual Interface | 阶段完成 | 窗口帧 | VP、08 | [FrameCapture](../ext_intf/frame_capture.py)校验目标身份和尺寸 | 更多分辨率 |
+| 04 | Control Interface | 部分实现 | 单帧动作与回执 | AGENT | [受限动作](../ext_intf/control.py)与[原生助手](../ext_intf/native/InputOnce.cs) | 新按键的失焦保护 |
+| 05 | State Monitor | 部分实现 | 汇总运行与任务结果 | GUI、用户 | [星铁状态](../apps/starrail/monitor.py)、近期历史与培养快照 | 跨游戏摘要 |
+| VP | Visual Processing | 部分实现 | 将图像转为可核查的事实 | AGENT | [分游戏识别器](../visual_processing/games/)与[模型](../models/README.md) | 新版本独立样本 |
+| AGENT | Intelligent Agent | 部分实现 | 选择动作、策略与停止条件 | GUI、CLI | [星铁路线](../apps/starrail/route.py)、[绝区零](../apps/zzz/agent.py)、[动作游戏连招](Combat-Routines.md) | 陌生队伍校准 |
+| 06 | Feedback System | 部分实现 | 核对动作后的新观测 | AGENT | [校验器](../ext_intf/feedback.py)检查时序与目标窗口 | 更多延迟场景 |
+| 07 | Safety Controller | 部分实现 | 检查显示变化与输入条件 | 03、04 | [显示状态](../ext_intf/safety.py)与焦点保护 | 热插拔和恢复 |
+| 08 | Stream Processor | 部分实现 | 限制排队与旧帧 | AGENT | [最新帧流](../ext_intf/stream.py)和[预备动作](../ext_intf/reflex.py) | 新设备延迟 |
+| GUI | GameAutomation Launcher | 阶段完成 | 用户配置、显示和操作入口 | 用户 | [桌面应用](../apps/launcher/window.py)与[任务面板测试](../tests/test_launcher_daily.py) | 更多游戏的任务页 |
+| CLI | 命令行与启动脚本 | 阶段完成 | 运行命令和离线示例 | 用户、脚本 | [命令行](../ext_intf/__main__.py)与[演示](Examples.md) | 更多免游戏示例 |
+
+## 任务入口
+
+[星铁](StarRail-Control-Flow.md) · [绝区零](ZZZ-Control-Flow.md) · [原神](Genshin-Control-Flow.md) · [鸣潮](Wuthering-Control-Flow.md)。各图同时展示目标设计和已实现路径。判断实机范围时请看图下说明。

@@ -1,0 +1,40 @@
+"""Reviewed, game-specific regions learned from local WGC traces."""
+
+import json
+from visual_processing.weights import MODELS, load_bank
+
+
+def patch(image, rect):
+    x, y, r, b = rect
+    return image[2 * y : 2 * b, 2 * x : 2 * r, :3]
+
+
+class Templates:
+    """One game-specific detector, backed by a named pack of fixed regions."""
+
+    def __init__(self, game, version, pack="field", root=None):
+        self.game, self.version = game, version
+        folder = root if root is not None else MODELS / game
+        boxes = json.loads((folder / f"{pack}.json").read_text(encoding="utf8"))
+        regions = {f"{k}_{i}": box for k, group in boxes.items() for i, box in enumerate(group)}
+        weights = load_bank(folder / f"{pack}.npz", regions)
+        # Spatial searches use the original 960x540 logical coordinate grid.
+        self.templates = {
+            int(k) if k.isdecimal() else k: [
+                (tuple(v // 2 for v in box), weights[f"{k}_{i}"][0]) for i, box in enumerate(group)
+            ]
+            for k, group in boxes.items()
+        }
+
+    def score(self, image, key):
+        import cv2
+
+        if image.shape[:2] != (1080, 1920):
+            return -1
+        return min(
+            float(cv2.matchTemplate(patch(image, r), p, cv2.TM_CCOEFF_NORMED)[0, 0])
+            for r, p in self.templates[key]
+        )
+
+    def match(self, image, key, threshold=0.87):
+        return self.score(image, key) >= threshold

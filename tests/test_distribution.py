@@ -1,0 +1,64 @@
+"""Exercise the same public entry points as a fresh checkout."""
+
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from apps.combo_library import CATALOG, ComboLibrary, Unavailable
+from apps.field_game import GAMES
+from examples.demo import decisions, lookup
+from ext_intf import launch
+
+
+class DistributionTests(TestCase):
+    def test_local_profiles_do_not_modify_examples(self):
+        template = launch.TEMPLATES / "starrail.yaml"
+        original = template.read_bytes()
+        with TemporaryDirectory() as tmp, patch.object(launch, "PROFILES", Path(tmp) / "empty"):
+            self.assertEqual(launch.profile_ids(), ["genshin", "starrail", "wuthering", "zzz"])
+            for key in launch.profile_ids():
+                self.assertEqual(launch.load_profile(key).game, key)
+            changed = replace(launch.load_profile("starrail"), name="Custom")
+            launch.save_profile(changed)
+            self.assertEqual(launch.load_profile("starrail"), changed)
+            self.assertEqual(launch.profile_ids().count("starrail"), 1)
+            self.assertEqual(template.read_bytes(), original)
+
+    def test_manifest_normalizes_only_json_line_endings(self):
+        from scripts.check_models import digest
+
+        with TemporaryDirectory() as tmp:
+            for suffix in (".json", ".npz"):
+                path = Path(tmp) / ("asset" + suffix)
+                path.write_bytes(b"{}\n")
+                expected = digest(path)
+                path.write_bytes(b"{}\r\n")
+                self.assertEqual(digest(path) == expected, suffix == ".json")
+                path.write_bytes(b"[]\n")
+                self.assertNotEqual(digest(path), expected)
+
+    def test_examples(self):
+        hsr, zzz, gen, wu = decisions()
+        self.assertEqual(hsr["decision"], "RUN_ECHO_ONCE")
+        self.assertEqual(zzz["proposed"]["operation"], "click_element")
+        self.assertEqual([gen["simulation"], wu["simulation"]], ["finish", "finish"])
+        self.assertEqual(list(lookup())[-1]["stop"], "NEEDS_CALIBRATION")
+
+    def test_ambiguous_catalog_is_rejected_before_execution(self):
+        combo = CATALOG[0]
+        with self.assertRaises(ValueError):
+            ComboLibrary([combo, replace(combo, id="duplicate")])
+        with self.assertRaises(Unavailable):
+            ComboLibrary([]).select(combo.battle)
+
+    def test_versions_are_read_from_fixture_not_installed_games(self):
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "config.ini").write_text("[General]\ngame_version=1.2.3")
+            self.assertEqual(GAMES["genshin"].version(base / "game.exe"), "1.2.3")
+            (base / "launcherDownloadConfig.json").write_text(
+                '{"bundles":{"UHD":{"version":"2.3"}}}'
+            )
+            self.assertEqual(GAMES["wuthering"].version(base / "a/b/c/game.exe"), "2.3")

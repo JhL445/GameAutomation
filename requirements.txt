@@ -1,0 +1,4 @@
+psutil>=5.9
+pywin32>=305
+PyYAML>=6.0
+PyQt5>=5.15.7,<6

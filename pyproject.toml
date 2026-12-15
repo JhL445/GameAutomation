@@ -1,0 +1,8 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = ["reference", "traces", "work", "state", ".local", ".venv-capture"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = ["E741"]

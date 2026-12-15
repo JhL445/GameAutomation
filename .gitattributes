@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.npz binary
+*.svg text eol=lf
+*.drawio text eol=lf

@@ -1,0 +1,30 @@
+# Private machine configuration, captures, diagnostics and third-party checkouts
+/.local/
+/state/
+/traces/
+/work/
+/reference/
+/profiles/*.local.yaml
+.env
+.env.*
+*.capture.png
+*.log
+*.jsonl
+*.tmp
+*.key
+*.pem
+*.pfx
+
+# Development environments
+.venv*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage*
+.vscode/
+.idea/
+Thumbs.db
+dist/
+build/
+*.egg-info/

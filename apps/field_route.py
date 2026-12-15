@@ -1,0 +1,120 @@
+"""Traverse a finite list of reviewed UI states. No retries on missing evidence."""
+
+import time
+from dataclasses import asdict
+
+from apps import field_match
+from apps.combo_library import Unavailable
+from ext_intf import FrameCapture, LaunchError
+from ext_intf.control import Command, InputController
+from ext_intf.feedback import validate_after
+from visual_processing.demonstration import Trace
+
+
+def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
+    level = combo = None
+    if p.game != model.game:
+        raise ValueError("game")
+    folder.mkdir(parents=True, exist_ok=False)
+    receipt = before = None
+    with FrameCapture(p, fps=5) as cam, InputController(p, allow_elevation=True) as ctrl:
+        for i, (scene, action) in enumerate(route):
+            trace = Trace(folder / f"{i:02}", p.game, source="local", version=model.version)
+            until = time.monotonic() + 24
+            ready = False
+            last_value = None
+            previous_ns = None
+            world_since = None
+            while time.monotonic() < until:
+                f = cam.read()
+                w = f.window
+                if (
+                    (w.pid, w.hwnd, w.process_started) != owner
+                    or w.monitor != "DISPLAY2"
+                    or w.client_size != (1920, 1080)
+                    or w.window_mode != "fullscreen_like"
+                    or not w.is_foreground
+                    or not f.input_ready
+                ):
+                    raise LaunchError("UNSAFE_WINDOW", "窗口状态改变")
+                if receipt:
+                    validate_after(receipt, before, f)
+                trace.record(f)
+                if (
+                    receipt
+                    and scene in ("DAILY", "TARGET")
+                    and f.captured_ns - receipt.completed_ns < 1_300_000_000
+                ):
+                    continue
+                value = None
+                if decide:
+                    value = decide(f.pixels, i)
+                    ok = value is not None
+                    if ok:
+                        scene, action = value[:2]
+                elif scene == "DAILY":
+                    ok = model.match(f.pixels, "PAGE")
+                    if ok:
+                        value = model.daily(f.pixels)
+                elif scene == "TARGET":
+                    value = model.target(f.pixels)
+                    ok = value is not None
+                else:
+                    ok = model.match(f.pixels, scene, 0.82)
+                if combat and ok:
+                    if (p.game, scene) in field_match.STAGES:
+                        value = field_match.stage(model, f.pixels)
+                        ok = value == scene
+                    elif scene == "TEAM":
+                        value = model.party(f.pixels)
+                        ok = bool(value)
+                    elif scene == "START":
+                        ok = combo is not None and field_match.ready(model, f.pixels, combo)
+                if previous_ns is not None and f.captured_ns - previous_ns > 800_000_000:
+                    ready = False
+                previous_ns = f.captured_ns
+                if scene == "WORLD" and action == "field_guide" and p.game == "genshin":
+                    if not ok:
+                        world_since = None
+                    elif world_since is None:
+                        world_since = f.captured_ns
+                    ok = ok and f.captured_ns - world_since >= 3_000_000_000
+                if value != last_value:
+                    ready = False
+                last_value = value
+                trace.append("prediction", expected=scene, matched=ok, value=value)
+                if not (ok and ready):
+                    ready = ok
+                    continue
+                if combat:
+                    if (p.game, scene) in field_match.STAGES:
+                        level = value
+                    if scene == "TEAM":
+                        try:
+                            combo = field_match.choose(model, level, value)
+                        except Unavailable as exc:
+                            trace.append("combo_stop", code=exc.code, battle=asdict(exc.battle))
+                            raise
+                        trace.append("combo", **combo.metadata())
+                    if scene == "START":
+                        return combo
+                print(scene, action, flush=True)
+                if action is None:
+                    return f
+                if isinstance(action, tuple):
+                    x, y = action
+                    cmd = Command.for_frame(
+                        f, "click_element", (2 * x - 4, 2 * y - 4, 2 * x + 4, 2 * y + 4)
+                    )
+                else:
+                    cmd = Command.for_frame(f, action)
+                receipt = trace.send(ctrl, cmd, scene)
+                before = f
+                if decide:
+                    time.sleep(0.65)
+                break
+            else:
+                raise LaunchError("UNVERIFIED", scene)
+    if decide:
+        raise LaunchError("UNVERIFIED", "场景导航超过动作上限")
+    return None

@@ -1,0 +1,131 @@
+"""Offline regression tests. No test launches a game or changes a display."""
+
+import unittest
+from contextlib import nullcontext
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from ext_intf import LaunchError, Manager, load_profile
+from ext_intf.launch import Display, Profile, Window, select_display, window_display
+
+
+MAIN = Display("DISPLAY1", True, (0, 0, 2560, 1440), 1)
+LEFT = Display("DISPLAY2", False, (-1920, 180, 0, 1260), 2)
+THIRD = Display("DISPLAY3", False, (2560, 0, 4480, 1080), 3)
+PROFILE = Profile("test", Path(__file__).resolve(), "UnityWndClass", "secondary", "auto", 30)
+
+
+class DisplaysTest(unittest.TestCase):
+    def test_one_secondary(self):
+        self.assertEqual(select_display([LEFT, MAIN], "secondary"), LEFT)
+
+    def test_named_selection(self):
+        self.assertEqual(select_display([MAIN, LEFT, THIRD], "DISPLAY3"), THIRD)
+
+    def test_overlap_not_window_origin(self):
+        self.assertEqual(window_display((-10, 700, 1500, 1600), [MAIN, LEFT]), MAIN)
+        self.assertEqual(window_display((-1800, 600, 10, 1600), [MAIN, LEFT]), LEFT)
+
+    def test_tie_or_offscreen(self):
+        self.assertIsNone(window_display((-20, 700, 20, 900), [MAIN, LEFT]))
+        self.assertIsNone(window_display((-3000, -800, -2100, 0), [MAIN, LEFT]))
+
+
+class ManagerTest(unittest.TestCase):
+    def setUp(self):
+        self.backend = Mock()
+        self.backend.displays.return_value = [MAIN, LEFT]
+        self.backend.launch_lock.return_value = nullcontext()
+        self.backend.find_pid.return_value = None
+        self.backend.start.return_value = 42
+        self.backend.alive.return_value = True
+        self.backend.find_window.return_value = Window(123, LEFT.bounds)
+        self.manager = Manager(PROFILE, self.backend)
+        clock = patch("ext_intf.launch.time")
+        self.addCleanup(clock.stop)
+        self.t = 0
+        fake = clock.start()
+        fake.monotonic.side_effect = lambda: self.t
+        fake.sleep.side_effect = self.advance
+
+    def advance(self, delta):
+        self.t += delta
+
+    def check_error(self, code, operation):
+        with self.assertRaises(LaunchError) as raised:
+            operation()
+        self.assertEqual(raised.exception.code, code)
+
+    def test_no_automatic_fallback(self):
+        for screens, code in [
+            ([MAIN], "DISPLAY_MISSING"),
+            ([MAIN, LEFT, THIRD], "AMBIGUOUS_DISPLAY"),
+        ]:
+            self.backend.displays.return_value = screens
+            self.check_error(code, self.manager.launch)
+        self.backend.start.assert_not_called()
+
+    def test_missing_file(self):
+        profile = replace(PROFILE, executable=PROFILE.executable / "absent.exe")
+        self.check_error("EXE_MISSING", Manager(profile, self.backend).launch)
+        self.backend.start.assert_not_called()
+
+    def test_no_path_traversal(self):
+        self.check_error("INVALID_GAME", lambda: load_profile("../starrail"))
+        self.check_error("INVALID_GAME", lambda: load_profile("con"))
+
+    def test_dry_run_primary(self):
+        m = Manager(replace(PROFILE, monitor="primary"), self.backend)
+        self.assertEqual(m.launch(dry_run=True)["args"], ["-monitor", "1"])
+        self.backend.start.assert_not_called()
+
+    def test_launch_and_stability(self):
+        result = self.manager.launch()
+        self.backend.start.assert_called_once_with(PROFILE.executable, ["-monitor", "2"])
+        self.assertEqual(result["state"], "ON_TARGET")
+        self.assertEqual(result["pid"], 42)
+        self.assertGreaterEqual(result["elapsed_seconds"], 4)
+
+    def test_already_running_on_other_monitor(self):
+        self.backend.find_pid.return_value = 101
+        self.backend.find_window.return_value = Window(123, MAIN.bounds)
+        result = self.manager.launch()
+        self.assertEqual(result["pid"], 101)
+        self.assertEqual(result["action"], "attached")
+        self.assertEqual(result["state"], "WRONG_DISPLAY")
+        self.backend.start.assert_not_called()
+
+    def test_wait_past_transient_splash(self):
+        splash, game = Window(111, MAIN.bounds), Window(123, LEFT.bounds)
+        self.backend.find_window.side_effect = [None, splash, splash] + [game] * 20
+        result = self.manager.launch()
+        self.assertEqual(result["hwnd"], 123)
+        self.assertEqual(result["state"], "ON_TARGET")
+
+    def test_status_and_attach_never_start(self):
+        self.assertEqual(self.manager.status()["state"], "NOT_RUNNING")
+        self.check_error("NOT_RUNNING", self.manager.attach)
+        self.backend.start.assert_not_called()
+
+    def test_minimized(self):
+        self.backend.find_pid.return_value = 42
+        self.backend.find_window.return_value = Window(123, LEFT.bounds, minimized=True)
+        self.assertEqual(self.manager.attach()["state"], "MINIMIZED")
+
+    def test_layout_change(self):
+        self.backend.displays.side_effect = [[MAIN, LEFT], [MAIN]]
+        self.check_error("LAYOUT_CHANGED", self.manager.launch)
+        self.backend.start.assert_called_once()
+
+    def test_exit(self):
+        self.backend.alive.return_value = False
+        self.check_error("PROCESS_EXITED", self.manager.launch)
+        self.backend.start.assert_called_once()
+
+    def test_timeout_never_relaunches(self):
+        self.backend.find_window.return_value = None
+        result = self.manager.launch()
+        self.assertEqual(result["state"], "TIMEOUT")
+        self.assertEqual(result["last_state"], "WAITING_WINDOW")
+        self.backend.start.assert_called_once()

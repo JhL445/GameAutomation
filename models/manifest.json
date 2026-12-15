@@ -1,0 +1,16 @@
+{
+  "genshin/field.json": "33a03da12174a34c87d753a2305f6d5a12702a9a342a49da9b583a2100b92e88",
+  "genshin/field.npz": "dbd98baca650fdd84fdbdb3e821e99796006737743fe4717d262c46df37c101e",
+  "genshin/policy.json": "33de82db61684ba0384870e82031af7a9010ab88b435cf2c7ef1bbbdde5d00e9",
+  "genshin/policy.npz": "7f6fc1ab18ab09f255072cb15f0a30755d03114c95ac330e220ae16f22bde28b",
+  "starrail/guide-v2.npz": "e678b840b49b5057975e984459fa421da779fdec73cd41475c5659d99a4afafe",
+  "starrail/relic-v1.npz": "0bc0651e884b8dd07ec99be179294cf2af29b1ad4fefde6964cac9138d96a9b2",
+  "wuthering/field.json": "8e916ba582c3b1afd987586bafcc2b43755cb81b537e39fae180e4eb5cc65fd3",
+  "wuthering/field.npz": "5307478bf072625d23f1ba0ad98ae13318052d56d9007db880f75075dfd76106",
+  "zzz/daily.json": "8c30c22e4052130718ae1ee94095839448388e25e1a56c89e786a57532212a1c",
+  "zzz/daily.npz": "ed48a66ba5b2e77f8afa445699fceb50933630d642677b47172e23fa9ca03754",
+  "zzz/patrol.npz": "7f1f31dbbab9aa77afdd41d5df5fc5cd8adc7bed26d5b558b126274d7175ebe0",
+  "zzz/solo.json": "c2101b0a618b26432e62b063c438b2f4302e65c5d426f06b26770f3a2c15d622",
+  "zzz/team.json": "4e3bcd51afec3af562753d71b926d0b11efea3830a48f9c6c16b66a52a0d2ed4",
+  "zzz/team.npz": "eff95fa17ce84d745c572926c2992766c5cd70db6444ef1ac7b95aeb7d321607"
+}

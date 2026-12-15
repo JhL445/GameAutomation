@@ -29,4 +29,5 @@ jobs:
       - run: python -m scripts.check_public
       - run: python -m scripts.check_models
       - run: python -m examples.demo
+      - run: python -m examples.teams
       - run: python -B -m unittest discover -s tests

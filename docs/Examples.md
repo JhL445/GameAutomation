@@ -1,6 +1,6 @@
 # 四款游戏的离线示例
 
-[返回首页](../README.md) · [可运行源码](../examples/demo.py) · [接入新游戏](../CONTRIBUTING.md)
+[返回首页](../README.md) · [实测阵容与养成决策](Teams.md) · [可运行源码](../examples/demo.py) · [接入新游戏](../CONTRIBUTING.md)
 
 在仓库根目录运行。以下命令使用合成事实和随附策略，不启动游戏、不需要账号，也不写正式 Monitor。每段示例可以单独运行。
 

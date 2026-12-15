@@ -74,7 +74,7 @@ class PatrolVision:
 
     def party(self, im):
         if self.ready(im) and self.matches(im, "second", 0.90) and self.matches(im, "third", 0.90):
-            return ("蕾米埃尔", "菲欧娜", "维琳娜")
+            return ("蕾米埃尔", "菲欧妮", "维琳娜")
         return None
 
     def ready(self, im):

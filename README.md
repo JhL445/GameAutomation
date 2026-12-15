@@ -2,7 +2,7 @@
 
 GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完成。框架读取游戏窗口，提取画面信息，根据养成目标选择任务，并在每次操作后核对结果。需要新策略或遇到陌生场景时，可以请外部 AI 协助判断。
 
-[快速开始](#quickstart) · [四款游戏示例](docs/Examples.md) · [模块与接口](docs/Components.md) · [接入新游戏](CONTRIBUTING.md) · [模型清单](models/README.md)
+[快速开始](#quickstart) · [配队与养成案例](docs/Teams.md) · [离线示例](docs/Examples.md) · [模块与接口](docs/Components.md) · [接入新游戏](CONTRIBUTING.md) · [模型清单](models/README.md)
 
 ## Agent First, Gradually Localize
 
@@ -30,6 +30,8 @@ $py = ".\.venv-capture\Scripts\python.exe"
 最后一行输出四个决策和两次查库结果。可以先看最后两行，同一队伍按原顺序出战时命中连招，调换槽位后得到 `NEEDS_CALIBRATION`。[逐步拆解示例](docs/Examples.md)
 
 ## 按游戏阅读
+
+[四款游戏的实测配队与策略](docs/Teams.md)展示了队伍槽位、起手顺序和选本依据。例如，原神同一队伍在冰蚀 I 和 IV 采用不同轮换，绝区零则为单波和多波准备了两支队伍。完成上面的安装后，运行 `& $py -X utf8 -m examples.teams` 可以查看本地策略输出。
 
 | 游戏 | 公开版能做什么 | 边界 |
 |---|---|---|

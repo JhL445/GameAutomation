@@ -6,4 +6,4 @@
 
 ![鸣潮任务流程](../../docs/Wuthering-Control-Flow.png)
 
-[逐步说明和验收范围](../../docs/Wuthering-Control-Flow.md) · [SVG](../../docs/Wuthering-Control-Flow.svg) · [源图](../../docs/Wuthering-Control-Flow.drawio) · [离线体验](../../docs/Examples.md)
+[逐步说明和验收范围](../../docs/Wuthering-Control-Flow.md) · [SVG](../../docs/Wuthering-Control-Flow.svg) · [源图](../../docs/Wuthering-Control-Flow.drawio) · [配队与策略](../../docs/Teams.md#wuthering) · [离线体验](../../docs/Examples.md)

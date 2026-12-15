@@ -6,4 +6,4 @@
 
 ![绝区零任务流程](../../docs/ZZZ-Control-Flow.png)
 
-[逐步说明和验收范围](../../docs/ZZZ-Control-Flow.md) · [SVG](../../docs/ZZZ-Control-Flow.svg) · [源图](../../docs/ZZZ-Control-Flow.drawio) · [离线体验](../../docs/Examples.md)
+[逐步说明和验收范围](../../docs/ZZZ-Control-Flow.md) · [SVG](../../docs/ZZZ-Control-Flow.svg) · [源图](../../docs/ZZZ-Control-Flow.drawio) · [配队与策略](../../docs/Teams.md#zzz) · [离线体验](../../docs/Examples.md)

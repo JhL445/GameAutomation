@@ -38,7 +38,7 @@ class Wuthering(Templates):
 
     def party(self, im, *, hud=False):
         if self.match(im, "START_PARTY" if hud else "ROSTER", 0.90):
-            return ("ash_lead", "锁暝", "莉莉")
+            return ("心", "锁暝", "莉莉")
         return None
 
     def target(self, im):

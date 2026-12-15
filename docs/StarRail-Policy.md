@@ -8,7 +8,7 @@
 python -B -X utf8 -m apps.starrail docs/examples/starrail-policy.json --at 2026-12-14T12:00:00+08:00 --dry-run
 ~~~
 
-[示例](examples/starrail-policy.json)用虚构目标和示例规则展示策略。周本名称、次数、余额和支付明细均为模拟值。示例的 `needs_echo=false` 表示已确认目标不缺周本材料，未绑定到实际账号。执行结果为 `RUN_ECHO_ONCE`，预期剩余次数从 3 降到 2。去掉 `--at` 使用当前时间。命令只输出意图，`--dry-run` 还会关闭反馈写入。
+[示例](examples/starrail-policy.json)用星神★阿哈的养成方案演示决策。周本名称、次数、余额和支付明细均为模拟值。示例的 `needs_echo=false` 表示已确认目标不缺周本材料，未绑定到实际账号。执行结果为 `RUN_ECHO_ONCE`，预期剩余次数从 3 降到 2。去掉 `--at` 使用当前时间。命令只输出意图，`--dry-run` 还会关闭反馈写入。
 
 ## 分工与调用
 

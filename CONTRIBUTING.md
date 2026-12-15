@@ -46,6 +46,7 @@ $py = ".\.venv-capture\Scripts\python.exe"
 & $py -m scripts.check_public
 & $py -m scripts.check_models
 & $py -X utf8 -m examples.demo
+& $py -X utf8 -m examples.teams
 & $py -B -X utf8 -m unittest discover -s tests
 ```
 

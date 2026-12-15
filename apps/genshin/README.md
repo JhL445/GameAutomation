@@ -6,4 +6,4 @@
 
 ![原神任务流程](../../docs/Genshin-Control-Flow.png)
 
-[逐步说明和验收范围](../../docs/Genshin-Control-Flow.md) · [SVG](../../docs/Genshin-Control-Flow.svg) · [源图](../../docs/Genshin-Control-Flow.drawio) · [离线体验](../../docs/Examples.md)
+[逐步说明和验收范围](../../docs/Genshin-Control-Flow.md) · [SVG](../../docs/Genshin-Control-Flow.svg) · [源图](../../docs/Genshin-Control-Flow.drawio) · [配队与策略](../../docs/Teams.md#genshin) · [离线体验](../../docs/Examples.md)

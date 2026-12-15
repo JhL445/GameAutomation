@@ -30,8 +30,8 @@ class Combo:
 
 
 ICE_TEAM = ("玛薇卡", "希诺宁", "奥黛塔", "米提亚")
-ASH_TEAM = ("ash_lead", "锁暝", "莉莉")
-PATROL_TEAM = ("蕾米埃尔", "菲欧娜", "维琳娜")
+ASH_TEAM = ("心", "锁暝", "莉莉")
+PATROL_TEAM = ("蕾米埃尔", "菲欧妮", "维琳娜")
 HIA_TEAM = ("仪玄", "橘福福", "卢西娅")
 
 CATALOG = (

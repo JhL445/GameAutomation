@@ -4,7 +4,7 @@
     "revision": "demo-v1",
     "stage": "密伶之径·侵蚀隧洞",
     "difficulty": "VI",
-    "target": "示例目标",
+    "target": "星神★阿哈",
     "needs_echo": false,
     "target_sets": ["戏梦点星的伶人", "神的瞬息欢愉"],
     "target_sets_complete": true,
@@ -102,7 +102,7 @@
   "view": {
     "game_day": "2026-12-14",
     "origin": "历战余响",
-    "target": "示例目标",
+    "target": "星神★阿哈",
     "remaining": 3,
     "at_top": true,
     "first_row": "示例周本甲",

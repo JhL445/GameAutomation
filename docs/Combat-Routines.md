@@ -1,6 +1,6 @@
 # 动作游戏的连招库与校准流程
 
-[绝区零](ZZZ-Control-Flow.md) · [鸣潮](Wuthering-Control-Flow.md) · [原神](Genshin-Control-Flow.md)
+[配队案例](Teams.md) · [绝区零](ZZZ-Control-Flow.md) · [鸣潮](Wuthering-Control-Flow.md) · [原神](Genshin-Control-Flow.md)
 
 三张图的 c 段共用这套设计。养成策略决定刷什么，实际出战队伍和关卡决定怎么打。只改培养目标、队伍和关卡条件保持不变时，可以复用已验证的连招。换了队伍，即使刷同一个副本，也要重新匹配。
 

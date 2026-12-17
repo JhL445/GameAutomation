@@ -21,6 +21,8 @@ class PublicationTests(TestCase):
             "work/notes.txt",
             "reference/file.md",
             "examples/full.png",
+            "docs/hsm/capture.png",
+            "docs/hsm/ZZZ-05.png",
         ):
             self.assertTrue(inspect(name, b""))
         self.assertTrue(inspect("profiles/custom.yaml", b"executable: private"))

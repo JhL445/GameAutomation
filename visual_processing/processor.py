@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from dataset_paths import DATASET
 from ext_intf.launch import LaunchError
 
 from .observation import observe
@@ -12,9 +13,7 @@ class VisualProcessor:
     def __init__(self, *, ocr=None, model=None, guide=None, assets=None, candidates=None):
         self._ocr = ocr
         self.candidates = candidates
-        self.assets = (
-            Path(assets) if assets is not None else Path(__file__).resolve().parents[1] / "traces"
-        )
+        self.assets = Path(assets) if assets is not None else DATASET
         self._pipeline = None
         if isinstance(guide, (str, Path)):
             from .games.guide_model import GuideModel

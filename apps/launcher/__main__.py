@@ -35,7 +35,7 @@ def position_for_demo(app, window):
 if __name__ == "__main__":
     app = application()
     window = Launcher()
-    # GameAutomation is the operator console. Only games and the HUD use DISPLAY2.
+    # GameAutomation is the operator console. The profile selects the game and HUD display.
     window.move(app.primaryScreen().availableGeometry().center() - window.rect().center())
     if "--demo-screen" in sys.argv:
         position_for_demo(app, window)

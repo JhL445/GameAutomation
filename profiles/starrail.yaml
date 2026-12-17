@@ -6,6 +6,6 @@ placement: unity
 executable: 'C:\Example\Star Rail Game\StarRail.exe'
 mode: direct
 window_class: UnityWndClass
-monitor: secondary       # secondary / primary / DISPLAY2
+monitor: primary       # primary / secondary / DISPLAY2
 unity_monitor: auto      # 可在实测 Unity 顺序不同的情况下指定从 1 开始的编号
 timeout_seconds: 90

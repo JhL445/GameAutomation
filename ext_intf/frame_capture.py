@@ -33,6 +33,7 @@ class Frame:
     input_ready: bool = True
     # Physical geometry always stays on WindowInfo. Only adapted frames set this.
     reference_size: tuple[int, int] | None = None
+    resize_ns: int = 0
 
     def metadata(self) -> dict:
         return dict(
@@ -99,8 +100,16 @@ class FrameCapture:
     """Single-reader session. Use with 'with'. Never activates or restores a game."""
 
     def __init__(
-        self, profile: Profile, *, fps: int = 1, backend=None, source_factory=None, realtime=False
+        self,
+        profile: Profile,
+        *,
+        fps: int = 1,
+        backend=None,
+        source_factory=None,
+        realtime=False,
+        reference_1080=False,
     ):
+        self._model_monitor = profile.monitor if reference_1080 else None
         limit = 30 if realtime is True else 5
         if type(fps) is not int or not 1 <= fps <= limit:
             raise ValueError(f"fps 必须为 1 到 {limit} 的整数。")
@@ -173,7 +182,7 @@ class FrameCapture:
                 raise LaunchError("WINDOW_MOVING", "采集期间窗口位置或尺寸变化，已丢弃此帧。")
             self._number += 1
             self._last_ns = captured
-            return Frame(
+            frame = Frame(
                 self._session,
                 self._number,
                 after,
@@ -184,6 +193,11 @@ class FrameCapture:
                 safety=self.safety,
                 input_ready=self.safety.observe(pixels, captured),
             )
+            if self._model_monitor is not None:
+                from .reference import model_frame
+
+                return model_frame(frame, self._model_monitor)
+            return frame
         except Exception as exc:
             code = getattr(exc, "code", "CAPTURE_FAILED")
             if code != "DISPLAY_RECOVERING" and self._target is not None:

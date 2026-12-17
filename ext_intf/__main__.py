@@ -150,7 +150,13 @@ def main() -> int:
     record.add_argument("--count", type=int, default=1)
     for reader in (vision, record):
         reader.add_argument(
-            "--reference-1080", action="store_true", help="将 4K 全屏画面转换为 1080p 模型视图"
+            "--monitor", choices=("primary", "secondary"), help="仅对本次采集选择目标显示器"
+        )
+        reader.add_argument(
+            "--reference-1080",
+            action=argparse.BooleanOptionalAction,
+            default=True,
+            help="仅在内存中将全屏 4K 采集帧转为 1080p 模型视图，保留原生窗口",
         )
     offline = commands.add_parser("replay", help="离线重读留样 PNG 并与历史结果比较，不启动游戏")
     offline.add_argument("path", type=Path, help="留样目录下的 observation.json")
@@ -215,6 +221,8 @@ def main() -> int:
                 if monitor or args.command == "launch"
                 else Manager(profile)
             )
+            if args.command in ("record", "observe") and monitor:
+                profile = manager.p
             if args.command == "version":
                 import version_manager
 

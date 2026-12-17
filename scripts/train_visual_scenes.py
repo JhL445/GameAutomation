@@ -1,13 +1,13 @@
 """Build an offline Star Rail scene index. No dev/test data or action labels."""
 
 import argparse
-from pathlib import Path
 import numpy as np
 
+from dataset_paths import DATASET, dataset_path
 from scripts.visual_dataset import samples
 from visual_processing.levels.scenes import descriptor
 
-ROOT = Path(__file__).resolve().parents[1] / "traces"
+ROOT = DATASET
 
 
 def fit(root, path):
@@ -34,6 +34,6 @@ def fit(root, path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--root", type=dataset_path, default=ROOT)
     args = parser.parse_args()
     fit(args.root, args.root / "starrail-scenes-v1.npz")

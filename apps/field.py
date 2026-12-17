@@ -5,6 +5,7 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
+from ext_intf.reference import model_view, target_matches
 from ext_intf import LaunchError
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
@@ -61,10 +62,10 @@ def play(
         w = f.window
         if (
             (w.pid, w.hwnd, w.process_started) != owner
-            or w.monitor != "DISPLAY2"
+            or not target_matches(w, profile.monitor)
             or not w.is_foreground
             or w.window_mode != "fullscreen_like"
-            or w.client_size != (1920, 1080)
+            or not model_view(f)
             or not f.input_ready
         ):
             raise LaunchError("UNSAFE_WINDOW", "窗口状态改变")

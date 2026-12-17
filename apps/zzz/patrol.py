@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from dataclasses import asdict, is_dataclass
 
 from apps.combo_library import Battle, select
+from ext_intf.reference import model_view, target_matches
 from ext_intf import FrameCapture, LaunchError
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
@@ -62,7 +63,11 @@ def run_one(
             if controller is not None
             else stack.enter_context(InputController(profile, allow_elevation=True))
         )
-        cam = capture if capture is not None else stack.enter_context(FrameCapture(profile, fps=4))
+        cam = (
+            capture
+            if capture is not None
+            else stack.enter_context(FrameCapture(profile, reference_1080=True, fps=4))
+        )
 
         def wait(label, read, timeout=9):
             nonlocal seq, receipt, before
@@ -78,9 +83,9 @@ def run_one(
                 w = f.window
                 if (
                     (w.pid, w.hwnd, w.process_started) != owner
-                    or w.client_size != (1920, 1080)
+                    or not model_view(f)
                     or w.window_mode != "fullscreen_like"
-                    or w.monitor != "DISPLAY2"
+                    or not target_matches(w, profile.monitor)
                     or not f.input_ready
                     or not w.is_foreground
                 ):

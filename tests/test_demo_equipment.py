@@ -125,7 +125,10 @@ class DiscPatrolTest(TestCase):
         model.detail.side_effect = [item] * 4 + [post] * 2
         model.attributes.return_value = fields
         camera, controller = Mock(), Mock()
-        camera.read.side_effect = [frame(i, game="zzz") for i in range(1, 15)]
+        layout = (("DISPLAY2", False, frame().window.client_rect),)
+        camera.read.side_effect = [
+            frame(i, game="zzz", display_layout=layout) for i in range(1, 15)
+        ]
         self.check = Mock()
         self.cleared, self.items, self.inputs = Mock(), [], []
 
@@ -140,7 +143,7 @@ class DiscPatrolTest(TestCase):
         ):
             trace.return_value.send.side_effect = send
             patrol.run_one(
-                SimpleNamespace(game="zzz"),
+                SimpleNamespace(game="zzz", monitor="secondary"),
                 (42, 81, 12.345),
                 model,
                 SUNBRINGER,

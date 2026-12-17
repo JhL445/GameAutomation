@@ -2,6 +2,8 @@
 
 [框架图](Framework.svg) · [接口契约](Ext-Intf.md) · [视觉处理](Visual-Processing.md) · [扩展步骤](../CONTRIBUTING.md)
 
+[分层状态机](IA-States.md)将三个游戏的任务调度与画面识别分开展示。绝区零实验执行器已接入控制接口。数据根目录由 [dataset_paths.py](../dataset_paths.py) 解析，开发机路径、回放和运行记录不进入仓库。
+
 [开发进度](Development.md) · [状态机图集](IA-States.md) · [逐节点配置](IA-Nodes.md) · [持续观测实测](Visual-Live.md)
 
 顶层有七个并列职责。启动、版本、窗口、状态、外部接口、视觉处理和智能决策分别演进。编号用于追踪接口，03 与 04 共同构成 Ext. Intf.。反馈、安全、流和用户入口支持多个模块。阶段完成只说明已验收当前范围。

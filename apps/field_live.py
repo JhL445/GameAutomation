@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 from apps.field_routine import NotSent, Review, planned_action
+from ext_intf.reference import model_view, target_matches
 from visual_processing.inspection import emit
 
 
@@ -41,11 +42,11 @@ class LivePort:
         if (
             (w.pid, w.hwnd, w.process_started) != self.owner
             or w.game != self.game
-            or w.monitor != "DISPLAY2"
+            or not target_matches(w, self.profile.monitor)
             or not f.input_ready
             or not w.is_foreground
             or w.window_mode != "fullscreen_like"
-            or w.client_size != (1920, 1080)
+            or not model_view(f)
         ):
             raise Review("unsafe_window")
 
@@ -143,7 +144,7 @@ class LivePort:
     def start(self):
         from ext_intf import FrameCapture
 
-        with FrameCapture(self.profile, fps=4) as cam:
+        with FrameCapture(self.profile, reference_1080=True, fps=4) as cam:
             return self._observe(cam)[0]
 
     def balance(self):
@@ -215,7 +216,7 @@ class LivePort:
         from ext_intf.control import Command, InputController
 
         with (
-            FrameCapture(self.profile, fps=4) as cam,
+            FrameCapture(self.profile, reference_1080=True, fps=4) as cam,
             InputController(self.profile, allow_elevation=True) as ctrl,
         ):
             view, f, trace = self._observe(cam, expected=keys[0])

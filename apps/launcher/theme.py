@@ -112,8 +112,8 @@ class Combo(QComboBox):
 def display_options(combo, screens, selected):
     combo.blockSignals(True)
     combo.clear()
-    combo.addItem("副屏", "secondary")
     combo.addItem("主屏", "primary")
+    combo.addItem("副屏", "secondary")
     if len(screens) > 2 or selected.startswith("DISPLAY"):
         for s in screens:
             combo.addItem(s.device, s.device)

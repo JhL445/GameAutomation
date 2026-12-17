@@ -49,8 +49,13 @@ class Daily:
         self.agent = DailyPolicy(policy(base, "model-v1")["rules"])
         self.done = False
         self.claimed = False
+        self.awaiting_tab = False
 
     def propose(self, o):
+        if o.scene == "F2_COMBAT":
+            if self.awaiting_tab:
+                return Proposal("select_daily_tab", "click_element", (986, 180))
+            return None
         decision = self.agent.decide(o)
         if decision is None:
             return None
@@ -63,6 +68,9 @@ class Daily:
         )
 
     def sent(self, o, action, at):
+        self.awaiting_tab = o.scene == "WORLD"
+        if o.scene == "F2_COMBAT":
+            return  # Same expected daily destinations, no second tab click.
         self.agent.advance(o)
         if o.scene == "DAILY_FULL":
             self.claimed = True

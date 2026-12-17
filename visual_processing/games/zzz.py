@@ -74,10 +74,11 @@ def crop(im, box, pad=0):
 
 
 class Vision:
-    def __init__(self, data, region=None):
+    def __init__(self, data, region=None, *, keycaps=False):
         self.data = data
         # The region belongs to this device. It is never saved by fit/save.
         self.region = region
+        self.keycaps = keycaps
 
     @classmethod
     def fit(cls, samples):
@@ -102,14 +103,14 @@ class Vision:
         np.savez_compressed(path, **{key: encode(value) for key, value in self.data.items()})
 
     @classmethod
-    def load(cls, path, *, local_region=None):
+    def load(cls, path, *, local_region=None, keycaps=False):
         from visual_processing.weights import load_bank
 
         regions = {f"{k}_{i}": box for k, boxes in CUES.items() for i, box in enumerate(boxes)}
         region = None
         if local_region is not None and local_region.is_file():
             region = load_bank(local_region, {"region": (442, 485, 519, 512)})["region"][0]
-        return cls(load_bank(path, regions), region)
+        return cls(load_bank(path, regions), region, keycaps=keycaps)
 
     def scores(self, pixels):
         import cv2
@@ -117,6 +118,7 @@ class Vision:
         im = preview(pixels)
         gray = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
         scores = {}
+        key_score = None
         for label, regions in CUES.items():
             score = 1.0
             for j, box in enumerate(regions):
@@ -129,6 +131,30 @@ class Vision:
                     ),
                     default=0.0,
                 )
+                if self.keycaps and box == HUD and value < 0.77:
+                    # Check all three keycap interiors. After area downsampling
+                    # their top/bottom edge pixels can pick up moving scenery.
+                    # Do not relax the independent second cue or threshold.
+                    if key_score is None:
+                        block = crop(gray, HUD)
+                        key_score = max(
+                            (
+                                min(
+                                    float(
+                                        cv2.matchTemplate(
+                                            block[41:52, x : x + 22],
+                                            t[41:52, x : x + 22],
+                                            cv2.TM_CCOEFF_NORMED,
+                                        )[0, 0]
+                                    )
+                                    for x in (9, 53, 97)
+                                )
+                                for t in self.data.get("WORLD_0", ())
+                            ),
+                            default=0.0,
+                        )
+                    if key_score >= 0.92:
+                        value = key_score
                 score = min(score, value)
                 if score < 0.45:
                     break

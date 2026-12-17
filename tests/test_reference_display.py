@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from ext_intf import LaunchError, Manager, VisualInterface
 from ext_intf.control import Command, InputController
-from ext_intf.reference import MODEL, UHD, client_point, reference_frame
+from ext_intf.reference import MODEL, UHD, client_point, model_frame, reference_frame
 from visual_processing.games.starrail import check_layout
 from visual_processing.trace import load_sample, record_frame
 from tests.test_visual_control import GAME, frame, np, cv2
@@ -106,9 +106,64 @@ class ReferenceTests(TestCase):
                 )
             self.assertEqual(controller._invoke.call_count, 3)
 
+    def test_display_role_and_native_size_are_independent_of_number(self):
+        original = source()
+        secondary = (-1920, 0, 0, 1080)
+        layout = (("DISPLAY7", True, AREA), ("DISPLAY1", False, secondary))
+        w = replace(original.window, monitor="DISPLAY7", display_layout=layout)
+        raw = replace(original, window=w)
+        self.assertEqual(model_frame(raw, "primary").reference_size, MODEL)
+        with self.assertRaises(LaunchError):
+            model_frame(raw, "secondary")
+        with self.assertRaises(LaunchError):
+            model_frame(replace(raw, window=replace(w, client_rect=(0, 0, 1920, 1080))), "primary")
+        small = replace(
+            frame(),
+            window=replace(w, monitor="DISPLAY1", client_rect=secondary, client_size=MODEL),
+            pixels=np.zeros((1080, 1920, 4), dtype=np.uint8),
+        )
+        self.assertIs(model_frame(small, "secondary"), small)
+        with self.assertRaises(LaunchError):
+            model_frame(small, "primary")
+
+    def test_five_game_mapping_and_raw_uhd_refusal(self):
+        original = source()
+        for game, key in (
+            ("starrail", "f4"),
+            ("zzz", "f2"),
+            ("wuthering", "wu_events_down"),
+            ("genshin", "field_guide"),
+            ("nte", "nte_guide"),
+        ):
+            with (
+                self.subTest(game=game),
+                patch(
+                    "ext_intf.control.permissions",
+                    return_value={"controller_integrity": 8192, "needs_elevation": False},
+                ),
+            ):
+                raw = replace(original, window=replace(original.window, game=game))
+                view = reference_frame(raw)
+                c = InputController(replace(GAME, game=game, monitor="primary"), backend=Mock())
+                c._wm = Mock()
+                c._wm.get_info.return_value = raw.window
+                c._invoke = Mock(return_value=0)
+                with self.assertRaises(LaunchError):
+                    c.reviewed_click(raw, 100, 200)
+                c._invoke.assert_not_called()
+                c.perform(view, Command.for_frame(view, "click_element", (90, 190, 110, 210)))
+                self.assertEqual(c._invoke.call_args.args[0][-2:], ["200", "400"])
+                view = replace(view, frame_id=100)
+                c.perform(view, Command.for_frame(view, key))
+                args = c._invoke.call_args.args[0]
+                self.assertEqual(args[0], key)
+                self.assertEqual(
+                    args[-2:], ["520", "1356"] if key == "wu_events_down" else ["0", "0"]
+                )
+
     def test_unmigrated_game_cannot_click(self):
         native = source()
-        game = replace(GAME, game="zzz")
+        game = replace(GAME, game="silverpalace")
         view = reference_frame(replace(native, window=replace(native.window, game=game.game)))
         controller = InputController(game, backend=Mock())
         controller._invoke = Mock()

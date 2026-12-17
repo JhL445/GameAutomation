@@ -248,7 +248,7 @@ def main():
             flush=True,
         )
 
-    with VisualInterface(profile, fps=2) as camera:
+    with VisualInterface(profile, fps=2, reference_1080=True) as camera:
         if not args.execute:
             obs = asyncio.run(processor.process(camera.capture()))
             show(obs, task.step(obs))

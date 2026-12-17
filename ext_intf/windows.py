@@ -127,6 +127,15 @@ def find_pid(exe: Path) -> int | None:
         try:
             path = psutil.Process(pid).exe()
             if not path or Path(path) != exe:
+                # The standalone launcher and Steam's ZZZ launcher share a name.
+                # Ignore only a positively identified, different installation.
+                if (
+                    exe.name.casefold() == "hyp.exe"
+                    and exe.parent.name.casefold() == "zenless zone zero"
+                    and path
+                    and Path(path).is_absolute()
+                ):
+                    continue
                 raise LaunchError("PATH_CONFLICT", f"发现同名进程 {pid}，路径和配置不一致。")
             found.append(pid)
         except psutil.NoSuchProcess:

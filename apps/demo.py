@@ -6,9 +6,10 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from apps.sweep import GAMES, ROOT
+from dataset_paths import DATASET
+from apps.sweep import GAMES
 
-TRACE_ROOT = ROOT / "traces"
+TRACE_ROOT = DATASET
 
 
 def box(kind, rect, scale=1):

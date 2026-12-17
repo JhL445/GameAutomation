@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataset_paths import DATASET
 import argparse
 import json
 from contextlib import contextmanager
@@ -40,13 +41,9 @@ def inspect(game, *, disc_demo=False):
             raise LaunchError("VERSION_CHANGED", "原神版本已变化，录制前需重新校准，本次未启动")
     target = Manager(p).launch(dry_run=True)["target"]
     left, top, right, bottom = target["bounds"]
-    if (
-        target["primary"]
-        or (right - left, bottom - top) != (1920, 1080)
-        or (game != "starrail" and target["device"] != "DISPLAY2")
-    ):
-        raise LaunchError("DISPLAY", "需要已校准的 1920×1080 副屏")
-    base = ROOT / "traces"
+    if (right - left, bottom - top) not in ((1920, 1080), (3840, 2160)):
+        raise LaunchError("DISPLAY", "目标屏幕需要 4K 或 1080p 全屏")
+    base = DATASET
     if game == "starrail":
         required = [ROOT / "models/starrail" / name for name in ("guide-v2.npz", "relic-v1.npz")]
     elif game == "zzz":
@@ -129,7 +126,7 @@ class Live:
         import psutil
 
         self.check()
-        update("正在启动并定位副屏")
+        update("正在启动并核对目标屏幕")
         try:
             launch = self.manager.launch(cancel=self.cancel)
         except LaunchError as exc:
@@ -363,7 +360,7 @@ class Live:
             "spent": old.get("spent", 0) if old.get("sweep_day") == day else 0,
             "disc_reports": old.get("disc_reports", []) if old.get("sweep_day") == day else [],
         }
-        root = ROOT / "traces" / "zzz"
+        root = DATASET / "zzz"
 
         def guard():
             self.check()

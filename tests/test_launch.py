@@ -57,6 +57,22 @@ class ManagerTest(unittest.TestCase):
             operation()
         self.assertEqual(raised.exception.code, code)
 
+    def test_zzz_restore_once_after_steam_cold_start(self):
+        game = Path("steam/Zenless Zone Zero/games/game/ZenlessZoneZero.exe").absolute()
+        p = replace(PROFILE, game="zzz", mode="steam", executable=game)
+        hyp = game.parents[2] / "HYP.exe"
+        self.backend.find_pid.side_effect = lambda path: 90 if path == hyp else None
+        self.backend.find_window.return_value = None
+        m = Manager(p, self.backend)
+        for requested in (False, True):
+            self.backend.start.reset_mock()
+            result = m._wait(None, [MAIN, LEFT], LEFT, "launched", tray_requested=requested)
+            self.assertEqual(result["state"], "TIMEOUT")
+            if requested:
+                self.backend.start.assert_not_called()
+            else:
+                self.backend.start.assert_called_once_with(hyp, [])
+
     def test_no_automatic_fallback(self):
         for screens, code in [
             ([MAIN], "DISPLAY_MISSING"),

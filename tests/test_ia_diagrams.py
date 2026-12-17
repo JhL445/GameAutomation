@@ -59,3 +59,45 @@ class DiagramTests(TestCase):
         expected.update({("READY", "MONTHLY"), ("WORLD", "DONE")})
         _, arrows = chart("ZZZ")
         self.assertEqual(arrows, expected)
+
+    def test_hsm_maps_cover_states_and_only_use_allowed_subgraph_edges(self):
+        folder = ROOT / "docs/hsm"
+        for game, slug, count in (
+            ("starrail", "StarRail", 6),
+            ("wuthering", "Wuthering", 6),
+            ("zzz", "ZZZ", 4),
+        ):
+            p = profile(game)
+            nodes = {**p.tasks, **p.views}
+            seen = set()
+            main = ET.parse(folder / f"{slug}-00.svg")
+            linked = {
+                n.get("{http://www.w3.org/1999/xlink}href")
+                for n in main.iter("{http://www.w3.org/2000/svg}a")
+            }
+            self.assertEqual(linked, {f"{slug}-{n:02}.svg" for n in range(1, count + 1)})
+            for num in range(count + 1):
+                stem = folder / f"{slug}-{num:02}"
+                self.assertGreater(stem.with_suffix(".png").stat().st_size, 20000)
+                xml = ET.parse(stem.with_suffix(".drawio"))
+                svg = ET.parse(stem.with_suffix(".svg"))
+                if not num:
+                    continue
+                ids = {v.get("id"): v for v in svg.iter("{http://www.w3.org/2000/svg}g")}
+                for name, v in ids.items():
+                    k = name.split("@")[0]
+                    seen.add(k)
+                    node = nodes[k]
+                    label = "".join(v.itertext())
+                    self.assertIn(node.title, label)
+                    if node.request:
+                        self.assertIn(f"{node.request.level} / {node.request.fps}", label)
+                for cell in xml.iter("mxCell"):
+                    if cell.get("edge"):
+                        a, b = [cell.get(t) for t in ("source", "target")]
+                        self.assertIn(a, ids)
+                        self.assertIn(b, ids)
+                        self.assertIn(b.split("@")[0], nodes[a.split("@")[0]].edges.values())
+            self.assertTrue(set(p.views) <= seen)
+            if game != "zzz":
+                self.assertTrue(set(p.tasks) <= seen)

@@ -1,0 +1,133 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="860" viewBox="0 0 1400 860">
+  <rect width="1400" fill="white" height="860" />
+  <text x="44" y="49" fill="#1B3045" font-size="33" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">鸣潮   /   04   编队、连招与战斗</text>
+  <text x="44" y="93" fill="#48647A" font-size="20" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">核对实际队伍、关卡和版本后查连招库。缺少已验证方案时才请外部 Agent 校准。</text>
+  <rect x="783" y="32" width="24" height="21" rx="6" fill="#E3F1FC" stroke="#22587B" stroke-width="1.8" />
+  <text x="815" y="49" fill="#22587B" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">事件</text>
+  <rect x="881" y="32" width="24" height="21" rx="6" fill="#FFF0CC" stroke="#885919" stroke-width="1.8" />
+  <text x="913" y="49" fill="#885919" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">周期</text>
+  <rect x="979" y="32" width="24" height="21" rx="6" fill="#DDF4EA" stroke="#166755" stroke-width="1.8" />
+  <text x="1011" y="49" fill="#166755" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">连续</text>
+  <rect x="1077" y="32" width="24" height="21" rx="6" fill="#FCE8E6" stroke="#A43E42" stroke-width="1.8" />
+  <text x="1109" y="49" fill="#A43E42" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">异常</text>
+  <rect x="1175" y="32" width="24" height="21" rx="6" fill="#F1EEFC" stroke="#5D4B91" stroke-width="1.8" />
+  <text x="1207" y="49" fill="#5D4B91" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">任务</text>
+  <rect x="1273" y="32" width="24" height="21" rx="6" fill="#EDF2F5" stroke="#405368" stroke-width="1.8" />
+  <text x="1305" y="49" fill="#405368" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">出口</text>
+  <rect x="24" y="118" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="150" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">任务分支</text>
+  <text x="1350" y="149" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">校准失败则暂停，不在未知队伍上试发操作。</text>
+  <g id="team">
+    <rect x="47" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="16" fill="#1B3045">核实实际出战顺序、版本和关卡</text>
+    <text x="172.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">team  ·  L2 / 3</text>
+  </g>
+  <g id="C1">
+    <rect x="399" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">查询已验证连招</text>
+    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C1  ·  事件</text>
+  </g>
+  <g id="C2">
+    <rect x="751" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="876.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">加载连招并确认起手</text>
+    <text x="876.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C2  ·  L1 / 24</text>
+  </g>
+  <g id="C4">
+    <rect x="1103" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="1228.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗、寻路和领取</text>
+    <text x="1228.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C4  ·  L1 / 24</text>
+  </g>
+  <g id="C8">
+    <rect x="47" y="342" width="250" height="86" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
+    <text x="172.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="19" fill="#1B3045">缺少已验证连招，暂停挑战</text>
+    <text x="172.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#A43E42">C8  ·  事件</text>
+  </g>
+  <g id="C3">
+    <rect x="399" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="524.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">外部校准并验证</text>
+    <text x="524.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C3  ·  事件</text>
+  </g>
+  <g id="C2@r">
+    <rect x="751" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="876.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">加载连招并确认起手</text>
+    <text x="876.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C2  ·  L1 / 24</text>
+  </g>
+  <g id="C4@r">
+    <rect x="1103" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="1228.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗、寻路和领取</text>
+    <text x="1228.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C4  ·  L1 / 24</text>
+  </g>
+  <polyline points="297.0,231.0 399.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,231.0 386.0,237.0 386.0,225.0" fill="#48647A" />
+  <polyline points="649.0,231.0 751.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,231.0 738.0,237.0 738.0,225.0" fill="#48647A" />
+  <text x="700.0" y="220.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">命中</text>
+  <polyline points="1001.0,231.0 1103.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,231.0 1090.0,237.0 1090.0,225.0" fill="#48647A" />
+  <polyline points="524.0,274.0 524.0,342.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="524.0,342.0 530.0,329.0 518.0,329.0" fill="#48647A" />
+  <text x="536.0" y="314.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">缺失</text>
+  <polyline points="649.0,385.0 751.0,385.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,385.0 738.0,391.0 738.0,379.0" fill="#48647A" />
+  <text x="700.0" y="374.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已验证</text>
+  <polyline points="1001.0,385.0 1103.0,385.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,385.0 1090.0,391.0 1090.0,379.0" fill="#48647A" />
+  <polyline points="399.0,385.0 297.0,385.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="297.0,385.0 310.0,379.0 310.0,391.0" fill="#48647A" />
+  <text x="348.0" y="374.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">不可用</text>
+  <rect x="24" y="458" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="490" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">战斗画面</text>
+  <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">声骸形态结束可回到战斗。通关后停止连招，已有领取提示时可直接交互。</text>
+  <g id="team.party">
+    <rect x="47" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">出战编队</text>
+    <text x="172.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">team.party  ·  L2 / 3</text>
+  </g>
+  <g id="C2.ready">
+    <rect x="399" y="528" width="250" height="86" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
+    <text x="524.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">场内准备和接近起点</text>
+    <text x="524.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">C2.ready  ·  L1 / 10</text>
+  </g>
+  <g id="C2.start">
+    <rect x="751" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">挑战交互提示</text>
+    <text x="876.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C2.start  ·  L1 / 24</text>
+  </g>
+  <g id="C4.fight">
+    <rect x="1103" y="528" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
+    <text x="1228.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">计时器和出战位有效</text>
+    <text x="1228.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#166755">C4.fight  ·  L1 / 24</text>
+  </g>
+  <g id="C4.interact">
+    <rect x="399" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">通关且有领取提示</text>
+    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C4.interact  ·  L2 / 3</text>
+  </g>
+  <g id="C4.seek">
+    <rect x="751" y="682" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
+    <text x="876.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">通关且有宝箱方向</text>
+    <text x="876.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#166755">C4.seek  ·  L1 / 10</text>
+  </g>
+  <g id="C4.echo">
+    <rect x="1103" y="682" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
+    <text x="1228.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗声骸形态</text>
+    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#166755">C4.echo  ·  L1 / 24</text>
+  </g>
+  <polyline points="297.0,571.0 399.0,571.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,571.0 386.0,577.0 386.0,565.0" fill="#48647A" />
+  <polyline points="649.0,571.0 751.0,571.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,571.0 738.0,577.0 738.0,565.0" fill="#48647A" />
+  <polyline points="1001.0,571.0 1103.0,571.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,571.0 1090.0,577.0 1090.0,565.0" fill="#48647A" />
+  <polyline points="1228.0,614.0 1228.0,682.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1228.0,682.0 1234.0,669.0 1222.0,669.0" fill="#48647A" />
+  <polyline points="1103.0,725.0 1001.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1001.0,725.0 1014.0,719.0 1014.0,731.0" fill="#48647A" />
+  <polyline points="751.0,725.0 649.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="649.0,725.0 662.0,719.0 662.0,731.0" fill="#48647A" />
+  <polyline points="876.0,614.0 876.0,682.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="876.0,682.0 882.0,669.0 870.0,669.0" fill="#48647A" />
+  <text x="888.0" y="654.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">已通关</text>
+  <text x="44" y="832" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    任务仍在 C4，转看 05 的寻箱与领取画面。战斗画面丢失时中断连招，重认失败再复核。</text>
+</svg>

@@ -1,24 +1,25 @@
-"""Run a bounded, secondary-monitor navigation probe. No daily rewards or farming."""
+"""Run a bounded, configured-display navigation probe. No daily rewards or farming."""
 
 import argparse
 import itertools
 import time
 from collections import Counter
 from dataclasses import asdict
-from pathlib import Path
 from statistics import median
 
+from dataset_paths import DATASET
 from apps.ia_probe import Navigator
 from apps.vision_events import VisionEvents, encode
 from apps.vision_review import ReviewInbox
 from apps.vision_triage import Assessment, Decision, step
 from apps.vision_trial import AttemptBudget
+from ext_intf.reference import model_view
 from ext_intf import LaunchError, Manager, load_profile
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
 from visual_processing.stream import ObservationStream
 
-ROOT = Path(__file__).resolve().parents[1] / "traces/vp-live"
+ROOT = DATASET / "vp-live"
 
 
 def log(path, **data):
@@ -27,7 +28,7 @@ def log(path, **data):
 
 
 def identity(w):
-    return w.pid, w.hwnd, w.process_started
+    return w.pid, w.hwnd, w.process_started, w.monitor
 
 
 def guard(f, owner, game):
@@ -36,8 +37,7 @@ def guard(f, owner, game):
         f.origin != "WGC"
         or w.game != game
         or identity(w) != owner
-        or w.monitor != "DISPLAY2"
-        or w.client_size != (1920, 1080)
+        or not model_view(f)
         or w.window_mode != "fullscreen_like"
         or w.is_minimized
     ):
@@ -82,7 +82,6 @@ class Trial:
         self.receipt = self.before = None
         self.after = 0
         self.focused = False
-        self.last_sample = None
         self.history = []
         self.sent = 0
         self.outcome = "stopped"
@@ -138,31 +137,6 @@ class Trial:
 
     def record(self, item, local, **extra):
         obs, d = item.observation, item.decision
-        signature = (
-            obs.scene,
-            tuple(obs.issues),
-            tuple(obs.confidence.reasons),
-            d.kind,
-            d.reason,
-        )
-        # Preserve distinct animations even when they have the same OOD code.
-        if local in ("wait", "upgrade", "settle", "confirm"):
-            if self.snapshots >= 12:
-                return
-            if obs.scene == "UNKNOWN" and obs.detail == "L3":
-                import cv2
-
-                thumb = cv2.resize(obs.frame.pixels, (32, 18), interpolation=cv2.INTER_AREA)
-                if any(
-                    cv2.absdiff(x, thumb)[:, :, :3].mean() < 12
-                    for x in self.thumbs.get(signature, ())
-                ):
-                    return
-                self.thumbs.setdefault(signature, []).append(thumb)
-            elif signature in self.samples:
-                return
-            self.snapshots += 1
-        self.samples.add(signature)
         a = Assessment(obs, (step(obs, d),), d)
         handling = {
             "phase": self.phase,
@@ -175,7 +149,6 @@ class Trial:
             a = Assessment(obs, tuple(self.history + [step(obs, final)]), final)
             self.case = self.inbox.record(a, context=handling)
         self.events.record(a, handling=handling, review_id=self.case)
-        self.last_sample = obs.frame.frame_id
 
     def navigate(self, stream, ctrl):
         start = time.perf_counter_ns()
@@ -188,9 +161,6 @@ class Trial:
             if self.budget is None:
                 plan = self.navigator.plan()
                 self.budget = AttemptBudget(self.phase, plan, time.perf_counter_ns())
-                self.samples = set()
-                self.snapshots = 0
-                self.thumbs = {}
                 stream.request(plan.request, follow_upgrades=True)
             item = stream.take(after_ns=self.after, timeout=8, max_age_ms=1050)
             obs, d = item.observation, item.decision
@@ -304,7 +274,9 @@ class Trial:
                 )
                 raise
             finally:
+                self.events.finish()
                 result = dict(
+                    merged=self.events.repeated,
                     game=self.game,
                     outcome=self.outcome,
                     phase=self.phase,
@@ -320,14 +292,15 @@ class Trial:
         return self.outcome
 
 
-def run(game):
+def run(game, monitor=None):
     folder = ROOT / (time.strftime("%Y%m%d-%H%M%S") + "-" + game)
     folder.mkdir(parents=True, exist_ok=False)
-    m = Manager.for_display(load_profile(game), "secondary", advance_wuthering=True)
+    profile = load_profile(game)
+    m = Manager.for_display(profile, monitor or profile.monitor, advance_wuthering=True)
     print(folder, flush=True)
     status = m.status()
-    if status["state"] != "NOT_RUNNING" or status["target"] != "DISPLAY2":
-        raise LaunchError("UNSAFE_WINDOW", "Requires an idle game and secondary display")
+    if status["state"] != "NOT_RUNNING" or not status.get("target"):
+        raise LaunchError("UNSAFE_WINDOW", "Requires an idle game and configured display")
     result = m.launch()
     print("launch", result.get("action"), result["state"], flush=True)
     if result.get("action") != "launched" or not result.get("pid"):
@@ -344,7 +317,7 @@ def run(game):
         ):
             raise LaunchError("UNSAFE_WINDOW", "Launch target mismatch")
         started = state["window"]["process_started"]
-        trial = Trial(m.p, (pid, state["hwnd"], started), folder)
+        trial = Trial(m.p, (pid, state["hwnd"], started, state["target"]), folder)
         return trial.run()
     finally:
         current = m.status(include_window=True)
@@ -362,6 +335,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("game", choices=("starrail", "wuthering"))
     cli.add_argument("--live", action="store_true", required=True)
+    cli.add_argument("--monitor", choices=("primary", "secondary"))
     options = cli.parse_args()
-    if run(options.game) != "complete":
+    if run(options.game, options.monitor) != "complete":
         raise SystemExit(1)

@@ -32,7 +32,7 @@ def render():
     lines = [
         "# IA 节点配置表",
         "",
-        "[回放结果与接入说明](IA-Replay.md) · [公用状态机](../apps/node_control.py) · [生成脚本](../scripts/render_ia_nodes.py)",
+        "[分层状态机总览](IA-States.md) · [回放结果与接入说明](IA-Replay.md) · [公用状态机](../apps/node_control.py) · [生成脚本](../scripts/render_ia_nodes.py)",
         "",
         "星铁与鸣潮按原流程图编号，绝区零从任务选择进入三个独立的子状态机。业务节点由上游已核实的事件驱动，画面节点根据新帧、局部特征和历史位置定位。非视觉任务不调用 VP。表中 FPS 是目标采样率。",
         "",

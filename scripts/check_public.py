@@ -37,6 +37,12 @@ IMAGES.update(
         )
     }
 )
+# Only deterministic diagrams emitted by scripts.render_hsm belong here.
+IMAGES.update(
+    f"docs/hsm/{game}-{index:02}.png"
+    for game, last in (("StarRail", 6), ("Wuthering", 6), ("ZZZ", 4))
+    for index in range(last + 1)
+)
 SENSITIVE = re.compile(
     r"(?i)(?:[a-z]:[\\/]+users[\\/]+|/(?:home|users)/[^/\s]+/|"
     r"\b[\w.+-]{1,64}@[\w.-]{1,253}\.[a-z]{2,}\b|(?:github_pat_|ghp_|sk-)[\w-]{18,}|"

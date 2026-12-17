@@ -1,5 +1,7 @@
 # 鸣潮 · 日常与养成决策
 
+[HSM 主状态机与子图](IA-States.md#鸣潮) · [放大主图](hsm/Wuthering-00.svg)
+
 [本轮验证与待测项](Development.md#wuthering) · [本地控制系统](Local-Control.md) · [分级视觉处理](Visual-Levels.md)
 
 [可编辑 draw.io](Wuthering-Control-Flow.drawio) · [矢量图](Wuthering-Control-Flow.svg) · [游戏模块](../apps/wuthering/) · [运行模拟](Field-Policy.md)

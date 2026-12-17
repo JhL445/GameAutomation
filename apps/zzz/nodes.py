@@ -73,9 +73,11 @@ def daily_nodes():
         states = route.split()
         for a, b in itertools.pairwise(states):
             edges[a].append("daily." + b)
+    # F2 may show a different tab. Preserve all the normal daily destinations.
+    nodes = {"daily.F2_COMBAT": view("手册作战页转日常", STANDARD, " ".join(edges["WORLD"]))}
+    edges["WORLD"].append("daily.F2_COMBAT")
     # Shared screen. A route must also be explicitly selected by the planner.
     edges["DONE"].append("disc.training")
-    nodes = {}
     for scene, title in DAILY.items():
         recovery = READ
         if scene in {"ENTRY", "READY"}:
@@ -188,6 +190,8 @@ def classify(obs, facts, prior):
     # already confirmed lineup during the transition to battle.
     if scene == "CHECK_POWER" and prior == "material.team":
         return None
+    if scene == "F2_COMBAT" and prior in {"daily.WORLD", "daily.F2_COMBAT"}:
+        return "daily.F2_COMBAT"
     if scene in DAILY:
         if scene in POINTS and (
             facts.get("engagement") != POINTS[scene]

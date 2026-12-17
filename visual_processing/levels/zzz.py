@@ -13,7 +13,8 @@ from ext_intf.launch import LaunchError
 from ..games.zzz import Vision
 from ..games.zzz_disc import METERS, SCREENS, PatrolMenus, power
 from ..games.zzz_patrol import PatrolVision
-from ..games.zzz_rewards import RewardHUD
+from ..games.field import SampleTemplates, patch
+from ..games.zzz_rewards import MenuHeaders, RewardHUD
 from ..games.zzz_simulator import SimulatorVision, read_rewards, ultimate_ready
 
 VERSION = "3.4.0"
@@ -51,12 +52,31 @@ class Adapter:
                 if policy["version"] != VERSION:
                     raise ValueError("uncalibrated ZZZ model version")
             self.daily = Vision.load(
-                pack / "daily.npz", local_region=MODELS.parent / ".local/zzz-region.npz"
+                pack / "daily.npz",
+                keycaps=True,
+                local_region=MODELS.parent / ".local/zzz-region.npz",
             )
+            self.headers = MenuHeaders(base, VERSION)
             self.hud = RewardHUD(base, VERSION)
             self.sim = SimulatorVision.load(pack / "team.npz")
             self.patrol = PatrolVision(self.build, reviewed_four=True)
             self.menus = PatrolMenus(self.build, VERSION)
+            # The guide can open on Combat when a new event arrives.
+            # The local cue must show the inactive Daily tab and the close control.
+            self.guide = SampleTemplates(
+                self.build,
+                "zzz",
+                VERSION,
+                {
+                    "inactive_daily": (
+                        "inactive-daily",
+                        (379, 80, 417, 101),
+                        (473, 80, 511, 101),
+                        (751, 80, 794, 101),
+                        (853, 110, 909, 160),
+                    )
+                },
+            )
         except (OSError, KeyError, ValueError, StopIteration) as exc:
             raise LaunchError("INVALID_MODEL", "缺少已校准的绝区零模型或参考图。") from exc
 
@@ -154,6 +174,21 @@ class Adapter:
                         obs.issues.append("disc_slots_unverified")
                     else:
                         facts["drops"] = slots
+            return
+
+        tab = patch(im, (640, 74, 720, 105))
+        yellow = (tab[:, :, 0] < 75) & (tab[:, :, 1] > 155) & (tab[:, :, 2] > 195)
+        if yellow.mean() >= 0.55:
+            score = self.guide.score(im, "inactive_daily")
+            if score >= 0.94:
+                obs.scene = "F2_COMBAT"
+                obs.confidence.score("guide_min_correlation", score)
+                return
+
+        menu = self.headers.read(im)
+        if menu:
+            obs.scene, score = menu
+            obs.confidence.score("header_min_correlation", score)
             return
 
         if "daily" not in hits:

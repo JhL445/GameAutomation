@@ -1,5 +1,7 @@
 # 绝区零日常与养成决策流程
 
+[HSM 主状态机与子图](IA-States.md#绝区零) · [放大主图](hsm/ZZZ-00.svg)
+
 [本轮验证与待测项](Development.md#zzz) · [本地控制系统](Local-Control.md) · [分级视觉处理](Visual-Levels.md)
 
 [可编辑 draw.io](ZZZ-Control-Flow.drawio) · [矢量图](ZZZ-Control-Flow.svg) · [游戏模块](../apps/zzz/)

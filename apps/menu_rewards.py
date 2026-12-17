@@ -8,8 +8,8 @@ become commands. The native Star Rail honor reader remains separate.
 from __future__ import annotations
 
 import time
-from pathlib import Path
 
+from dataset_paths import DATASET
 from ext_intf import LaunchError
 from ext_intf.control import Command
 from ext_intf.feedback import validate_after
@@ -18,7 +18,7 @@ from ext_intf.reference import is_scaled
 from visual_processing.demonstration import Trace
 from visual_processing.games.field_steps import Steps
 
-ROOT = Path(__file__).resolve().parents[1] / "traces"
+ROOT = DATASET
 
 
 def rewards(status):
@@ -90,7 +90,9 @@ class MenuRewards:
             or w.game != self.game
             or (
                 w.client_size != (1920, 1080)
-                and not (self.game == "starrail" and is_scaled(anchor) and is_scaled(frame))
+                and not (
+                    self.game in ("starrail", "zzz") and is_scaled(anchor) and is_scaled(frame)
+                )
             )
             or w.window_mode != "fullscreen_like"
             or frame.session_id != anchor.session_id

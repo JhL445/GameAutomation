@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataset_paths import dataset_path
 import argparse
 import asyncio
 from dataclasses import asdict
@@ -380,23 +381,23 @@ async def evaluate(
 
 def main():
     parser = argparse.ArgumentParser(description="星铁观测标注、轻量场景模型训练和离线复测")
-    parser.add_argument("--root", type=Path, default=TRACE_ROOT / "starrail")
+    parser.add_argument("--root", type=dataset_path, default=TRACE_ROOT / "starrail")
     commands = parser.add_subparsers(dest="command", required=True)
     label = commands.add_parser("label")
-    label.add_argument("manifest", type=Path)
+    label.add_argument("manifest", type=dataset_path)
     label.add_argument(
-        "reference", type=Path, help="含 expected、可选 intent 和 note 的 UTF-8 JSON"
+        "reference", type=dataset_path, help="含 expected、可选 intent 和 note 的 UTF-8 JSON"
     )
     label.add_argument("--author", choices=("codex", "human"), required=True)
     label.add_argument("--split", choices=SPLITS, required=True)
     train = commands.add_parser("fit")
-    train.add_argument("model", type=Path)
+    train.add_argument("model", type=dataset_path)
     score = commands.add_parser("evaluate")
-    score.add_argument("--model", type=Path)
-    score.add_argument("--relic-model", type=Path)
-    score.add_argument("--guide-model", type=Path)
+    score.add_argument("--model", type=dataset_path)
+    score.add_argument("--relic-model", type=dataset_path)
+    score.add_argument("--guide-model", type=dataset_path)
     score.add_argument("--split", choices=SPLITS, default="test")
-    score.add_argument("--output", type=Path)
+    score.add_argument("--output", type=dataset_path)
     score.add_argument("--evidence", action="store_true", help="附加每个区域的 OCR 原文与处理参数")
     args = parser.parse_args()
     if args.command == "label":

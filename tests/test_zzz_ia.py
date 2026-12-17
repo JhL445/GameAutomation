@@ -57,7 +57,7 @@ class ZZZNodeTests(TestCase):
     def test_modes_and_isolated_branches(self):
         p = profile("zzz")
         self.assertEqual(DAILY.keys(), LIMITS.keys())
-        self.assertEqual(len(p.views), 46)
+        self.assertEqual(len(p.views), 47)
         self.assertEqual(p.views["disc.detail"].mode, EVENT)
         w = Workflow("zzz")
         self.assertEqual(w.signal("materials"), "material")
@@ -273,8 +273,10 @@ class ZZZNodeTests(TestCase):
                 self.assertIn(b, p.views[a].edges)
         daily, links = chart("ZZZ")
         self.assertEqual(set(daily.values()), DAILY.keys())
+        # The older daily diagram omits the optional combat tab detour.
+        detour = {("WORLD", "F2_COMBAT")} | {("F2_COMBAT", b) for a, b in links if a == "WORLD"}
         self.assertEqual(
-            links,
+            links | detour,
             {
                 (a[6:], b[6:])
                 for a, v in p.views.items()

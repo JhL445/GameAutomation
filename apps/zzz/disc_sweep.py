@@ -4,6 +4,7 @@ import time
 from uuid import uuid4
 
 from apps.combo_library import PATROL_TEAM
+from ext_intf.reference import model_view, target_matches
 from ext_intf import FrameCapture, LaunchError
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
@@ -74,9 +75,9 @@ class _Route:
                 or not frame.input_ready
                 or (w.pid, w.hwnd, w.process_started) != self.owner
                 or not w.is_foreground
-                or w.monitor != "DISPLAY2"
+                or not target_matches(w, self.profile.monitor)
                 or w.window_mode != "fullscreen_like"
-                or w.client_size != (1920, 1080)
+                or not model_view(frame)
             ):
                 raise LaunchError("UNSAFE_WINDOW", "巡防窗口、焦点或显示器已变化")
             if self.preceding:
@@ -190,7 +191,7 @@ def run(profile, owner, root, version, guard, *, remaining, update, before_start
     patrol.patrol_combo(SUNBRINGER, PATROL_TEAM, version)
     with (
         InputController(profile, allow_elevation=True) as ctrl,
-        FrameCapture(profile, fps=5) as cam,
+        FrameCapture(profile, reference_1080=True, fps=5) as cam,
     ):
         route = _Route(profile, owner, root, version, guard, cam, ctrl)
         update("区域巡防 · 核对扈从与私兵 60 级")

@@ -1,10 +1,10 @@
 """One foreground experiment. Only explicit rehearsal may claim a domain reward."""
 
+from dataset_paths import DATASET
 import argparse
 import json
 from configparser import ConfigParser
 from datetime import datetime
-from pathlib import Path
 
 from apps.field import play
 from apps.field_route import traverse
@@ -14,7 +14,7 @@ from ext_intf import WindowManager, load_profile
 from ext_intf.windows import launch_lock
 
 GAMES = {"genshin": genshin, "wuthering": wuthering}
-TRACES = Path(__file__).resolve().parents[1] / "traces"
+TRACES = DATASET
 
 
 def installed(profile):
@@ -110,7 +110,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("game", choices=GAMES)
     cli.add_argument("task", choices=TASKS)
-    cli.add_argument("--execute", action="store_true", help="允许对已打开的副屏游戏发送输入")
+    cli.add_argument("--execute", action="store_true", help="允许对已打开的目标游戏发送输入")
     cli.add_argument("--claim-cost", type=int, help="模拟日常专用，显式指定单场普通体力成本")
     cli.add_argument(
         "--level",

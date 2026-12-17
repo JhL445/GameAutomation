@@ -1,0 +1,844 @@
+"""Offline editable HSM maps. Layouts select edges, profiles own IDs and sampling."""
+
+from html import escape
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+from apps.node_control import profile
+
+OUT = Path(__file__).resolve().parents[1] / "docs/hsm"
+GAMES = {
+    "starrail": ("StarRail", "星铁"),
+    "wuthering": ("Wuthering", "鸣潮"),
+    "zzz": ("ZZZ", "绝区零"),
+}
+PALETTE = {
+    "event": ("#E3F1FC", "#22587B"),
+    "periodic": ("#FFF0CC", "#885919"),
+    "continuous": ("#DDF4EA", "#166755"),
+    "stop": ("#FCE8E6", "#A43E42"),
+    "task": ("#F1EEFC", "#5D4B91"),
+    "exit": ("#EDF2F5", "#405368"),
+}
+INK = "#1B3045"
+LINE = "#48647A"
+FONT = "Microsoft YaHei UI"
+W = 1400
+XLINK = "http://www.w3.org/1999/xlink"
+ET.register_namespace("xlink", XLINK)
+
+
+def add(container, tag, **args):
+    return ET.SubElement(container, tag, {k.replace("_", "-"): str(v) for k, v in args.items()})
+
+
+class Map:
+    def __init__(self, game, number, title, summary):
+        slug, self.game = GAMES[game]
+        self.file = f"{slug}-{number:02}"
+        self.p = profile(game)
+        self.number = number
+        self.svg = ET.Element("svg", xmlns="http://www.w3.org/2000/svg", width=str(W))
+        self.bg = add(self.svg, "rect", width=W, fill="white")
+        self.doc = ET.Element("mxfile", host="app.diagrams.net")
+        self.model = add(add(self.doc, "diagram", name=title), "mxGraphModel", pageWidth=W, grid=0)
+        self.root = add(self.model, "root")
+        add(self.root, "mxCell", id=0)
+        add(self.root, "mxCell", id=1, parent=0)
+
+        self.boxes = {}
+        self.y = 118
+        self.label(44, 49, f"{self.game}   /   {title}", 33, INK, True)
+        self.label(44, 93, summary, 20)
+        if number:
+            for i, (role, name) in enumerate(
+                zip(PALETTE, ("事件", "周期", "连续", "异常", "任务", "出口"))
+            ):
+                x = 783 + 98 * i
+                fill, stroke = PALETTE[role]
+                self.rect(x, 32, 24, 21, fill, stroke)
+                self.label(x + 32, 49, name, 18, stroke, True)
+        else:
+            self.label(1350, 47, "HSM    /    任务层", 21, LINE, True, "end")
+
+    def vertex(self, x, y, w, h, style, value="", key=None):
+        cell = add(
+            self.root,
+            "mxCell",
+            id=key or f"tag-{len(self.root)}",
+            vertex=1,
+            parent=1,
+            style=style + f";fontFamily={FONT};",
+            value=value,
+        )
+        add(cell, "mxGeometry", x=x, y=y, width=w, height=h, **{"as": "geometry"})
+
+    def rect(self, x, y, w, h, fill, stroke="none"):
+        add(
+            self.svg,
+            "rect",
+            x=x,
+            y=y,
+            width=w,
+            height=h,
+            rx=6,
+            fill=fill,
+            stroke=stroke,
+            stroke_width=1.8,
+        )
+        self.vertex(
+            x,
+            y,
+            w,
+            h,
+            f"rounded=1;arcSize=12;fillColor={fill};strokeColor={stroke};strokeWidth=1.8",
+        )
+
+    def label(self, x, y, text, size=19, color=LINE, bold=False, anchor="start"):
+        t = add(
+            self.svg,
+            "text",
+            x=x,
+            y=y,
+            fill=color,
+            font_size=size,
+            font_family=FONT,
+            text_anchor=anchor,
+            font_weight="bold" if bold else "normal",
+        )
+        t.text = text
+        w = min(W - 8, sum(1 if ord(c) > 255 else 0.65 for c in text) * size + 16)
+        left, align = {
+            "start": (x, "left"),
+            "middle": (x - w / 2, "center"),
+            "end": (x - w, "right"),
+        }[anchor]
+        self.vertex(
+            round(left),
+            y - size - 4,
+            round(w),
+            size + 9,
+            f"text;align={align};fontStyle={int(bold)};fontSize={size};fontColor={color};strokeColor=none;fillColor=none",
+            text,
+        )
+
+    def box(self, key, x, y, w, h, title, info, color, link=None):
+        fill, stroke = PALETTE[color]
+        parent = self.svg
+        if link:
+            parent = ET.SubElement(
+                parent, "a", {f"{{{XLINK}}}href": self.file[:-2] + link + ".svg"}
+            )
+        group = add(parent, "g", id=key)
+        add(
+            group,
+            "rect",
+            x=x,
+            y=y,
+            width=w,
+            height=h,
+            rx=13,
+            fill=fill,
+            stroke=stroke,
+            stroke_width=2,
+        )
+        lines = []
+        for txt, size, dy, bold in (
+            (title, 24 if not self.number else 21, -5, True),
+            (info, 18 if not self.number else 16, 24, False),
+        ):
+            size = min(size, int((w - 16) / max(1, sum(1 if ord(c) > 255 else 0.61 for c in txt))))
+            t = add(
+                group,
+                "text",
+                x=x + w / 2,
+                y=y + h / 2 + dy,
+                text_anchor="middle",
+                font_family=FONT,
+                font_weight="bold" if bold else "normal",
+                font_size=size,
+                fill=stroke if not bold else INK,
+            )
+            t.text = txt
+            lines.append(
+                f'<span style="font-size:{size}px;color:{stroke}">'
+                + (f"<b>{escape(txt)}</b>" if bold else escape(txt))
+                + "</span>"
+            )
+        self.vertex(
+            x,
+            y,
+            w,
+            h,
+            f"html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor={fill};strokeColor={stroke}",
+            "<br>".join(lines),
+            key,
+        )
+        self.boxes[key] = (x, y, w, h)
+
+    def arrow(self, a, b, label="", way=(), color=LINE, caption=None, ports=(0, 0)):
+        x, y, w, h = self.boxes[a]
+        u, v, s, t = self.boxes[b]
+        start = (x + w / 2 + ports[0], y + h / 2)
+        end = (u + s / 2 + ports[1], v + t / 2)
+
+        def edge(point, toward, width, height):
+            xx, yy = point
+            dx, dy = toward[0] - xx, toward[1] - yy
+            if dx and dy or not (dx or dy):
+                raise ValueError((a, b, point, toward))
+            return (
+                xx + (width / 2 if dx > 0 else -width / 2) if dx else xx,
+                yy + (height / 2 if dy > 0 else -height / 2) if dy else yy,
+            )
+
+        p0 = edge(start, way[0] if way else end, w, h)
+        p1 = edge(end, way[-1] if way else start, s, t)
+        pts = [p0, *way, p1]
+        px, py = pts[-2]
+        ex, ey = p1
+        dx, dy = (ex - px) / max(1, abs(ex - px)), (ey - py) / max(1, abs(ey - py))
+        coords = " ".join(f"{xx},{yy}" for xx, yy in pts)
+        add(
+            self.svg,
+            "polyline",
+            points=coords,
+            fill="none",
+            stroke=color,
+            stroke_width=2.5,
+            stroke_linejoin="round",
+        )
+        tip = [
+            (ex, ey),
+            (ex - 13 * dx + 6 * dy, ey - 13 * dy + 6 * dx),
+            (ex - 13 * dx - 6 * dy, ey - 13 * dy - 6 * dx),
+        ]
+        add(self.svg, "polygon", points=" ".join(f"{xx},{yy}" for xx, yy in tip), fill=color)
+        style = (
+            f"endArrow=block;rounded=0;strokeWidth=2.5;strokeColor={color};"
+            f"exitX={(p0[0] - x) / w};exitY={(p0[1] - y) / h};entryX={(ex - u) / s};entryY={(ey - v) / t};"
+        )
+        e = add(
+            self.root,
+            "mxCell",
+            id="edge-" + str(len(self.root)),
+            edge=1,
+            parent=1,
+            source=a,
+            target=b,
+            style=style,
+        )
+        g = add(e, "mxGeometry", relative=1, **{"as": "geometry"})
+        if way:
+            arr = add(g, "Array", **{"as": "points"})
+            for xx, yy in way:
+                add(arr, "mxPoint", x=xx, y=yy)
+        if label:
+            if caption:
+                self.label(*caption, label, 18, color, True, "middle")
+            elif p0[0] == ex:
+                self.label(ex + 12, (p0[1] + ey) / 2 + 6, label, 17, color, True)
+            else:
+                self.label((p0[0] + ex) / 2, ey - 11, label, 17, color, True, "middle")
+
+    def section(self, title, note, rows, paths, *, visual=False, prefix=""):
+        """Place a four-column subgraph. Repeated IDs are continuations, not new states."""
+        self.rect(24, self.y, W - 48, 48, "#F1F5F8")
+        self.label(45, self.y + 32, title, 22, INK, True)
+        self.label(1350, self.y + 31, note, 18, LINE, False, "end")
+        y = self.y + 70
+        nodes = self.p.views if visual else self.p.tasks
+        for r, row in enumerate(rows):
+            for col, name in enumerate(row.split()):
+                if name == "-":
+                    continue
+                key = prefix + name
+                base = key.split("@")[0]
+                n = nodes[base]
+                role = n.mode.value if visual else "task"
+                if base in {
+                    "D1",
+                    "D2",
+                    "D3",
+                    "D4",
+                    "D5",
+                    "D6",
+                    "D8",
+                    "D1.network",
+                    "D4.full",
+                    "B8",
+                    "C8",
+                    "A8",
+                    "material.power",
+                }:
+                    role = "stop"
+                elif not n.edges or "@" in key and key.endswith("@out"):
+                    role = "exit"
+                meta = base + (
+                    f"  ·  {n.request.level} / {n.request.fps}" if n.request else "  ·  事件"
+                )
+                if key in self.boxes:
+                    raise ValueError(f"Duplicate chart node {key}")
+                self.box(key, 47 + 352 * col, y + 154 * r, 250, 86, n.title, meta, role)
+        for path in paths:
+            parts = path.split()
+            for src, dest in zip(parts, parts[1:]):
+                a = prefix + src.split(":")[0]
+                b, _, name = dest.partition(":")
+                b = prefix + b
+                if b.split("@")[0] not in nodes[a.split("@")[0]].edges.values():
+                    raise ValueError((self.file, a, b))
+                self.arrow(a, b, name)
+        self.y = y + len(rows) * 154 - 38
+
+    def save(self, footer, height=None):
+        height = height or self.y + 62
+        self.label(44, height - 28, footer, 18)
+        self.svg.set("height", str(height))
+        self.svg.set("viewBox", f"0 0 {W} {height}")
+        self.bg.set("height", str(height))
+        self.model.set("pageHeight", str(height))
+        OUT.mkdir(parents=True, exist_ok=True)
+        for ext, tree in (("svg", self.svg), ("drawio", self.doc)):
+            ET.indent(tree)
+            ET.ElementTree(tree).write(
+                OUT / f"{self.file}.{ext}", encoding="utf-8", xml_declaration=True
+            )
+        raster(self.file, height)
+
+
+def raster(name, height):
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtGui import QImage, QPainter
+    from PyQt5.QtSvg import QSvgRenderer
+
+    svg = QSvgRenderer(str(OUT / f"{name}.svg"))
+    if not svg.isValid():
+        raise ValueError(name)
+    img = QImage(W * 2, height * 2, QImage.Format_RGB32)
+    img.fill(Qt.white)
+    painter = QPainter(img)
+    svg.render(painter)
+    painter.end()
+    if not img.save(str(OUT / f"{name}.png")):
+        raise OSError(name)
+
+
+def master(game):
+    z = game == "zzz"
+    rail = game == "starrail"
+    diagram = Map(
+        game,
+        0,
+        "本地 IA 主状态机",
+        "每次任务只选一条路线。默认完成免费日常即结束。清电需要另行指定素材本或驱动盘本。"
+        if z
+        else "先核对今天的完成证据。每批结算都返回每日复核，只有奖励和进度都确认后才结束。",
+    )
+
+    def box(key, col, y, title, detail, role="task"):
+        diagram.box(
+            key, 56 + 480 * col, y, 328, 110, title, detail, role, key if key.isdigit() else None
+        )
+
+    arrow = diagram.arrow
+    if z:
+        box("A1", 0, 323, "A1   选择任务", "默认 daily  ·  额外任务需授权", "event")
+        box("01", 1, 148, "01   免费日常", "daily   /   400 活跃与四档奖励")
+        box("02", 1, 323, "02   素材本", "material   /   实战模拟与材料数量")
+        box("03", 1, 498, "03   驱动盘本", "disc   /   区域巡防与新盘标记")
+        box("A7", 2, 323, "A7   本次任务结束", "仅当前路线已核实", "continuous")
+        for i, ev, out in [
+            (0, "默认", "四档已领"),
+            (1, "授权素材", "材料核实"),
+            (2, "授权巡防", "掉落核实"),
+        ]:
+            y = 203 + 175 * i
+            key = f"0{i + 1}"
+            arrow("A1", key, ev, [(220, y)] if i != 1 else [], caption=(459, y - 12))
+            arrow(key, "A7", out, [(1180, y)] if i != 1 else [], caption=(939, y - 12))
+        foot = "实机实验先运行日常。有额外任务且没有未决奖励时，才新建一次任务。三条路线不会按编号依次执行。"
+    else:
+        box("01", 0, 203, "01   入场与养成方案", "A1–A9   /   查记录、登录、冻结策略")
+        box(
+            "02",
+            1,
+            203,
+            "02   每日与奖励复核",
+            "B1–B3   /   " + ("实训、勋礼与签到" if rail else "行迹、电台与签到"),
+        )
+        box("D7", 2, 203, "正常结束", "D7 → D9   /   归档本轮结果", "continuous")
+        box(
+            "03",
+            0,
+            469,
+            "03   选本与预算",
+            "B4–B8   /   " + ("周本或普通本 · 总价" if rail else "声骸或材料 · 波片"),
+        )
+        box(
+            "04",
+            1,
+            469,
+            "04   " + ("好友助战与自动战斗" if rail else "编队、连招与战斗"),
+            "C1–C4   /   等待结算" if rail else "team → C4   /   核对连招库",
+            "event",
+        )
+        box(
+            "05",
+            2,
+            469,
+            "05   " + ("结算与遗器筛选" if rail else "寻找宝箱与领奖"),
+            "C5–C7   /   逐件复核、更新预算" if rail else "C4–C7   /   核费、结算或免费离场",
+            "event",
+        )
+        arrow(
+            "01", "D7", "A7   当日已核实，跳过启动", [(220, 158), (1180, 158)], caption=(700, 145)
+        )
+        arrow("01", "02", "入场就绪")
+        arrow("02", "D7", "全部核实")
+        arrow("02", "03", "仍有缺口", [(630, 375), (220, 375)], caption=(460, 362), ports=(-70, 0))
+        arrow("03", "04", "预算通过")
+        arrow("04", "05", "结算出现" if rail else "通关提示")
+        arrow("05", "02", "返回复核", [(1180, 412), (770, 412)], caption=(940, 398), ports=(0, 70))
+        foot = (
+            "网络故障仅允许重启本轮新开的实例。背包满或费用不明时停止消耗。"
+            if rail
+            else "战斗和寻箱同属 C4，按画面切换采样率。无音区仍需验证，声骸由游戏管理。"
+        )
+    # A shared handler keeps cross-cutting edges out of the normal path.
+    diagram.rect(26, 651, 1348, 215, "#FFF6F4")
+    diagram.label(56, 689, "异常处理", 23, "#A43E42", True)
+    diagram.label(
+        1340,
+        689,
+        "所有执行中的任务都可中断。存在未决输入时禁止重发或继续消耗。",
+        18,
+        LINE,
+        False,
+        "end",
+    )
+    box("interrupt", 0, 715, "中断或阻塞", "interrupted → D1    /    blocked → D4", "stop")
+    k = "04" if z else "06"
+    box(
+        k,
+        1,
+        715,
+        k + "   本地复核",
+        "只读检查 · 至多 3 次" if z else "恢复并核对成功后返回 02",
+        "stop",
+    )
+    box(
+        "D6",
+        2,
+        715,
+        "停止并保留证据",
+        "D6   /   等待复核" if z else "D6 → D8 → D9   /   异常归档",
+        "stop",
+    )
+    arrow("interrupt", k, "分类处理", color="#A43E42")
+    arrow(k, "D6", "无法确认", color="#A43E42")
+    diagram.save(foot, 932)
+
+
+def planning(g):
+    rail = g == "starrail"
+    m = Map(
+        g,
+        1,
+        "01   入场与养成方案",
+        "同一游戏日有完整证据才跳过。外部方案缺席时优先查同目标成功历史，再用本地默认。",
+    )
+    m.section(
+        "任务分支",
+        "A6 冻结本轮方案。新目标只影响下一轮。",
+        ["A1 A2 A3 A4", "A7 A8 A5 A6", "D7@out D6@out B1@out A9"],
+        [
+            "A1 A2:需核对 A3:就绪 A4:有方案 A6:指定",
+            "A3 A5:缺席 A6:已选",
+            "A2 A8:失败 D6@out",
+            "A1 A7:已完成 D7@out",
+            "A6 A9:目标变更 B1@out",
+        ],
+    )
+    m.arrow(
+        "A6", "B1@out", "目标未变", [(1148, 462), (876, 462)], caption=(1012, 451), ports=(-80, 0)
+    )
+    m.section(
+        "入场画面",
+        "按实际提示核对日赠，未出现时可直接进入世界。",
+        ["A2.entry " + ("A2.supply" if rail else "A2.monthly") + " A2.gift A2.world"],
+        ["A2.entry " + ("A2.supply" if rail else "A2.monthly") + " A2.gift A2.world"],
+        visual=True,
+    )
+    m.section(
+        "培养目标",
+        "读到面板后，交给任务层核对目标和策略。",
+        ["A2.world@r A6.plan A6.character A6.equipped"]
+        if rail
+        else ["A2.world@r A6.target B1.daily"],
+        ["A2.world@r A6.plan A6.character A6.equipped"]
+        if rail
+        else ["A2.world@r A6.target B1.daily"],
+        visual=True,
+    )
+    m.save(
+        "出口    B1 → 02  每日复核      /      D7 → 正常结束      /      D6 → 记录异常。A4 无法指定时也会转入 A5。"
+    )
+
+
+def daily(g):
+    rail = g == "starrail"
+    m = Map(
+        g,
+        2,
+        "02   每日与奖励复核",
+        "每次返回都重新核实活动、任务和奖励。没有签到活动时跳过，未读清时保留未知。",
+    )
+    m.section(
+        "任务分支",
+        "保存后结束，未完成才转入选本。" if rail else "可补齐时先回 B1 复核，再决定是否消耗波片。",
+        ["B1 B2 B3 D7@out", "- B4@out"]
+        if rail
+        else ["B1 B2 B3 D7@out", "- B4@out B2@again B1@again"],
+        ["B1 B2:已查 B3:已完成 D7@out", "B2 B4@out:有缺口"]
+        + ([] if rail else ["B2@again B1@again:可补齐"]),
+    )
+    if rail:
+        m.section(
+            "实训与活动",
+            "领取后必须回读档位。实训、勋礼任务和勋礼奖励分别验收。",
+            ["A2.world B1.events B1.daily B1.gift", "B1.guide B1.daily@r B1.world B1.phone"],
+            ["A2.world B1.events B1.daily B1.gift", "B1.guide B1.daily@r B1.world B1.phone"],
+            visual=True,
+        )
+        m.section(
+            "勋礼",
+            "相同编号表示返回同一个状态。",
+            ["B1.phone@r B1.missions B1.honor B1.back", "- B1.gift@r B1.daily@back"],
+            ["B1.phone@r B1.missions B1.honor B1.back", "B1.missions B1.gift@r B1.daily@back"],
+            visual=True,
+        )
+    else:
+        m.section(
+            "行迹与电台",
+            "电台与签到可各自返回活跃页。补充任务以新一帧活跃为准。",
+            ["A2.world B1.guide B1.daily B1.pass", "- B1.daily@r B1.events B1.daily@back"],
+            ["A2.world B1.guide B1.daily B1.pass B1.daily@back", "B1.daily B1.events B1.daily@r"],
+            visual=True,
+        )
+    m.save(
+        "出口    B4 → 03  选本与预算      /      D7 → 正常结束。领取动画期间等待结果，禁止重复提交。"
+    )
+
+
+def stage(g):
+    rail = g == "starrail"
+    m = Map(
+        g,
+        3,
+        "03   选本与预算",
+        "周一先核对周本剩余次数，普通本按缺口与预算计算挑战次数。"
+        if rail
+        else "根据目标缺口选择声骸或材料路线。任务层有无音区分支，当前画面定位只覆盖材料本入口。",
+    )
+    m.section(
+        "任务分支",
+        "B7 费用和来源都核实后才能进编队。",
+        ["B4 B5 B7 " + ("C1" if rail else "team") + "@out", "B6 B7@alt B8 D6@out"],
+        [
+            "B4 B5:"
+            + ("周本" if rail else "声骸")
+            + " B7 "
+            + ("C1" if rail else "team")
+            + "@out:通过",
+            "B4 B6:" + ("普通" if rail else "材料") + " B7@alt B8:不明 D6@out",
+            "B7 B8:不安全",
+        ],
+    )
+    if rail:
+        m.section(
+            "关卡画面",
+            "体力不足时优先后备再用道具，不用星琼。",
+            ["B1.guide B5.weekly B7.stage C1.team", "B6.cavern B7.stage@r B7.refill"],
+            [
+                "B1.guide B5.weekly B7.stage C1.team",
+                "B1.guide B6.cavern B7.stage@r",
+                "B7.stage B7.refill B7.stage@r",
+            ],
+            visual=True,
+        )
+    else:
+        m.section(
+            "材料本入口",
+            "检查关卡、当前波片和预算。实际领奖的单倍与双倍费用见 05。",
+            ["B1.daily B6.domain team.party"],
+            ["B1.daily B6.domain team.party"],
+            visual=True,
+        )
+    m.save(
+        "出口    预算通过 → 04  编队与战斗      /      B8 → D6  停止并记录。副本选择与实际费用必须分别核实。"
+    )
+
+
+def battle(g):
+    if g == "starrail":
+        m = Map(
+            g,
+            4,
+            "04   好友助战与自动战斗",
+            "先看能否直接互换。只有替补条件已确认，才允许移出末位并补入首位好友。",
+        )
+        m.section(
+            "任务分支",
+            "识别到支援已就位才开战。",
+            ["C1 C2 C4 C5@out", "C3 C4@alt"],
+            ["C1 C2:可互换 C4 C5@out:结算", "C1 C3:替补已核实 C4@alt"],
+        )
+        m.section(
+            "支援画面",
+            "同一编队界面，替换前后对应不同的节点。",
+            ["C1.team C1.support C2.swap C4.team", "- C3.vacant C3.replace C4.team@alt"],
+            ["C1.team C1.support C2.swap C4.team", "C1.support C3.vacant C3.replace C4.team@alt"],
+            visual=True,
+        )
+        m.section(
+            "战斗画面",
+            "结果先出现时可以直接读取结算。",
+            ["C4.team@r C4.auto C5.result"],
+            ["C4.team@r C4.auto C5.result"],
+            visual=True,
+        )
+        m.save("出口    C5 → 05  结算。无法验证换人或开战结果时停止输入，先核对画面。")
+    else:
+        m = Map(
+            g,
+            4,
+            "04   编队、连招与战斗",
+            "核对实际队伍、关卡和版本后查连招库。缺少已验证方案时才请外部 Agent 校准。",
+        )
+        m.section(
+            "任务分支",
+            "校准失败则暂停，不在未知队伍上试发操作。",
+            ["team C1 C2 C4", "C8 C3 C2@r C4@r"],
+            ["team C1 C2:命中 C4", "C1 C3:缺失 C2@r:已验证 C4@r", "C3 C8:不可用"],
+        )
+        m.section(
+            "战斗画面",
+            "声骸形态结束可回到战斗。通关后停止连招，已有领取提示时可直接交互。",
+            ["team.party C2.ready C2.start C4.fight", "- C4.interact C4.seek C4.echo"],
+            [
+                "team.party C2.ready C2.start C4.fight C4.echo",
+                "C4.echo C4.seek C4.interact",
+                "C2.start C4.seek:已通关",
+            ],
+            visual=True,
+        )
+        m.save(
+            "出口    任务仍在 C4，转看 05 的寻箱与领取画面。战斗画面丢失时中断连招，重认失败再复核。"
+        )
+
+
+def settlement(g):
+    if g == "starrail":
+        m = Map(
+            g,
+            5,
+            "05   结算与遗器筛选",
+            "确认本批扣费和新掉落。已装备、已标记或规则未知的物品保持原样，只对可判定的新遗器设标记。",
+        )
+        m.section(
+            "任务分支",
+            "每核实一件都返回 C5，整批确认后才更新预算。",
+            ["C5 C6 B1@out", "C7 C5@r"],
+            ["C5 C6:已核实 B1@out:返回", "C5 C7:有新遗器 C5@r:已核对"],
+        )
+        m.section(
+            "结算画面",
+            "完美胚子锁定，其余按已确认策略标弃。必须回读标记。",
+            ["C5.result C7.item C5.marked C6.leave", "- - B1.daily C6.world"],
+            ["C5.result C7.item C5.marked C6.leave C6.world B1.daily"],
+            visual=True,
+        )
+        m.save("出口    C6 → B1  回到 02。按实际结算数量扣预算，未核实动作绝不重复发送。")
+    else:
+        m = Map(
+            g,
+            5,
+            "05   寻找宝箱与领奖",
+            "通关后根据宝箱方向接近目标。出现交互提示时再检查费用，免费离场单独记录。",
+        )
+        m.section(
+            "画面切换",
+            "C4 内从连续追踪切换到事件处理。丢失提示可返回寻箱。",
+            ["C4.fight C4.seek C4.interact C4.cost", "- C6.free C6.world C5.result"],
+            [
+                "C4.fight C4.seek C4.interact C4.cost C5.result C6.world",
+                "C4.seek C6.free:免费 C6.world",
+            ],
+            visual=True,
+        )
+        m.section(
+            "任务分支",
+            "核实结算、波片与奖励。声骸由游戏管理。",
+            ["C4 C5 C6 B1@out", "C6@free C7 C6@r"],
+            ["C4 C5:有结算 C6:已核实 B1@out", "C4 C6@free:免费离场", "C5 C7:声骸 C6@r"],
+        )
+        m.save("出口    C6 → B1  回到 02。未见结算和扣费证据时，不把通关或免费离场记作已领取。")
+
+
+def recover(g):
+    z = g == "zzz"
+    rail = g == "starrail"
+    m = Map(
+        g,
+        4 if z else 6,
+        ("04" if z else "06") + "   本地复核与停止",
+        "普通节点可因中断转入 D1，因阻塞转入 D4。存在未决输入时只核实结果，不重发动作。",
+    )
+    if z:
+        m.section(
+            "只读复核",
+            "D2 可重试，最多进入三次。没有自动恢复到清电路线的边。",
+            ["D1 D2 D6", "D4 D6@r"],
+            ["D1 D2:复查 D6:失败", "D4 D6@r:留证"],
+        )
+        m.save("出口    D6  停止并等待复核。保留未决证据，禁止靠重复操作确认结果。")
+        return
+    m.section(
+        "可恢复异常",
+        "D2 最多进入三次。未能对账转 D6。",
+        ["D1 D2 D3 B1@out", "- D6 D6@r"],
+        [
+            "D1 D2:" + ("确认断网" if rail else "暂停") + " D3:恢复 B1@out:已核实",
+            "D2 D6:失败",
+            "D3 D6@r:未解决",
+        ],
+    )
+    m.section(
+        "阻塞与归档",
+        "D7 和 D8 分开记录正常结束与异常退出。",
+        ["D4 D5 D6@log D8", "- D7 D9@out D9"],
+        ["D4 D5 D6@log D8 D9", "D7 D9@out"],
+    )
+    if rail:
+        m.section(
+            "异常画面",
+            "只有已确认断网且本轮启动的实例才可重启。满包直接停止消耗。",
+            ["D1.network A2.entry - D4.full"],
+            ["D1.network A2.entry"],
+            visual=True,
+        )
+    m.save("出口    D3 → B1  重新核对每日和预算      /      D9  归档并结束。异常证据留给后续复盘。")
+
+
+def zzz():
+    from apps.zzz.nodes import ROUTES
+
+    m = Map(
+        "zzz",
+        1,
+        "01   免费日常",
+        "从世界进入手册，按当前活跃选择一条分支。每项结束都回到 WORLD 重新读数。",
+    )
+    m.section(
+        "入场与手册",
+        "手册若停在作战页，只切换日常标签。F2_COMBAT 可转入任一活跃分支。",
+        ["ENTRY READY WORLD F2_COMBAT", "- MONTHLY WORLD@r DONE"],
+        [
+            "ENTRY READY WORLD F2_COMBAT",
+            "READY MONTHLY WORLD@r DONE:已领完",
+            "F2_COMBAT DONE:已领完",
+        ],
+        visual=True,
+        prefix="daily.",
+    )
+    for i, (route, name, tip) in enumerate(
+        zip(
+            ROUTES[2:6],
+            [
+                "初始活跃   /   咖啡",
+                "200 活跃   /   免费盲盒",
+                "300 活跃   /   录像店",
+                "400 活跃   /   验收",
+            ],
+            [
+                "确认奖励后返回世界。",
+                "核对免费次数与售罄状态。",
+                "检查昨日经营、宣传员与录像带，开店后回到世界。",
+                "活跃达到 400 且四档均已领，才允许任务层验收。",
+            ],
+        )
+    ):
+        chain = [f"{s}@{i}-{n}" for n, s in enumerate(route.split())]
+        rows = []
+        for j in range(0, len(chain), 4):
+            row = chain[j : j + 4]
+            row += ["-"] * (4 - len(row))
+            rows.append(" ".join(row[::-1] if j % 8 else row))
+        m.section(name, tip, rows, [" ".join(chain)], visual=True, prefix="daily.")
+    m.save("出口    daily → A7  免费日常结束。日常完成不代表可自动消耗电量。")
+    m = Map(
+        "zzz",
+        2,
+        "02   素材本",
+        "入口为已授权的单场素材本预设。检查电量和实际队伍，匹配已验证连招，结算时核对材料数量。",
+    )
+    m.section(
+        "单场实战模拟",
+        "确认出战位后进入连续控制。素材无需逐件筛选。",
+        ["preset team fight result", "preset@r power team@r"],
+        ["preset team fight result", "team power:待核实 preset@r", "power team@r"],
+        visual=True,
+        prefix="material.",
+    )
+    m.save(
+        "出口    material → A7  单场核实后结束。电量不足或未确认时暂停，等待新证据，不自动付费补充。"
+    )
+    m = Map(
+        "zzz",
+        3,
+        "03   驱动盘本",
+        "入口为已授权巡防。核实目标关卡、单价、电量和实际编队。只处理本轮结算的新盘。",
+    )
+    m.section(
+        "选本与出战",
+        "传送确认可能跳过。关卡、单价与按钮必须属于同一行。",
+        ["training list transfer stage", "- result opening team"],
+        ["training list transfer stage team opening result"],
+        visual=True,
+        prefix="disc.",
+    )
+    m.section(
+        "逐件回读",
+        "每件回到结算页，已确认的标记不重复发送。规则未知时暂时保留。",
+        ["result@r detail marked result@back", "stage@r result@next opening@r"],
+        [
+            "result@r detail marked result@back",
+            "result@r stage@r:退出",
+            "result@next opening@r:再战",
+        ],
+        visual=True,
+        prefix="disc.",
+    )
+    m.save("出口    disc → A7  结算、电量及本场标记全部复核后结束。仅在预算允许且明确请求时再战。")
+    recover("zzz")
+
+
+def render():
+    from PyQt5.QtGui import QGuiApplication, QFontDatabase
+
+    app = QGuiApplication.instance() or QGuiApplication(["hsm"])
+    if FONT not in QFontDatabase().families():
+        raise RuntimeError(f"Missing font for Chinese labels: {FONT}")
+    for game in GAMES:
+        master(game)
+        if game == "zzz":
+            zzz()
+        else:
+            for fn in (planning, daily, stage, battle, settlement, recover):
+                fn(game)
+    return app
+
+
+if __name__ == "__main__":
+    render()

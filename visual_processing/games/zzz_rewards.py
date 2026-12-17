@@ -1,5 +1,6 @@
 """Chinese 3.4 HUD hints. A red badge cannot establish reward eligibility."""
 
+from typing import ClassVar
 from pathlib import Path
 
 from visual_processing.demonstration import events, load_image
@@ -73,3 +74,46 @@ class RewardHUD:
     def pair(self, before, after):
         first, second = self.read(before), self.read(after)
         return {k: first[k] if first[k] == second[k] else None for k in HUD}
+
+
+class MenuHeaders:
+    """Separate page identity from claim eligibility. No reward state is inferred."""
+
+    regions: ClassVar = {
+        "EVENTS_LIST": ((32, 10, 79, 43), (128, 14, 181, 39), (72, 83, 169, 113)),
+        "CITY_FUND_LEVELS": (
+            (12, 54, 170, 96),
+            (24, 248, 155, 283),
+            (580, 12, 685, 40),
+        ),
+    }
+
+    def __init__(self, base, version):
+        import numpy as np
+
+        self.templates = {}
+        file = base / f"menu-headers-{version}.npz"
+        if file.exists():
+            with np.load(file, allow_pickle=False) as saved:
+                for scene, boxes in self.regions.items():
+                    patches = []
+                    for j, (l, t, r, b) in enumerate(boxes):
+                        p = saved[f"{scene}_{j}"]
+                        if p.shape != (b - t, r - l, 3) or p.dtype != np.uint8 or p.std() < 8:
+                            raise ValueError("invalid menu template")
+                        patches.append(p)
+                    self.templates[scene] = patches
+
+    def read(self, pixels):
+        if not self.templates:
+            return None
+        image = preview(pixels)
+        matches = []
+        for label, refs in self.templates.items():
+            score = min(
+                float(_match(crop(image, box), ref))
+                for box, ref in zip(self.regions[label], refs, strict=True)
+            )
+            if score >= 0.94:
+                matches.append((label, score))
+        return matches[0] if len(matches) == 1 else None

@@ -1,14 +1,198 @@
-# 本地 IA 状态机
+# 本地 IA 分层状态机
 
-[鸣潮](#鸣潮) · [星铁](#星铁) · [绝区零](#绝区零) · [节点和转移条件](IA-Nodes.md) · [离线回放方法与结果](IA-Replay.md)
+[星铁](#星铁) · [鸣潮](#鸣潮) · [绝区零](#绝区零) · [全部节点和条件](IA-Nodes.md) · [历史图与验证范围](#历史图与验证范围)
 
-[五款游戏的开发进度](Development.md) · [原神任务流程](Genshin-Control-Flow.md) · [异环任务流程](NTE-Control-Flow.md)
+每款游戏一张主图。先看入口、分支、复核循环和退出条件，再展开编号对应的子图。在浏览器单独打开主图 SVG，也可以点击带编号的节点进入子图。
 
-任务层回答“正在做什么”，画面层回答“现在能确认什么”。同一个任务可能需要多种控制方式。图中重复出现的相同编号表示回到同一状态。箭头选取主要路径，完整的回退、跨菜单跳转与恢复条件见节点表。
+**读图约定**　主图按任务划分。子图把任务转移和可观测画面分开，重复的 ID 代表同一状态。箭头展示主要路径，完整事件、目标、超时和重试上限见[节点表](IA-Nodes.md)。画面定位只触发控制器评估，任务切换需要核实结果。L1 / 24 表示请求 VP 以 L1 档每秒观测 24 帧。输入和存盘各有独立条件。
+
+**实现范围**　这些图按[各游戏配置](../apps/node_control.py)组织现有 Workflow 和 Locator。星铁、鸣潮的编号分组用于评审，同一画面任务可以跨组，代码仍由现有执行器调度。绝区零有三个独立的[路线控制器](../apps/zzz/submachines.py)。图中的节点覆盖不代表所有转移都经过实机验收。
+
+## 星铁
+
+日常复核决定是否开本。助战替换后确认队伍，再等待自动战斗。每件遗器核对后返回本批结算，按实际次数更新预算。
+
+[放大 SVG](hsm/StarRail-00.svg) · [PNG](hsm/StarRail-00.png) · [编辑 draw.io](hsm/StarRail-00.drawio) · [节点表](IA-Nodes.md#星铁) · [原任务流程](StarRail-Control-Flow.md)
+
+![星铁主状态机](hsm/StarRail-00.png)
+
+<details>
+<summary>01　入场与养成方案</summary>
+
+[放大 SVG](hsm/StarRail-01.svg) · [PNG](hsm/StarRail-01.png) · [编辑 draw.io](hsm/StarRail-01.drawio)
+
+![星铁 · 入场与养成方案](hsm/StarRail-01.png)
+
+</details>
+
+<details>
+<summary>02　每日与奖励复核</summary>
+
+[放大 SVG](hsm/StarRail-02.svg) · [PNG](hsm/StarRail-02.png) · [编辑 draw.io](hsm/StarRail-02.drawio)
+
+![星铁 · 每日与奖励复核](hsm/StarRail-02.png)
+
+</details>
+
+<details>
+<summary>03　选本与预算</summary>
+
+[放大 SVG](hsm/StarRail-03.svg) · [PNG](hsm/StarRail-03.png) · [编辑 draw.io](hsm/StarRail-03.drawio)
+
+![星铁 · 选本与预算](hsm/StarRail-03.png)
+
+</details>
+
+<details>
+<summary>04　好友助战与自动战斗</summary>
+
+[放大 SVG](hsm/StarRail-04.svg) · [PNG](hsm/StarRail-04.png) · [编辑 draw.io](hsm/StarRail-04.drawio)
+
+![星铁 · 好友助战与自动战斗](hsm/StarRail-04.png)
+
+</details>
+
+<details>
+<summary>05　结算与遗器筛选</summary>
+
+[放大 SVG](hsm/StarRail-05.svg) · [PNG](hsm/StarRail-05.png) · [编辑 draw.io](hsm/StarRail-05.drawio)
+
+![星铁 · 结算与遗器筛选](hsm/StarRail-05.png)
+
+</details>
+
+<details>
+<summary>06　本地复核与停止</summary>
+
+[放大 SVG](hsm/StarRail-06.svg) · [PNG](hsm/StarRail-06.png) · [编辑 draw.io](hsm/StarRail-06.drawio)
+
+![星铁 · 本地复核与停止](hsm/StarRail-06.png)
+
+</details>
+
+## 鸣潮
+
+04 和 05 在 C4 内交接。战斗用 L1 / 24 FPS，寻箱用 L1 / 10 FPS，出现交互提示降为 L2 / 3 FPS，费用核对切到 L3 / 2 FPS。免费离场不记作领奖。无音区仍待单独验证。
+
+[放大 SVG](hsm/Wuthering-00.svg) · [PNG](hsm/Wuthering-00.png) · [编辑 draw.io](hsm/Wuthering-00.drawio) · [节点表](IA-Nodes.md#鸣潮) · [原任务流程](Wuthering-Control-Flow.md)
+
+![鸣潮主状态机](hsm/Wuthering-00.png)
+
+<details>
+<summary>01　入场与养成方案</summary>
+
+[放大 SVG](hsm/Wuthering-01.svg) · [PNG](hsm/Wuthering-01.png) · [编辑 draw.io](hsm/Wuthering-01.drawio)
+
+![鸣潮 · 入场与养成方案](hsm/Wuthering-01.png)
+
+</details>
+
+<details>
+<summary>02　每日与奖励复核</summary>
+
+[放大 SVG](hsm/Wuthering-02.svg) · [PNG](hsm/Wuthering-02.png) · [编辑 draw.io](hsm/Wuthering-02.drawio)
+
+![鸣潮 · 每日与奖励复核](hsm/Wuthering-02.png)
+
+</details>
+
+<details>
+<summary>03　选本与预算</summary>
+
+[放大 SVG](hsm/Wuthering-03.svg) · [PNG](hsm/Wuthering-03.png) · [编辑 draw.io](hsm/Wuthering-03.drawio)
+
+![鸣潮 · 选本与预算](hsm/Wuthering-03.png)
+
+</details>
+
+<details>
+<summary>04　编队、连招与战斗</summary>
+
+[放大 SVG](hsm/Wuthering-04.svg) · [PNG](hsm/Wuthering-04.png) · [编辑 draw.io](hsm/Wuthering-04.drawio)
+
+![鸣潮 · 编队、连招与战斗](hsm/Wuthering-04.png)
+
+</details>
+
+<details>
+<summary>05　寻找宝箱与领奖</summary>
+
+[放大 SVG](hsm/Wuthering-05.svg) · [PNG](hsm/Wuthering-05.png) · [编辑 draw.io](hsm/Wuthering-05.drawio)
+
+![鸣潮 · 寻找宝箱与领奖](hsm/Wuthering-05.png)
+
+</details>
+
+<details>
+<summary>06　本地复核与停止</summary>
+
+[放大 SVG](hsm/Wuthering-06.svg) · [PNG](hsm/Wuthering-06.png) · [编辑 draw.io](hsm/Wuthering-06.drawio)
+
+![鸣潮 · 本地复核与停止](hsm/Wuthering-06.png)
+
+</details>
+
+## 绝区零
+
+前三条路线是同级选项。每个 Workflow 从 A1 选择一条，经 verified 到 A7。实验入口先跑日常，仅当指定额外任务且没有未决奖励时，才新建另一个 Workflow。画面允许从 daily.DONE 进入 disc.training，不授予消耗电量的权限。04 是共用异常处理。
+
+[放大 SVG](hsm/ZZZ-00.svg) · [PNG](hsm/ZZZ-00.png) · [编辑 draw.io](hsm/ZZZ-00.drawio) · [节点表](IA-Nodes.md#绝区零) · [原任务流程](ZZZ-Control-Flow.md)
+
+![绝区零主状态机](hsm/ZZZ-00.png)
+
+<details>
+<summary>01　免费日常</summary>
+
+[放大 SVG](hsm/ZZZ-01.svg) · [PNG](hsm/ZZZ-01.png) · [编辑 draw.io](hsm/ZZZ-01.drawio)
+
+![绝区零 · 免费日常](hsm/ZZZ-01.png)
+
+</details>
+
+<details>
+<summary>02　素材本</summary>
+
+[放大 SVG](hsm/ZZZ-02.svg) · [PNG](hsm/ZZZ-02.png) · [编辑 draw.io](hsm/ZZZ-02.drawio)
+
+![绝区零 · 素材本](hsm/ZZZ-02.png)
+
+</details>
+
+<details>
+<summary>03　驱动盘本</summary>
+
+[放大 SVG](hsm/ZZZ-03.svg) · [PNG](hsm/ZZZ-03.png) · [编辑 draw.io](hsm/ZZZ-03.drawio)
+
+![绝区零 · 驱动盘本](hsm/ZZZ-03.png)
+
+</details>
+
+<details>
+<summary>04　本地复核与停止</summary>
+
+[放大 SVG](hsm/ZZZ-04.svg) · [PNG](hsm/ZZZ-04.png) · [编辑 draw.io](hsm/ZZZ-04.drawio)
+
+![绝区零 · 本地复核与停止](hsm/ZZZ-04.png)
+
+</details>
+
+## 2026-12-17 离线核对
+
+三个主图对应 16 张子图。子图中的 102 个画面节点均按当前配置检查了 ID、名称与采样请求。图中画出的任务和画面转移逐条校验，未画出的边仍以节点表为准。这次没有启动游戏。
+
+| 游戏 | 历史轨迹回放 | 需要区分的情况 |
+|---|---|---|
+| 星铁 | 标注帧 282/282，切换 182/182 | 命中 25/34 种画面，未覆盖节点仍需取证 |
+| 鸣潮 | 标注帧 573/574，切换 103/103 | 1 帧暂缓判断，命中 20/21 种画面 |
+| 绝区零 | 4 段旧联测日常中 1 段复现到 DONE，核验 32 帧和 4 次输入 | 2 段在过渡页的画面标签有分歧，1 段缺少前帧。详见[旧轨迹审查](ZZZ-IA-Replay.md#旧轨迹审查) |
+
+## 历史图与验证范围
+
+以下为早期画面图和回放覆盖说明。绝区零后增的 F2_COMBAT 已纳入上方 01 子图。重建 HSM 图使用 `python -B -m scripts.render_hsm`，重建节点表使用 `python -B -m scripts.render_ia_nodes`。保留原报告用于核对时序证据。
 
 星铁和鸣潮的画面图中，蓝色节点在进入时触发，黄色节点按周期检查，绿色节点持续更新控制，红色区域处理异常。节点下方的 `L1 / 24` 表示请求 VP 以 L1 档、目标 24 FPS 采样。**频率约束观测，不能据此推算每秒输入次数。** 虚线节点在 2026-12-16 的时序回放中未命中。实线只代表有该画面样本，不保证每条相邻路径都已经实测。
 
-## 鸣潮
+### 鸣潮历史画面图
 
 [放大 SVG](Wuthering-IA-States.svg) · [编辑 draw.io](Wuthering-IA-States.drawio) · [任务分支](Wuthering-Control-Flow.md) · [全部节点](IA-Nodes.md#鸣潮)
 
@@ -18,7 +202,7 @@
 
 历史时序回放覆盖 20 / 21 个画面状态，缺少月相观测卡日赠结果。本图展开材料本，任务图中的无音区分支仍待专项验证。
 
-## 星铁
+### 星铁历史画面图
 
 [放大 SVG](StarRail-IA-States.svg) · [编辑 draw.io](StarRail-IA-States.drawio) · [任务分支](StarRail-Control-Flow.md) · [全部节点](IA-Nodes.md#星铁)
 
@@ -28,7 +212,7 @@
 
 历史时序回放覆盖 25 / 34 个画面状态。额外的独立战斗图里有 3 张能认出战斗界面，6 张缺少 HUD。连续战斗片段仍然不足，故图中 `C4.auto` 保持虚线。
 
-## 绝区零
+### 绝区零历史画面图
 
 [三个子状态机与验证报告](ZZZ-IA-Replay.md) · [放大新版 SVG](ZZZ-IA-Routes.svg) · [新版节点表](IA-Nodes.md#绝区零)
 

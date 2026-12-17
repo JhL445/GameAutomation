@@ -14,7 +14,7 @@ def check_events(port, before):
         return {"ack": "open_signin", "view": before, "unavailable": True}
 
     with (
-        FrameCapture(port.profile, fps=4) as cam,
+        FrameCapture(port.profile, reference_1080=True, fps=4) as cam,
         InputController(port.profile, allow_elevation=True) as ctrl,
     ):
         view, frame, trace = port._observe(cam)

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from collections import Counter, defaultdict
 
+from ext_intf.reference import model_view
 from ext_intf.control import Command
 from ext_intf.launch import LaunchError
 
@@ -51,7 +52,7 @@ class Decision:
     point: tuple | None
 
     def bind(self, frame):
-        if frame.window.game != "zzz" or frame.window.client_size != (1920, 1080):
+        if frame.window.game != "zzz" or not model_view(frame):
             raise LaunchError("WRONG_GAME", "错误的游戏或布局。")
         if self.operation == "finish":
             raise LaunchError("ACTION_DENIED", "已完成，无需输入。")

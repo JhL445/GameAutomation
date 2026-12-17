@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ext_intf.reference import model_view
+from dataset_paths import DATASET
 import argparse
 import json
 from pathlib import Path
@@ -56,7 +58,7 @@ def run(profile, instance, model, agent, version, status, trace_root, *, check=N
     trace = None
     with (
         InputController(profile, allow_elevation=True) as ctrl,
-        FrameCapture(profile, fps=5 if inspection.enabled() else 3) as camera,
+        FrameCapture(profile, reference_1080=True, fps=5 if inspection.enabled() else 3) as camera,
     ):
 
         def guard():
@@ -98,7 +100,7 @@ def run(profile, instance, model, agent, version, status, trace_root, *, check=N
             ):
                 raise LaunchError("INSTANCE_CHANGED", "绝区零实例已更换。")
             if (
-                w.client_size != (1920, 1080)
+                not model_view(frame)
                 or w.window_mode != "fullscreen_like"
                 or w.monitor != instance.monitor
             ):
@@ -175,7 +177,7 @@ def run(profile, instance, model, agent, version, status, trace_root, *, check=N
 
 
 def main():
-    parser = argparse.ArgumentParser(description="绝区零 1920×1080 中文客户端无战斗日常")
+    parser = argparse.ArgumentParser(description="绝区零 4K / 1080p 中文客户端无战斗日常")
     parser.add_argument("--execute", required=True, action="store_true")
     parser.add_argument("--trace", action="store_true", help="在本机保留动作周围的游戏画面")
     args = parser.parse_args()
@@ -208,7 +210,7 @@ def main():
                 raise LaunchError("VERSION_CHANGED", "游戏已更新，需重新核对模型。")
             model = Vision.load(MODEL / "daily.npz", local_region=ROOT / ".local/zzz-region.npz")
             agent = Policy(policy["rules"])
-            trace_root = ROOT / "traces" / "zzz" / status["run_id"] if args.trace else None
+            trace_root = DATASET / "zzz" / status["run_id"] if args.trace else None
             result = manager.launch()
             if result.get("pid") and result.get("hwnd"):
                 instance = WindowManager(profile).get_info()

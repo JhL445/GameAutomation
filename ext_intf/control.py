@@ -21,7 +21,7 @@ from win32com.shell import shell, shellcon
 from .frame_capture import Frame, _geometry, _identity
 from .launch import LaunchError, Profile
 from .window_manager import WindowInfo, WindowManager
-from .reference import client_point, is_scaled
+from .reference import client_point, is_scaled, model_view, target_matches
 
 
 def integrity(pid: int) -> int:
@@ -79,7 +79,9 @@ FIELD_KEYS = (
     "field_fine_right",
 )
 _ZZZ_KEYS = (
+    "f1",
     "f2",
+    "f3",
     "map",
     "interact",
     "zzz_hold_attack",
@@ -248,8 +250,12 @@ class InputController:
     def escape(self, frame: Frame) -> Receipt:
         return self._send(frame, "escape", 0, 0)
 
-    def _scaled_rail(self, frame: Frame) -> bool:
-        return self._profile.game == frame.window.game == "starrail" and is_scaled(frame)
+    def _scaled_game(self, frame: Frame) -> bool:
+        return (
+            self._profile.game == frame.window.game
+            and frame.window.game in ("starrail", "zzz", *FIELD_GAMES)
+            and is_scaled(frame)
+        )
 
     def perform(self, frame: Frame, command: Command) -> Receipt:
         """Translate one bounded decision. Existing foreground/age checks still apply."""
@@ -268,7 +274,7 @@ class InputController:
                 )
                 or (self._profile.game in ("genshin", "nte") and command.operation == "field_echo")
                 or frame.window.window_mode != "fullscreen_like"
-                or frame.window.client_size != (1920, 1080)
+                or not model_view(frame)
             ):
                 raise LaunchError("ACTION_DENIED", "游戏或战斗布局不匹配。")
             return self._send(frame, command.operation, 0, 0)
@@ -276,7 +282,7 @@ class InputController:
             if (
                 self._profile.game != "zzz"
                 or frame.window.window_mode != "fullscreen_like"
-                or frame.window.client_size != (1920, 1080)
+                or not model_view(frame)
             ):
                 raise LaunchError("ACTION_DENIED", "仅限绝区零全屏快捷键。")
             return self._send(frame, command.operation, 0, 0)
@@ -285,15 +291,15 @@ class InputController:
                 self._profile.game != "wuthering"
                 or frame.window.game != "wuthering"
                 or frame.window.window_mode != "fullscreen_like"
-                or frame.window.client_size != (1920, 1080)
+                or not model_view(frame)
             ):
                 raise LaunchError("ACTION_DENIED", "仅支持鸣潮全屏活动列表滚动。")
-            return self._send(frame, command.operation, 260, 678)
+            return self._send(frame, command.operation, *client_point(frame, 260, 678))
         if command.operation in ("guide_down", "guide_up"):
             if (
                 self._profile.game != "starrail"
                 or frame.window.window_mode != "fullscreen_like"
-                or (frame.window.client_size != (1920, 1080) and not self._scaled_rail(frame))
+                or (frame.window.client_size != (1920, 1080) and not self._scaled_game(frame))
             ):
                 raise LaunchError("ACTION_DENIED", "仅支持星铁全屏指南分类滚动。")
             return self._send(frame, command.operation, *client_point(frame, 448, 675))
@@ -313,7 +319,7 @@ class InputController:
         if (
             self._profile.game not in ("starrail", "zzz", *FIELD_GAMES)
             or frame.window.window_mode != "fullscreen_like"
-            or (frame.window.client_size != (1920, 1080) and not self._scaled_rail(frame))
+            or (frame.window.client_size != (1920, 1080) and not self._scaled_game(frame))
         ):
             raise LaunchError("ACTION_DENIED", "示范点击只适用于已核对的全屏布局。")
         if type(x) is not int or type(y) is not int:
@@ -321,8 +327,12 @@ class InputController:
         return self._send(frame, "reviewed_click", *client_point(frame, x, y))
 
     def _check_target(self, frame: Frame, *, for_input: bool) -> WindowInfo:
+        if self._profile.game != frame.window.game:
+            raise LaunchError("ACTION_DENIED", "画面与控制目标不符。")
         if frame.origin != "WGC":
             raise LaunchError("REPLAY_FRAME", "回放帧仅用于离线分析，不能作为输入依据。")
+        if self._profile.game in ("starrail", "zzz", *FIELD_GAMES) and not model_view(frame):
+            raise LaunchError("ACTION_DENIED", "仅允许已标准化的游戏画面。")
         if not frame.input_ready:
             raise LaunchError("DISPLAY_RECOVERING", "恢复期间的画面不能用于控制。")
         if frame.safety is not None:
@@ -372,7 +382,7 @@ class InputController:
                 ) and target.client_size in ((1280, 720), (2240, 1260))
                 if not is_hyp and (
                     self._profile.game not in ("starrail", "zzz", *FIELD_GAMES)
-                    or (target.client_size != (1920, 1080) and not self._scaled_rail(frame))
+                    or (target.client_size != (1920, 1080) and not self._scaled_game(frame))
                     or target.window_mode != "fullscreen_like"
                 ):
                     raise LaunchError("ACTION_DENIED", "焦点助手仅适用于已验证的全屏实例。")
@@ -394,7 +404,7 @@ class InputController:
             self._focus_changed_ns = time.perf_counter_ns()
 
     def _send(self, frame, action, x, y):
-        if getattr(frame, "reference_size", None) is not None and not self._scaled_rail(frame):
+        if getattr(frame, "reference_size", None) is not None and not self._scaled_game(frame):
             raise LaunchError("ACTION_DENIED", "此游戏尚未校准缩放后的操作。")
         current = self._check_target(frame, for_input=True)
         return self._invoke_target(frame, current, action, x, y)
@@ -404,7 +414,7 @@ class InputController:
         target = self._check_target(frame, for_input=False)
         if (
             self._profile.game != "nte"
-            or target.client_size != (1920, 1080)
+            or not model_view(frame)
             or target.window_mode != "fullscreen_like"
         ):
             raise LaunchError("ACTION_DENIED", "异环登录页窗口不匹配")
@@ -419,9 +429,9 @@ class InputController:
         target = self._check_target(frame, for_input=False)
         if (
             self._profile.game != "starrail"
-            or target.client_size != (1920, 1080)
+            or not model_view(frame)
             or target.window_mode != "fullscreen_like"
-            or target.monitor != "DISPLAY2"
+            or not target_matches(target, self._profile.monitor)
         ):
             raise LaunchError("ACTION_DENIED", "星铁登录页窗口不匹配")
         if not target.is_foreground:
@@ -435,9 +445,9 @@ class InputController:
         target = self._check_target(frame, for_input=False)
         if (
             self._profile.game != "wuthering"
-            or target.client_size != (1920, 1080)
+            or not model_view(frame)
             or target.window_mode != "fullscreen_like"
-            or target.monitor != "DISPLAY2"
+            or not target_matches(target, self._profile.monitor)
         ):
             raise LaunchError("ACTION_DENIED", "鸣潮登录页窗口不匹配")
         if not target.is_foreground:
@@ -518,7 +528,7 @@ class InputController:
             zzz = (
                 game == "zzz"
                 and exe == "zenlesszonezero.exe"
-                and current.client_size == (1920, 1080)
+                and current.client_size in ((1920, 1080), (3840, 2160))
                 and current.window_mode == "fullscreen_like"
                 and action in ("escape", "focus", "click", "reviewed_click", *_ZZZ_KEYS)
             )
@@ -551,7 +561,7 @@ class InputController:
                 and (
                     action in ("close_field", "place_field")
                     or (
-                        current.client_size == (1920, 1080)
+                        current.client_size in ((1920, 1080), (3840, 2160))
                         and current.window_mode == "fullscreen_like"
                         and (
                             action in ("escape", "focus", "reviewed_click", *FIELD_KEYS)

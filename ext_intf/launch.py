@@ -357,7 +357,14 @@ class Manager:
                         if cancel and cancel.is_set():
                             return dict(state="WAIT_CANCELLED", action="none")
                         self.os.start(hyp.executable, [])
-                    return self._wait(None, displays, target, "launched", cancel)
+                    return self._wait(
+                        None,
+                        displays,
+                        target,
+                        "launched",
+                        cancel,
+                        tray_requested=not visible or visible.minimized,
+                    )
             created = self.os.start(entry, args)
             # Steam and publisher launchers may exit or hand off to another process.
             pid = created if self.p.mode == "direct" else None
@@ -381,8 +388,12 @@ class Manager:
         target: Display,
         action: str,
         cancel: Event | None = None,
+        *,
+        tray_requested=False,
     ) -> dict:
         start = time.monotonic()
+        tray_since = None
+        activated = start
         deadline = start + self.p.timeout_seconds
         last_key = None
         moved = False
@@ -429,7 +440,7 @@ class Manager:
                             if (
                                 self.p.game not in ("nte", "zzz", "wuthering")
                                 or exc.code != "MULTIPLE_INSTANCES"
-                                or time.monotonic() - start >= 12
+                                or time.monotonic() - activated >= 12
                             ):
                                 raise
                             hyp_since = None
@@ -438,7 +449,27 @@ class Manager:
                         win = self.os.find_window(hyp_pid, hyp.window_class) if hyp_pid else None
                         if not win or win.minimized:
                             hyp_since = None
+                            # Steam sometimes starts HYP in the tray on cold launch.
+                            # Restore it once, never click an unverified game button.
+                            if self.p.game == "zzz" and hyp_pid and not tray_requested:
+                                if not tray_since or tray_since[0] != hyp_pid:
+                                    tray_since = (hyp_pid, time.monotonic())
+                                elif time.monotonic() - tray_since[1] >= 8:
+                                    if self.os.displays() != displays:
+                                        raise LaunchError(
+                                            "LAYOUT_CHANGED", "启动器等待时布局变化。"
+                                        )
+                                    if (
+                                        not (cancel and cancel.is_set())
+                                        and self.os.find_pid(self.p.executable) is None
+                                    ):
+                                        self.os.start(hyp.executable, [])
+                                        tray_requested = True
+                                        activated = time.monotonic()
+                            else:
+                                tray_since = None
                         elif hyp_since is None:
+                            tray_since = None
                             hyp_since = time.monotonic()
                         elif time.monotonic() - hyp_since >= 3:
                             if self.os.displays() != displays:

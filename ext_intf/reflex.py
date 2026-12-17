@@ -9,6 +9,7 @@ from uuid import uuid4
 from .control import Receipt, _ZZZ_KEYS, FIELD_COMBAT, FIELD_GAMES
 from .frame_capture import _identity, _geometry
 from .launch import LaunchError
+from .reference import model_view
 
 
 class PreparedGesture:
@@ -23,7 +24,7 @@ class PreparedGesture:
         if (
             not allowed
             or game != frame.window.game
-            or frame.window.client_size != (1920, 1080)
+            or not model_view(frame)
             or frame.window.window_mode != "fullscreen_like"
         ):
             raise LaunchError("ACTION_DENIED", "只能预热已验证的全屏战斗动作。")

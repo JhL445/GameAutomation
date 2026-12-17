@@ -221,7 +221,7 @@ class QueueTest(TestCase):
     def test_travel_requires_two_frames_and_waits_out_animation(self):
         from apps import sweep_routes as bridge
 
-        profile = SimpleNamespace(game="genshin")
+        profile = SimpleNamespace(game="genshin", monitor="secondary")
         window = SimpleNamespace(
             pid=2,
             hwnd=4,
@@ -229,6 +229,8 @@ class QueueTest(TestCase):
             game="genshin",
             client_size=(1920, 1080),
             monitor="DISPLAY2",
+            client_rect=(-1920, 600, 0, 1680),
+            display_layout=(("DISPLAY2", False, (-1920, 600, 0, 1680)),),
             window_mode="fullscreen_like",
             is_foreground=True,
         )

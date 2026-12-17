@@ -1,5 +1,7 @@
 # 星铁每日任务的决策与恢复流程
 
+[HSM 主状态机与子图](IA-States.md#星铁) · [放大主图](hsm/StarRail-00.svg)
+
 [本轮验证与待测项](Development.md#starrail) · [本地控制系统](Local-Control.md) · [分级视觉处理](Visual-Levels.md)
 
 [编辑 draw.io 源文件](StarRail-Control-Flow.drawio) · [放大查看矢量图](StarRail-Control-Flow.svg) · [Launcher 使用说明](StarRail-Daily.md)

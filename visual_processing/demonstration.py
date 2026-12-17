@@ -28,6 +28,7 @@ class Trace:
         )
         self.previous = self.receipt = self.basis = None
         self.count = 0
+        self._last_image = None
 
     def append(self, kind, **data):
         with (self.directory / "events.jsonl").open("a", encoding="utf-8") as stream:
@@ -65,13 +66,32 @@ class Trace:
         ok, jpeg = cv2.imencode(".jpg", frame.pixels[:, :, :3], [cv2.IMWRITE_JPEG_QUALITY, 94])
         if not ok:
             raise LaunchError("ENCODE_FAILED", "图像编码失败。")
-        with (self.directory / name).open("xb") as output:
-            output.write(jpeg)
+        # Legacy replays address every frame by filename. Share identical, immutable
+        # image bytes within this segment without losing the timing or action log.
+        target = self.directory / name
+        digest = hashlib.sha256(jpeg).hexdigest()
+        linked = False
+        if self._last_image and self._last_image[1] == digest:
+            prior = self._last_image[0]
+            try:
+                if (
+                    not prior.is_symlink()
+                    and hashlib.sha256(prior.read_bytes()).hexdigest() == digest
+                ):
+                    target.hardlink_to(prior)
+                    linked = True
+            except OSError:
+                # Some destinations (including exFAT) have no hard links.
+                pass
+        if not linked:
+            with target.open("xb") as output:
+                output.write(jpeg)
+        self._last_image = target, digest
         self.previous = frame
         self.append(
             "frame",
             file=name,
-            sha256=hashlib.sha256(jpeg).hexdigest(),
+            sha256=digest,
             frame=frame.metadata(),
             input_ready=frame.input_ready,
             dpi=frame.window.dpi,

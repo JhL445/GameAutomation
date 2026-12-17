@@ -1,5 +1,7 @@
 """One HIA material run, starting at the prepared preset. No automatic retry."""
 
+from ext_intf.reference import model_view, target_matches
+from dataset_paths import DATASET
 import json
 import time
 from contextlib import ExitStack
@@ -17,7 +19,7 @@ from visual_processing.games.zzz_simulator import (
     ultimate_ready,
 )
 
-from .daily import ROOT, STATE, installed
+from .daily import STATE, installed
 from .strategy import EXPERIENCE, history_rows, record_run, resolve
 
 
@@ -221,9 +223,9 @@ def play(profile, owner, folder, vision, policy, report, *, check=None, before_s
         if (
             (w.pid, w.hwnd, w.process_started) != owner
             or not w.is_foreground
-            or w.monitor != "DISPLAY2"
+            or not target_matches(w, profile.monitor)
             or w.window_mode != "fullscreen_like"
-            or w.client_size != (1920, 1080)
+            or not model_view(frame)
             or not frame.input_ready
         ):
             raise LaunchError("UNSAFE_WINDOW", "实时流目标已变化")
@@ -242,7 +244,9 @@ def play(profile, owner, folder, vision, policy, report, *, check=None, before_s
             report["observations"] = []
             cam = stack.enter_context(LatestStream(profile, observe))
         else:
-            cam = stack.enter_context(FrameCapture(profile, fps=5 if policy.rotation else 4))
+            cam = stack.enter_context(
+                FrameCapture(profile, reference_1080=True, fps=5 if policy.rotation else 4)
+            )
         while time.monotonic() < deadline:
             if check:
                 check()
@@ -256,9 +260,9 @@ def play(profile, owner, folder, vision, policy, report, *, check=None, before_s
             if (
                 (w.pid, w.hwnd, w.process_started) != owner
                 or not w.is_foreground
-                or w.monitor != "DISPLAY2"
+                or not target_matches(w, profile.monitor)
                 or w.window_mode != "fullscreen_like"
-                or w.client_size != (1920, 1080)
+                or not model_view(frame)
                 or not frame.input_ready
             ):
                 raise LaunchError("UNSAFE_WINDOW", "实战模拟窗口发生变化")
@@ -387,7 +391,7 @@ def main():
         "day": args.game_day,
         "budget": 100,
     }
-    base = ROOT / "traces" / "zzz"
+    base = DATASET / "zzz"
     from visual_processing.weights import MODELS
 
     model = MODELS / "zzz" / ("solo.json" if args.solo else "team.json")

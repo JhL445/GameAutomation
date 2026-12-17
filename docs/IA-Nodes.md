@@ -1,6 +1,6 @@
 # IA 节点配置表
 
-[回放结果与接入说明](IA-Replay.md) · [公用状态机](../apps/node_control.py) · [生成脚本](../scripts/render_ia_nodes.py)
+[分层状态机总览](IA-States.md) · [回放结果与接入说明](IA-Replay.md) · [公用状态机](../apps/node_control.py) · [生成脚本](../scripts/render_ia_nodes.py)
 
 星铁与鸣潮按原流程图编号，绝区零从任务选择进入三个独立的子状态机。业务节点由上游已核实的事件驱动，画面节点根据新帧、局部特征和历史位置定位。非视觉任务不调用 VP。表中 FPS 是目标采样率。
 
@@ -181,10 +181,11 @@
 
 | ID | 定位依据 | 模式 | VP / FPS | 允许到达的下一个画面节点 | 本地预案 |
 |---|---|---|---|---|---|
+| daily.F2_COMBAT | 手册作战页转日常 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE | 重读关键区域，3 次 / 14 秒 |
 | daily.ENTRY | 登录入口 | 事件 | L2 / 3 | daily.READY | 等加载和前台稳定，4 次 / 120 秒 |
 | daily.READY | 进入游戏 | 事件 | L2 / 3 | daily.WORLD、daily.MONTHLY | 等加载和前台稳定，4 次 / 120 秒 |
 | daily.MONTHLY | 月卡提示 | 事件 | L2 / 3 | daily.WORLD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
-| daily.WORLD | 世界与日常入口 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE | 等世界界面稳定，4 次 / 150 秒 |
+| daily.WORLD | 世界与日常入口 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE、daily.F2_COMBAT | 等世界界面稳定，4 次 / 150 秒 |
 | daily.DAILY_START | 初始活跃 | 事件 | L2 / 3 | daily.CAFE_COUNTER | 重读关键区域，3 次 / 14 秒 |
 | daily.CAFE_COUNTER | 咖啡店柜台 | 事件 | L2 / 3 | daily.CAFE_DIALOG | 重读关键区域，3 次 / 14 秒 |
 | daily.CAFE_DIALOG | 咖啡店对话 | 事件 | L2 / 3 | daily.CAFE_CHOICES | 重读关键区域，3 次 / 14 秒 |

@@ -3,9 +3,9 @@
 import argparse
 from collections import Counter
 import json
-from pathlib import Path
 import sys
 
+from dataset_paths import dataset_path
 from visual_processing.games.relic_model import Classifier, layout
 from visual_processing.trace import TRACE_ROOT
 from .visual_dataset import _run_key, compare, samples, write_new
@@ -62,9 +62,9 @@ def train(root, model):
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf8")
     parser = argparse.ArgumentParser(description="只读训练组，按遗器留一验证。不会运行游戏。")
-    parser.add_argument("model", type=Path)
-    parser.add_argument("--root", type=Path, default=TRACE_ROOT / "starrail")
-    parser.add_argument("--report", type=Path)
+    parser.add_argument("model", type=dataset_path)
+    parser.add_argument("--root", type=dataset_path, default=TRACE_ROOT / "starrail")
+    parser.add_argument("--report", type=dataset_path)
     args = parser.parse_args()
     result = train(args.root, args.model)
     if args.report:

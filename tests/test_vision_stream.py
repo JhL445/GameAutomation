@@ -118,7 +118,7 @@ class StreamTests(TestCase):
             with self.assertRaises(LaunchError) as err:
                 stream.take(timeout=0.08, max_age_ms=1)
             self.assertEqual(err.exception.code, "FRAME_TIMEOUT")
-            capture.assert_called_once_with(profile, fps=4, realtime=False)
+            capture.assert_called_once_with(profile, fps=4, realtime=False, reference_1080=True)
 
     def test_ia_can_resume_scene_policy(self):
         processor = Fake(["RELIC", "BATTLE_RESULT", "WORLD"])

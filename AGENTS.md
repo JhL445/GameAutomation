@@ -20,4 +20,6 @@
 
 ## 公开开发分支
 
-架构变化时同步[开发状态](docs/Development.md)、[视觉处理](docs/Visual-Levels.md)、[本地控制](docs/Local-Control.md)与[状态机图集](docs/IA-States.md)。`python -m scripts.render_ia_nodes` 从游戏配置生成节点表。公开测试使用合成观测，历史结果注明验证范围，所有个人配置与逐帧样本留在本地。除非明确指定，不执行实机任务。
+架构变化时同步[开发状态](docs/Development.md)、[视觉处理](docs/Visual-Levels.md)、[本地控制](docs/Local-Control.md)与[状态机图集](docs/IA-States.md)。`python -m scripts.render_ia_nodes` 从游戏配置生成节点表。`python -m scripts.render_hsm` 在装有 Microsoft YaHei UI 字体的 Windows 环境中生成主图和子图。公开测试使用合成观测，历史结果注明验证范围，所有个人配置与逐帧样本留在本地。除非明确指定，不执行实机任务。
+
+数据路径由 [dataset_paths.py](dataset_paths.py) 统一管理。保留公开模型的加载方式，个人采集、标定、轨迹和配置禁止提交。持续联测遵守[关键帧原则](docs/Trace-Curation.md)，保留节点变化、决策依据、回执、失败和恢复。去重后用离线测试确认双帧证据仍可复核。

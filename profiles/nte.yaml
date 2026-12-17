@@ -6,7 +6,7 @@ executable: 'C:\Example\NTE\Game\HTGame.exe'
 launcher: 'C:\Example\NTE\NTELauncher.exe'
 mode: launcher
 window_class: UnrealWindow
-monitor: secondary
+monitor: primary
 placement: window
 unity_monitor: auto
 timeout_seconds: 240

@@ -1,0 +1,322 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2188" viewBox="0 0 1400 2188">
+  <rect width="1400" fill="white" height="2188" />
+  <text x="44" y="49" fill="#1B3045" font-size="33" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">绝区零   /   01   免费日常</text>
+  <text x="44" y="93" fill="#48647A" font-size="20" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">从世界进入手册，按当前活跃选择一条分支。每项结束都回到 WORLD 重新读数。</text>
+  <rect x="783" y="32" width="24" height="21" rx="6" fill="#E3F1FC" stroke="#22587B" stroke-width="1.8" />
+  <text x="815" y="49" fill="#22587B" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">事件</text>
+  <rect x="881" y="32" width="24" height="21" rx="6" fill="#FFF0CC" stroke="#885919" stroke-width="1.8" />
+  <text x="913" y="49" fill="#885919" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">周期</text>
+  <rect x="979" y="32" width="24" height="21" rx="6" fill="#DDF4EA" stroke="#166755" stroke-width="1.8" />
+  <text x="1011" y="49" fill="#166755" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">连续</text>
+  <rect x="1077" y="32" width="24" height="21" rx="6" fill="#FCE8E6" stroke="#A43E42" stroke-width="1.8" />
+  <text x="1109" y="49" fill="#A43E42" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">异常</text>
+  <rect x="1175" y="32" width="24" height="21" rx="6" fill="#F1EEFC" stroke="#5D4B91" stroke-width="1.8" />
+  <text x="1207" y="49" fill="#5D4B91" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">任务</text>
+  <rect x="1273" y="32" width="24" height="21" rx="6" fill="#EDF2F5" stroke="#405368" stroke-width="1.8" />
+  <text x="1305" y="49" fill="#405368" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">出口</text>
+  <rect x="24" y="118" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="150" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">入场与手册</text>
+  <text x="1350" y="149" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">手册若停在作战页，只切换日常标签。F2_COMBAT 可转入任一活跃分支。</text>
+  <g id="daily.ENTRY">
+    <rect x="47" y="188" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">登录入口</text>
+    <text x="172.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.ENTRY  ·  L2 / 3</text>
+  </g>
+  <g id="daily.READY">
+    <rect x="399" y="188" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">进入游戏</text>
+    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.READY  ·  L2 / 3</text>
+  </g>
+  <g id="daily.WORLD">
+    <rect x="751" y="188" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与日常入口</text>
+    <text x="876.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.WORLD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.F2_COMBAT">
+    <rect x="1103" y="188" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">手册作战页转日常</text>
+    <text x="1228.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">daily.F2_COMBAT  ·  L2 / 3</text>
+  </g>
+  <g id="daily.MONTHLY">
+    <rect x="399" y="342" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">月卡提示</text>
+    <text x="524.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">daily.MONTHLY  ·  L2 / 3</text>
+  </g>
+  <g id="daily.WORLD@r">
+    <rect x="751" y="342" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与日常入口</text>
+    <text x="876.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.WORLD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.DONE">
+    <rect x="1103" y="342" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">400 且四档已领</text>
+    <text x="1228.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.DONE  ·  L3 / 2</text>
+  </g>
+  <polyline points="297.0,231.0 399.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,231.0 386.0,237.0 386.0,225.0" fill="#48647A" />
+  <polyline points="649.0,231.0 751.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,231.0 738.0,237.0 738.0,225.0" fill="#48647A" />
+  <polyline points="1001.0,231.0 1103.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,231.0 1090.0,237.0 1090.0,225.0" fill="#48647A" />
+  <polyline points="524.0,274.0 524.0,342.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="524.0,342.0 530.0,329.0 518.0,329.0" fill="#48647A" />
+  <polyline points="649.0,385.0 751.0,385.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,385.0 738.0,391.0 738.0,379.0" fill="#48647A" />
+  <polyline points="1001.0,385.0 1103.0,385.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,385.0 1090.0,391.0 1090.0,379.0" fill="#48647A" />
+  <text x="1052.0" y="374.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已领完</text>
+  <polyline points="1228.0,274.0 1228.0,342.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1228.0,342.0 1234.0,329.0 1222.0,329.0" fill="#48647A" />
+  <text x="1240.0" y="314.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">已领完</text>
+  <rect x="24" y="458" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="490" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">初始活跃   /   咖啡</text>
+  <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">确认奖励后返回世界。</text>
+  <g id="daily.WORLD@0-0">
+    <rect x="47" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与日常入口</text>
+    <text x="172.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.WORLD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.DAILY_START@0-1">
+    <rect x="399" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">初始活跃</text>
+    <text x="524.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">daily.DAILY_START  ·  L2 / 3</text>
+  </g>
+  <g id="daily.CAFE_COUNTER@0-2">
+    <rect x="751" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">咖啡店柜台</text>
+    <text x="876.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">daily.CAFE_COUNTER  ·  L2 / 3</text>
+  </g>
+  <g id="daily.CAFE_DIALOG@0-3">
+    <rect x="1103" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">咖啡店对话</text>
+    <text x="1228.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">daily.CAFE_DIALOG  ·  L2 / 3</text>
+  </g>
+  <g id="daily.WORLD@0-6">
+    <rect x="399" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与日常入口</text>
+    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.WORLD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.COFFEE_REWARD@0-5">
+    <rect x="751" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">电量奖励</text>
+    <text x="876.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="12" fill="#22587B">daily.COFFEE_REWARD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.CAFE_CHOICES@0-4">
+    <rect x="1103" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">咖啡选项</text>
+    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">daily.CAFE_CHOICES  ·  L2 / 3</text>
+  </g>
+  <polyline points="297.0,571.0 399.0,571.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,571.0 386.0,577.0 386.0,565.0" fill="#48647A" />
+  <polyline points="649.0,571.0 751.0,571.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,571.0 738.0,577.0 738.0,565.0" fill="#48647A" />
+  <polyline points="1001.0,571.0 1103.0,571.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,571.0 1090.0,577.0 1090.0,565.0" fill="#48647A" />
+  <polyline points="1228.0,614.0 1228.0,682.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1228.0,682.0 1234.0,669.0 1222.0,669.0" fill="#48647A" />
+  <polyline points="1103.0,725.0 1001.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1001.0,725.0 1014.0,719.0 1014.0,731.0" fill="#48647A" />
+  <polyline points="751.0,725.0 649.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="649.0,725.0 662.0,719.0 662.0,731.0" fill="#48647A" />
+  <rect x="24" y="798" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="830" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">200 活跃   /   免费盲盒</text>
+  <text x="1350" y="829" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">核对免费次数与售罄状态。</text>
+  <g id="daily.WORLD@1-0">
+    <rect x="47" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与日常入口</text>
+    <text x="172.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.WORLD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.DAILY_200@1-1">
+    <rect x="399" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">200 活跃</text>
+    <text x="524.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">daily.DAILY_200  ·  L2 / 3</text>
+  </g>
+  <g id="daily.BOX_COUNTER@1-2">
+    <rect x="751" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">盲盒柜台</text>
+    <text x="876.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">daily.BOX_COUNTER  ·  L2 / 3</text>
+  </g>
+  <g id="daily.FREE_BOX@1-3">
+    <rect x="1103" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">免费次数</text>
+    <text x="1228.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">daily.FREE_BOX  ·  L2 / 3</text>
+  </g>
+  <g id="daily.CARD@1-7">
+    <rect x="47" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">卡片详情</text>
+    <text x="172.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.CARD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.BOX_REWARD@1-6">
+    <rect x="399" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">盲盒奖励</text>
+    <text x="524.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">daily.BOX_REWARD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.BOX_HALF@1-5">
+    <rect x="751" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">翻卡</text>
+    <text x="876.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">daily.BOX_HALF  ·  L2 / 3</text>
+  </g>
+  <g id="daily.BOX_REVEAL@1-4">
+    <rect x="1103" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">开盒</text>
+    <text x="1228.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">daily.BOX_REVEAL  ·  L2 / 3</text>
+  </g>
+  <g id="daily.SOLD@1-8">
+    <rect x="47" y="1176" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="1214.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">售罄</text>
+    <text x="172.0" y="1243.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.SOLD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.WORLD@1-9">
+    <rect x="399" y="1176" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="1214.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与日常入口</text>
+    <text x="524.0" y="1243.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.WORLD  ·  L2 / 3</text>
+  </g>
+  <polyline points="297.0,911.0 399.0,911.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,911.0 386.0,917.0 386.0,905.0" fill="#48647A" />
+  <polyline points="649.0,911.0 751.0,911.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,911.0 738.0,917.0 738.0,905.0" fill="#48647A" />
+  <polyline points="1001.0,911.0 1103.0,911.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,911.0 1090.0,917.0 1090.0,905.0" fill="#48647A" />
+  <polyline points="1228.0,954.0 1228.0,1022.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1228.0,1022.0 1234.0,1009.0 1222.0,1009.0" fill="#48647A" />
+  <polyline points="1103.0,1065.0 1001.0,1065.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1001.0,1065.0 1014.0,1059.0 1014.0,1071.0" fill="#48647A" />
+  <polyline points="751.0,1065.0 649.0,1065.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="649.0,1065.0 662.0,1059.0 662.0,1071.0" fill="#48647A" />
+  <polyline points="399.0,1065.0 297.0,1065.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="297.0,1065.0 310.0,1059.0 310.0,1071.0" fill="#48647A" />
+  <polyline points="172.0,1108.0 172.0,1176.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="172.0,1176.0 178.0,1163.0 166.0,1163.0" fill="#48647A" />
+  <polyline points="297.0,1219.0 399.0,1219.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,1219.0 386.0,1225.0 386.0,1213.0" fill="#48647A" />
+  <rect x="24" y="1292" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="1324" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">300 活跃   /   录像店</text>
+  <text x="1350" y="1323" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">检查昨日经营、宣传员与录像带，开店后回到世界。</text>
+  <g id="daily.WORLD@2-0">
+    <rect x="47" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与日常入口</text>
+    <text x="172.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.WORLD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.DAILY_300@2-1">
+    <rect x="399" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">300 活跃</text>
+    <text x="524.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">daily.DAILY_300  ·  L2 / 3</text>
+  </g>
+  <g id="daily.STORE_COUNTER@2-2">
+    <rect x="751" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">录像店柜台</text>
+    <text x="876.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="12" fill="#22587B">daily.STORE_COUNTER  ·  L2 / 3</text>
+  </g>
+  <g id="daily.STORE_DIALOG@2-3">
+    <rect x="1103" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">录像店对话</text>
+    <text x="1228.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">daily.STORE_DIALOG  ·  L2 / 3</text>
+  </g>
+  <g id="daily.PROMOTER@2-7">
+    <rect x="47" y="1516" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="1554.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">确认宣传员</text>
+    <text x="172.0" y="1583.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">daily.PROMOTER  ·  L2 / 3</text>
+  </g>
+  <g id="daily.STORE_EMPTY@2-6">
+    <rect x="399" y="1516" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="1554.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">待选宣传员</text>
+    <text x="524.0" y="1583.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">daily.STORE_EMPTY  ·  L2 / 3</text>
+  </g>
+  <g id="daily.STORE_YESTERDAY@2-5">
+    <rect x="751" y="1516" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="1554.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">昨日经营报告</text>
+    <text x="876.0" y="1583.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="11" fill="#22587B">daily.STORE_YESTERDAY  ·  L2 / 3</text>
+  </g>
+  <g id="daily.STORE_CHOICES@2-4">
+    <rect x="1103" y="1516" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="1554.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">营业选项</text>
+    <text x="1228.0" y="1583.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="12" fill="#22587B">daily.STORE_CHOICES  ·  L2 / 3</text>
+  </g>
+  <g id="daily.NEED_TAPES@2-8">
+    <rect x="47" y="1670" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="1708.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">待选录像带</text>
+    <text x="172.0" y="1737.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">daily.NEED_TAPES  ·  L2 / 3</text>
+  </g>
+  <g id="daily.TAPES@2-9">
+    <rect x="399" y="1670" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="1708.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">推荐录像带</text>
+    <text x="524.0" y="1737.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.TAPES  ·  L2 / 3</text>
+  </g>
+  <g id="daily.READY_STORE@2-10">
+    <rect x="751" y="1670" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="1708.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">准备开店</text>
+    <text x="876.0" y="1737.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">daily.READY_STORE  ·  L2 / 3</text>
+  </g>
+  <g id="daily.CONFIRM_STORE@2-11">
+    <rect x="1103" y="1670" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="1708.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">确认开店</text>
+    <text x="1228.0" y="1737.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="12" fill="#22587B">daily.CONFIRM_STORE  ·  L2 / 3</text>
+  </g>
+  <g id="daily.WORLD@2-13">
+    <rect x="751" y="1824" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="1862.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与日常入口</text>
+    <text x="876.0" y="1891.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.WORLD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.OPENED@2-12">
+    <rect x="1103" y="1824" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="1862.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">营业结果</text>
+    <text x="1228.0" y="1891.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.OPENED  ·  L2 / 3</text>
+  </g>
+  <polyline points="297.0,1405.0 399.0,1405.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,1405.0 386.0,1411.0 386.0,1399.0" fill="#48647A" />
+  <polyline points="649.0,1405.0 751.0,1405.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,1405.0 738.0,1411.0 738.0,1399.0" fill="#48647A" />
+  <polyline points="1001.0,1405.0 1103.0,1405.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,1405.0 1090.0,1411.0 1090.0,1399.0" fill="#48647A" />
+  <polyline points="1228.0,1448.0 1228.0,1516.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1228.0,1516.0 1234.0,1503.0 1222.0,1503.0" fill="#48647A" />
+  <polyline points="1103.0,1559.0 1001.0,1559.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1001.0,1559.0 1014.0,1553.0 1014.0,1565.0" fill="#48647A" />
+  <polyline points="751.0,1559.0 649.0,1559.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="649.0,1559.0 662.0,1553.0 662.0,1565.0" fill="#48647A" />
+  <polyline points="399.0,1559.0 297.0,1559.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="297.0,1559.0 310.0,1553.0 310.0,1565.0" fill="#48647A" />
+  <polyline points="172.0,1602.0 172.0,1670.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="172.0,1670.0 178.0,1657.0 166.0,1657.0" fill="#48647A" />
+  <polyline points="297.0,1713.0 399.0,1713.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,1713.0 386.0,1719.0 386.0,1707.0" fill="#48647A" />
+  <polyline points="649.0,1713.0 751.0,1713.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,1713.0 738.0,1719.0 738.0,1707.0" fill="#48647A" />
+  <polyline points="1001.0,1713.0 1103.0,1713.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,1713.0 1090.0,1719.0 1090.0,1707.0" fill="#48647A" />
+  <polyline points="1228.0,1756.0 1228.0,1824.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1228.0,1824.0 1234.0,1811.0 1222.0,1811.0" fill="#48647A" />
+  <polyline points="1103.0,1867.0 1001.0,1867.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1001.0,1867.0 1014.0,1861.0 1014.0,1873.0" fill="#48647A" />
+  <rect x="24" y="1940" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="1972" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">400 活跃   /   验收</text>
+  <text x="1350" y="1971" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">活跃达到 400 且四档均已领，才允许任务层验收。</text>
+  <g id="daily.WORLD@3-0">
+    <rect x="47" y="2010" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="2048.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与日常入口</text>
+    <text x="172.0" y="2077.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.WORLD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.DAILY_FULL@3-1">
+    <rect x="399" y="2010" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="2048.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">400 活跃待领取</text>
+    <text x="524.0" y="2077.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">daily.DAILY_FULL  ·  L3 / 2</text>
+  </g>
+  <g id="daily.DAILY_REWARD@3-2">
+    <rect x="751" y="2010" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="2048.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">领取结果</text>
+    <text x="876.0" y="2077.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">daily.DAILY_REWARD  ·  L2 / 3</text>
+  </g>
+  <g id="daily.DONE@3-3">
+    <rect x="1103" y="2010" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="2048.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">400 且四档已领</text>
+    <text x="1228.0" y="2077.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.DONE  ·  L3 / 2</text>
+  </g>
+  <polyline points="297.0,2053.0 399.0,2053.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,2053.0 386.0,2059.0 386.0,2047.0" fill="#48647A" />
+  <polyline points="649.0,2053.0 751.0,2053.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,2053.0 738.0,2059.0 738.0,2047.0" fill="#48647A" />
+  <polyline points="1001.0,2053.0 1103.0,2053.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,2053.0 1090.0,2059.0 1090.0,2047.0" fill="#48647A" />
+  <text x="44" y="2160" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    daily → A7  免费日常结束。日常完成不代表可自动消耗电量。</text>
+</svg>

@@ -123,7 +123,7 @@ def main():
             if area
             else nullcontext()
         )
-        with FrameCapture(profile, fps=2) as capture, control as controller:
+        with FrameCapture(profile, reference_1080=True, fps=2) as capture, control as controller:
             run = probe_daily if args.daily_from else probe
             asyncio.run(run(capture, WindowsOCR(), controller, area))
     except (LaunchError, OSError, pywintypes.error) as exc:

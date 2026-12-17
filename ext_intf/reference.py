@@ -21,6 +21,33 @@ def is_scaled(frame: Frame) -> bool:
     )
 
 
+def model_view(frame: Frame) -> bool:
+    """A model-space action must never use a raw UHD buffer."""
+    return (
+        frame.window.client_size == MODEL and getattr(frame, "reference_size", None) is None
+    ) or is_scaled(frame)
+
+
+def target_matches(window, selector):
+    """Resolve by current primary flag, not by the Windows display number."""
+    candidates = [
+        (device, bounds)
+        for device, primary, bounds in window.display_layout
+        if (
+            primary == (selector == "primary")
+            if selector in ("primary", "secondary")
+            else device == selector
+        )
+    ]
+    return len(candidates) == 1 and candidates[0] == (window.monitor, window.client_rect)
+
+
+def model_frame(frame: Frame, selector: str) -> Frame:
+    if not target_matches(frame.window, selector):
+        raise LaunchError("WRONG_DISPLAY", "游戏未覆盖指定显示器，保留原分辨率并停止。")
+    return reference_frame(frame)
+
+
 def reference_frame(frame: Frame) -> Frame:
     """Share identity, timing, safety and native geometry. Do not retain the 4K buffer."""
     window = frame.window
@@ -45,10 +72,14 @@ def reference_frame(frame: Frame) -> Frame:
     if size == MODEL:
         return frame
     import cv2
+    import time
 
+    start = time.perf_counter_ns()
     pixels = cv2.resize(frame.pixels, MODEL, interpolation=cv2.INTER_AREA)
     pixels.flags.writeable = False
-    return replace(frame, pixels=pixels, reference_size=MODEL)
+    return replace(
+        frame, pixels=pixels, reference_size=MODEL, resize_ns=time.perf_counter_ns() - start
+    )
 
 
 def client_point(frame: Frame, x: int, y: int) -> tuple[int, int]:

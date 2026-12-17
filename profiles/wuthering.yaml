@@ -7,7 +7,7 @@ icon: 'C:\Example\Wuthering Waves\Wuthering Waves Game\Wuthering Waves.exe'
 mode: steam
 steam_app_id: 3513350
 window_class: UnrealWindow
-monitor: secondary
+monitor: primary
 placement: window
 unity_monitor: auto
 timeout_seconds: 240

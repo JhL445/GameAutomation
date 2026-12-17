@@ -284,6 +284,61 @@ class Evidence(TestCase):
             log.record(assess(obs), trace_sha256=str(n) * 64)
         self.assertEqual((log.kept, log.repeated), (2, 1))
 
+    def test_three_second_hold_one_image_and_boundary_context(self):
+        for transition in (False, True):
+            log = VisionEvents(self.root / str(transition))
+            for n in range(10 + int(transition)):
+                obs = daily()
+                obs.frame = replace(
+                    self.obs.frame,
+                    origin="WGC",
+                    frame_id=n + 1,
+                    captured_ns=10**9 + n * 10**9 // 3,
+                )
+                log.record(
+                    assess(obs),
+                    handling={
+                        "node": "B1.gift" if n == 10 else "B1.daily",
+                        "status": "enter" if n in (0, 10) else "hold",
+                    },
+                )
+            log.finish()
+            rows = [json.loads(line) for line in log.path.read_text(encoding="utf8").splitlines()]
+            expected = [1, 10, 11] if transition else [1]
+            self.assertEqual([r["source"]["frame"] for r in rows], expected)
+            self.assertEqual(len(list(log.folder.rglob("frame.png"))), len(expected))
+            span = json.loads((log.folder / "holds.jsonl").read_text(encoding="utf8"))
+            self.assertEqual(span["duration_ns"], 3 * 10**9)
+            self.assertEqual(span["merged"], 8 if transition else 9)
+            self.assertEqual(log.kept + log.repeated, 10 + int(transition))
+
+    def test_live_identical_scene_protects_mark_facts_errors_and_input(self):
+        log = VisionEvents(self.root / "changes")
+        for n in range(1, 8):
+            obs = daily()
+            pixels = self.obs.frame.pixels.copy()
+            if n >= 2:
+                pixels[60:66, 20:26, :3] = 255
+            if n >= 3:
+                obs.facts["activity"]["current"] = 300
+            obs.frame = replace(
+                self.obs.frame,
+                origin="WGC",
+                frame_id=n,
+                pixels=pixels,
+                captured_ns=n * 10**9,
+            )
+            context = (
+                {"error": "timeout"}
+                if n in (4, 5)
+                else {"receipt": {"sent": True}}
+                if n >= 6
+                else {}
+            )
+            log.record(assess(obs), handling=context)
+        log.finish()
+        self.assertEqual((log.kept, log.repeated), (7, 0))
+
     def test_live_trace_round_trip_on_synthetic_frame(self):
         log = VisionEvents(self.root / "events")
         self.obs.frame = replace(self.obs.frame, origin="WGC")

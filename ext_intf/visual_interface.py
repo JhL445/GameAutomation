@@ -47,14 +47,9 @@ class VisualInterface:
             raise LaunchError("CAPTURE_CLOSED", "请在 with VisualInterface(...) 内取帧。")
         frame = self._capture.read(timeout=timeout)
         if self.reference_1080:
-            from .reference import reference_frame
+            from .reference import model_frame
 
-            if self.profile.monitor == "primary" and not any(
-                primary and name == frame.window.monitor
-                for name, primary, _ in frame.window.display_layout
-            ):
-                raise LaunchError("WRONG_DISPLAY", "主屏模式检测到游戏不在主屏，停止操作。")
-            return reference_frame(frame)
+            return model_frame(frame, self.profile.monitor)
         return frame
 
     async def read(self, *, brief=False, evidence=False, timeout=4.0):

@@ -36,6 +36,18 @@ $py = ".\.venv-capture\Scripts\python.exe"
 
 [启动代码](../ext_intf/launch.py)区分已有实例和本轮启动。星铁的版本检查会查询官方分支。预下载提示、版本未知和确认需要更新是不同状态。更新需通过官方启动器执行。本项目不会自行安装补丁。
 
+<a id="primary-4k"></a>
+## 主屏 4K 与 1080p 模型坐标
+
+自动化测试、训练采样和每日执行默认使用主屏。可在 Launcher 为单款游戏选择副屏，绝区零联测也可用 `--monitor secondary` 临时覆盖一次。启动器本身的位置独立。主屏未就绪时停止，不自动换屏或切换系统显示模式。
+
+1. **窗口**　[Manager](../ext_intf/launch.py) 按系统主屏标记或配置的设备选择目标。[WindowInfo](../ext_intf/window_manager.py) 保留物理客户区、DPI、显示布局与窗口身份。
+2. **截图**　[标准化](../ext_intf/reference.py)要求全屏客户区覆盖所选屏幕。客户端 3840×2160 时仅对内存中的 BGRA 帧做面积插值，1920×1080 时直接复用。其他尺寸停止自动化。原始 `FrameCapture` 和 CLI `capture` 可用于物理像素诊断，`record`、`observe` 默认输出模型视图，显式 `--no-reference-1080` 可关闭转换。启动器按钮仍按各启动器的原生窗口校验。
+3. **动作**　VP 与 IA 继续在 1920×1080 图像坐标系工作。4K 下鼠标和滚轮位置在 Control Intf 中映射一次，例如中心点 (960,540) 映射到原生客户区 (1920,1080)。快捷键不缩放，坐标不再乘 DPI。未转换的原始 4K 帧和回放帧不得驱动游戏。窗口身份、布局、焦点与动作时间仍须通过检查。
+4. **训练**　JSON 的 `source.client_size` 和 `client_rect` 是物理尺寸与矩形。缩放时用 `image_size` 标记图像尺寸，历史录制无此字段时沿用物理尺寸。旧模板、标签与状态机可以复用。对字体、布局、抗锯齿和操作反馈的差异单独取证。
+
+[离线测试](../tests/test_reference_display.py)覆盖五款游戏的坐标、目标屏幕、DPI、时效和回放隔离。[绝区零验证](ZZZ-IA-Replay.md)记录了实机范围。其他游戏仍需分别验证。
+
 ## 一次输入的边界
 
 1. [窗口模块](../ext_intf/window_manager.py)确认目标进程、窗口身份和几何。坐标使用客户区物理像素，矩形右下边界不包含。
@@ -46,7 +58,7 @@ $py = ".\.venv-capture\Scripts\python.exe"
 <a id="field-trials"></a>
 ## 原神与鸣潮分段执行
 
-[命令入口](../scripts/run_field.py)只连接已打开的游戏。两款游戏的战斗路径都要求前台、DISPLAY2、全屏样式和 1920×1080 客户区。先运行 `python -m scripts.run_field --help`。实机语法为 `python -m scripts.run_field 游戏ID 任务 --execute`，该开关允许输入。每项都要先核实起始页。
+[命令入口](../scripts/run_field.py)只连接已打开的游戏。两款游戏的战斗路径都要求前台、目标显示器及 1920×1080 或 3840×2160 全屏客户区。先运行 `python -m scripts.run_field --help`。实机语法为 `python -m scripts.run_field 游戏ID 任务 --execute`，该开关允许输入。每项都要先核实起始页。
 
 | 任务 | 约定 |
 |---|---|

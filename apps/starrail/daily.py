@@ -214,7 +214,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
         VisualInterface(
             profile,
             fps=5 if inspection.enabled() else 2,
-            reference_1080=profile.monitor == "primary",
+            reference_1080=True,
         ) as camera,
         InputController(profile, allow_elevation=args.allow_elevation) as control,
     ):
@@ -346,7 +346,7 @@ def main(argv=None, *, cancel=None, provider=None):
         if args.primary:
             profile = profile.manual()
         processor = VisualProcessor(model=args.relic_model, guide=args.guide_model)
-        with VisualInterface(profile, fps=2, reference_1080=profile.monitor == "primary") as camera:
+        with VisualInterface(profile, fps=2, reference_1080=True) as camera:
             obs = asyncio.run(processor.process(camera.capture()))
             output(
                 scene=obs.scene, facts=obs.facts, issues=obs.issues, preview=task.step(obs).intent

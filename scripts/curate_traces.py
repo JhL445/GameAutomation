@@ -1,5 +1,6 @@
 """Offline trace curation. Writes training indexes and a deletion proposal, never game inputs."""
 
+from dataset_paths import DATASET, dataset_path
 import argparse
 from collections import Counter, defaultdict
 from hashlib import sha256
@@ -8,7 +9,7 @@ import os
 from pathlib import Path
 import re
 
-ROOT = Path(__file__).resolve().parents[1] / "traces"
+ROOT = DATASET
 GAMES = ("starrail", "zzz", "wuthering", "genshin", "nte")
 
 
@@ -510,7 +511,7 @@ def verify(root, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("output", type=dataset_path)
     parser.add_argument(
         "--verify", action="store_true", help="Audit an existing index without writing"
     )

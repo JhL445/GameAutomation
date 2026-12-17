@@ -5,7 +5,7 @@ order: 20
 executable: 'C:\Example\Genshin Impact Game\YuanShen.exe'
 mode: direct
 window_class: UnityWndClass
-monitor: secondary
+monitor: primary
 placement: unity
 unity_monitor: auto
 timeout_seconds: 90

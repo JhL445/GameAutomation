@@ -10,6 +10,7 @@ import re
 import time
 from tempfile import TemporaryDirectory
 
+from dataset_paths import DATASET
 from ext_intf.frame_capture import Frame
 from .games import adapter_for
 from ext_intf.launch import LaunchError
@@ -17,7 +18,7 @@ from .observation import SCHEMA, Observation
 from .visual import WindowsOCR
 from ext_intf.window_manager import WindowInfo
 
-TRACE_ROOT = Path(__file__).resolve().parents[1] / "traces" / "visual"
+TRACE_ROOT = DATASET / "visual"
 SAMPLE_SCHEMA = "gameautomation.sample.v1"
 SEMANTIC_FIELDS = ("scene", "status", "detail", "facts", "elements", "issues")
 

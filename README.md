@@ -6,19 +6,25 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 ## 开发进度
 
-本页对应公开 `dev` 分支，更新于 2026-12-16。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
+本页对应公开 `dev` 分支，更新于 2026-12-17。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
 
 | 游戏 | 任务流程 | IA 与 VP | 当前证据 |
 |---|---|---|---|
 | [星穹铁道](docs/Development.md#starrail) | [实训、勋礼与养成](docs/StarRail-Control-Flow.md) | [状态机](docs/IA-States.md#星铁) · [节点](docs/IA-Nodes.md#星铁) | 自动战斗与遗器复核已分段实测，新版节点已回放 |
 | [鸣潮](docs/Development.md#wuthering) | [日常和波片](docs/Wuthering-Control-Flow.md) | [状态机](docs/IA-States.md#鸣潮) · [节点](docs/IA-Nodes.md#鸣潮) | 覆盖材料本、宝箱方向、交互和费用确认 |
-| [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [三个子状态机](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 免费日常、素材本、驱动盘本已分开回放 |
+| [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [三条路线与异常复核](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 4K 下已复核日常与菜单，素材、驱动盘分开回放 |
 | [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [控制器](apps/genshin/controller.py) · [读图](visual_processing/games/genshin.py) | 指定秘境实测，完整每日模拟，待迁移 |
 | [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [任务控制](apps/nte/agent.py) · [读图](visual_processing/games/nte.py) | 已实测战斗、纪念品与领取，待迁移 |
 
 - **Visual Processing (VP)**　[分级观测](docs/Visual-Levels.md) · [持续观测与轻量网络](docs/Visual-Stream.md) · [置信度与未知场景](docs/Visual-Quality.md) · [局部可用证据](docs/Visual-Handlers.md)
 - **Intelligent Agent (IA)**　[各游戏本地控制](docs/Local-Control.md) · [状态机图集](docs/IA-States.md) · [节点与转移表](docs/IA-Nodes.md) · [默认策略](docs/Daily-Fallback.md)
 - **实验结果**　[星铁和鸣潮节点定位](docs/IA-Replay.md) · [绝区零回放](docs/ZZZ-IA-Replay.md) · [实机持续观测](docs/Visual-Live.md) · [训练样本筛选方法](docs/Trace-Curation.md)
+
+### 分层状态机
+
+每款游戏都有一张主图，展开子图可以查看节点、识别档位、采样率和恢复条件。星铁和鸣潮每批结算后回到每日复核。绝区零默认只做免费日常，素材本与驱动盘本需要另行选择。三款游戏共 [3 张主图和 16 张子图](docs/IA-States.md)，提供 SVG、PNG 与 draw.io 源文件。
+
+[星铁主图](docs/hsm/StarRail-00.svg) · [鸣潮主图](docs/hsm/Wuthering-00.svg) · [绝区零主图](docs/hsm/ZZZ-00.svg) · [102 个画面节点](docs/IA-Nodes.md) · [关键帧留存](docs/Trace-Curation.md#新实验怎样留帧)
 
 ## Agent First, Gradually Localize
 
@@ -56,9 +62,9 @@ $py = ".\.venv-capture\Scripts\python.exe"
 
 ## 配置本机
 
-运行 `& $py -m apps.launcher`，编辑目标游戏的 EXE 路径和显示器。随仓库分发的五份 [YAML](profiles/) 使用示例路径，GUI 的修改保存在本机 `.local/profiles/`。单屏可选择主屏验证启动，部分战斗执行器仅支持指定副屏。配置完成后先按[只读检查](docs/Ext-Intf.md)核对窗口、分辨率和权限。
+运行 `& $py -m apps.launcher`，编辑目标游戏的 EXE 路径和显示器。随仓库分发的五份 [YAML](profiles/) 使用示例路径，GUI 的修改保存在本机 `.local/profiles/`。默认使用主屏，也可以为每个游戏选择副屏。4K 全屏截图在内存中转换成 1080p 模型视图，游戏和系统分辨率保持不变。配置完成后先按[只读检查](docs/Ext-Intf.md)核对窗口、分辨率和权限。
 
-**实机操作会占用前台，部分任务会消耗游戏资源或标记装备。** 请先确认游戏规则、安装版本、简体中文界面、1920×1080 客户区和策略适合自己的账号。安装后不会定时启动。请勿上传窗口截图、账号信息、日志或本机配置。部分开发工具会把诊断信息写入本机 `traces/`。异环和新版画面识别需要补充本地标定。参阅[运行与隐私](SECURITY.md)。
+**实机操作会占用前台，部分任务会消耗游戏资源或标记装备。** 请先确认游戏规则、安装版本、简体中文界面、[全屏尺寸与输入映射](docs/Ext-Intf.md#primary-4k)和策略适合自己的账号。安装后不会定时启动。请勿上传窗口截图、账号信息、日志或本机配置。诊断和训练文件默认写入本机 `traces/`。可通过[数据目录设置](docs/Trace-Curation.md#本机数据目录)将它们放在仓库外。异环和新版画面识别需要补充本地标定。参阅[运行与隐私](SECURITY.md)。
 
 ## 开发入口
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ext_intf.reference import model_view, target_matches
 import time
 
 from ext_intf import FrameCapture, LaunchError
@@ -81,7 +82,7 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None)
     focused = False
     until = time.monotonic() + timeout
     with (
-        FrameCapture(profile, fps=4) as cam,
+        FrameCapture(profile, reference_1080=True, fps=4) as cam,
         InputController(profile, allow_elevation=True) as ctrl,
     ):
         while time.monotonic() < until:
@@ -105,8 +106,8 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None)
                 or frame.origin != "WGC"
                 or w.game != game
                 or (w.pid, w.hwnd, w.process_started) != owner
-                or w.client_size != (1920, 1080)
-                or w.monitor != "DISPLAY2"
+                or not model_view(frame)
+                or not target_matches(w, profile.monitor)
                 or w.window_mode != "fullscreen_like"
             ):
                 raise LaunchError("UNSAFE_WINDOW", "窗口、焦点或显示器发生变化")

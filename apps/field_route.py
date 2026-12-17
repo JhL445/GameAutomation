@@ -6,6 +6,7 @@ from dataclasses import asdict
 from apps import field_match
 from apps.wuthering.controller import wait_seconds as wu_wait
 from apps.combo_library import Unavailable
+from ext_intf.reference import model_view, target_matches
 from ext_intf import FrameCapture, LaunchError
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
@@ -19,7 +20,10 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
         raise ValueError("game")
     folder.mkdir(parents=True, exist_ok=False)
     receipt = before = None
-    with FrameCapture(p, fps=5) as cam, InputController(p, allow_elevation=True) as ctrl:
+    with (
+        FrameCapture(p, reference_1080=True, fps=5) as cam,
+        InputController(p, allow_elevation=True) as ctrl,
+    ):
         for i, (scene, action) in enumerate(route):
             trace = Trace(folder / f"{i:02}", p.game, source="local", version=model.version)
             until = time.monotonic() + (wu_wait(scene) if p.game == "wuthering" else 24)
@@ -32,8 +36,8 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
                 w = f.window
                 if (
                     (w.pid, w.hwnd, w.process_started) != owner
-                    or w.monitor != "DISPLAY2"
-                    or w.client_size != (1920, 1080)
+                    or not target_matches(w, p.monitor)
+                    or not model_view(f)
                     or w.window_mode != "fullscreen_like"
                     or not w.is_foreground
                     or not f.input_ready

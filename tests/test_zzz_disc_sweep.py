@@ -29,7 +29,13 @@ class DiscGuards(TestCase):
                 "before_start": Mock(),
                 "settled": Mock(),
             }
-            args = (SimpleNamespace(game="zzz"), (10, 12, 1), ROOT, "3.4.0", Mock())
+            args = (
+                SimpleNamespace(game="zzz", monitor="secondary"),
+                (10, 12, 1),
+                ROOT,
+                "3.4.0",
+                Mock(),
+            )
             result = sweep.run(*args, **calls)
             self.assertEqual((result["runs"], result["reason"]), (0, "low_power"))
             route.click.assert_not_called()
@@ -92,7 +98,7 @@ class DiscGuards(TestCase):
         route = object.__new__(sweep._Route)
         route.cam, route.ctrl, route.guard = Mock(), Mock(), Mock()
         route.profile, route.owner, route.model = (
-            SimpleNamespace(game="zzz"),
+            SimpleNamespace(game="zzz", monitor="secondary"),
             (10, 12, 1),
             Mock(),
         )
@@ -110,6 +116,8 @@ class DiscGuards(TestCase):
             is_foreground=True,
             client_size=(1920, 1080),
             monitor="DISPLAY2",
+            client_rect=(1920, 0, 3840, 1080),
+            display_layout=(("DISPLAY2", False, (1920, 0, 3840, 1080)),),
             window_mode="fullscreen_like",
         )
         route.cam.read.side_effect = (Frame("a" * 32, i, win, i, i, i, None) for i in range(8))

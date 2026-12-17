@@ -249,9 +249,10 @@ static class InputOnce {
         bool dodge = a[0] == "zzz_hold_dodge";
         bool tap = a[0] == "zzz_tap_attack";
         bool zkey = attack || dodge || tap || a[0] == "zzz_next" || a[0] == "zzz_special" ||
-                     a[0] == "zzz_ultimate" || a[0] == "f2" || a[0] == "interact" || a[0] == "map";
+                     a[0] == "zzz_ultimate" || a[0] == "f1" || a[0] == "f2" || a[0] == "f3" || a[0] == "interact" || a[0] == "map";
         if (!local && !zkey && !move && !close && !reviewed && !focus && a[0] != "escape" && a[0] != "click" && a[0] != "f4") return 10;
-        scan = (ushort)(a[0] == "f4" ? 0x3E : a[0] == "f2" ? 0x3C :
+        scan = (ushort)(a[0] == "f4" ? 0x3E : a[0] == "f3" ? 0x3D :
+                        a[0] == "f2" ? 0x3C : a[0] == "f1" ? 0x3B :
                         a[0] == "interact" ? 0x21 : a[0] == "map" ? 0x32 : a[0] == "zzz_ultimate" ? 0x10 :
                         a[0] == "zzz_next" ? 0x39 : a[0] == "zzz_special" ? 0x12 : 0x01);
         if (local) {
@@ -284,11 +285,12 @@ static class InputOnce {
         deadlineMs = long.Parse(a[12]);
         layout = a[13];
         int x = int.Parse(a[14]), y = int.Parse(a[15]);
-        if (railEntry && (width != 1920 || height != 1080)) return 20;
+        bool uhd = width == 3840 && height == 2160;
+        if (railEntry && !uhd && (width != 1920 || height != 1080)) return 20;
         bool railUhd = width == 3840 && height == 2160 && windowClass == "UnityWndClass"
             && String.Equals(Path.GetFileName(path), "StarRail.exe", StringComparison.OrdinalIgnoreCase);
-        int guideScale = railUhd ? 2 : 1;
-        if (wheel != 0 && (eventsDown ? (x != 260 || y != 678)
+        int guideScale = (railUhd || (eventsDown && uhd)) ? 2 : 1;
+        if (wheel != 0 && (eventsDown ? (x != 260 * guideScale || y != 678 * guideScale)
                                      : (x != 448 * guideScale || y != 675 * guideScale))) return 20;
         if (width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height) return 10;
         if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero) return 12;
@@ -315,7 +317,7 @@ static class InputOnce {
             // The normal click remains entry-only. Reviewed demonstrations require the known layout.
             var principal = new WindowsPrincipal(WindowsIdentity.GetCurrent());
             if (field) {
-                if (width!=1920 || height!=1080) return 20;
+                if (!uhd && (width!=1920 || height!=1080)) return 20;
             } else if (zkey || focus || reviewed || principal.IsInRole(WindowsBuiltInRole.Administrator)) {
                 if (path.EndsWith(@"\Neverness To Everness\NTELauncher\NTEGame.exe",StringComparison.OrdinalIgnoreCase)) {
                     if (windowClass!="Qt51517QWindowOwnDC" || !((width==2240 && height==1260) || (width==1280 && height==720))) return 20;
@@ -334,7 +336,7 @@ static class InputOnce {
                     if (zzz) {
                         if (!zkey && !focus && a[0] != "escape" && a[0] != "click" && a[0] != "reviewed_click") return 20;
                     } else if (zkey || !String.Equals(Path.GetFileName(path), "StarRail.exe", StringComparison.OrdinalIgnoreCase)) return 20;
-                    if ((zzz || focus || reviewed) && !railUhd && (width != 1920 || height != 1080)) return 20;
+                    if ((zzz || focus || reviewed) && !railUhd && !(zzz && uhd) && (width != 1920 || height != 1080)) return 20;
                     if (mouse && !reviewed && (x < width*0.35 || x > width*0.65 || y < height*0.82)) return 20;
                 }
             }

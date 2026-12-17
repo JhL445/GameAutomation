@@ -6,7 +6,7 @@ executable: 'C:\Example\Zenless Zone Zero\games\ZenlessZoneZero Game\ZenlessZone
 mode: steam
 steam_app_id: 4162040
 window_class: UnityWndClass
-monitor: secondary
+monitor: primary
 placement: window
 unity_monitor: auto
 timeout_seconds: 240

@@ -54,7 +54,7 @@ $py = ".\.venv-capture\Scripts\python.exe"
 
 ## 实机入口和本地记录
 
-`scripts.field_daily` 默认离线。实机模式只连接已打开、已登录的游戏，要求副屏 DISPLAY2、前台、中文、1920×1080 全屏。调用者负责打开和结束实例。旧的 `scripts.run_field rehearsal` 仍只用于当天已完成时的单场演练。
+`scripts.field_daily` 默认离线。实机模式只连接已打开、已登录的游戏，要求配置的显示器、前台、中文、[1080p 或 4K 全屏](Ext-Intf.md#primary-4k)。调用者负责打开和结束实例。旧的 `scripts.run_field rehearsal` 仍只用于当天已完成时的单场演练。
 
 实机需同时提供 `--execute`、`--account` 本机别名、`--day` 服务器游戏日、`--utc-offset` 所在服的 UTC 整时偏移、`--budget` 当天累计普通体力上限。以服务器 04:00 分日。预算上限原神 120、鸣潮 240。0 只禁止消费，仍可能操作菜单或领取。可加 `--require-points` 要求原神必须读到历练点。程序不补体力。游戏身份与别名由调用方核对。跨日、失焦、版面变化、版本不符时停止。
 

@@ -54,7 +54,9 @@ class ObservationStream:
         self.game = profile.game
         self.policy = policy
         self.processor = processor if processor is not None else VisualProcessor()
-        self.source = lambda: FrameCapture(profile, fps=policy.limit, realtime=policy.limit > 5)
+        self.source = lambda: FrameCapture(
+            profile, fps=policy.limit, realtime=policy.limit > 5, reference_1080=True
+        )
         self.offline = False
         self.cv = Condition()
         self.pending = None

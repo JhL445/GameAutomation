@@ -3,6 +3,8 @@
 import time
 from pathlib import Path
 
+from dataset_paths import DATASET
+from ext_intf.reference import model_view
 from ext_intf import LaunchError
 from ext_intf.control import Command
 from ext_intf.feedback import validate_after
@@ -11,7 +13,7 @@ from visual_processing.demonstration import Trace
 from .agent import VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
-TRACES = ROOT / "traces" / "nte"
+TRACES = DATASET / "nte"
 
 
 class Session:
@@ -50,7 +52,7 @@ class Session:
             if (
                 w.game != "nte"
                 or f.origin != "WGC"
-                or w.client_size != (1920, 1080)
+                or not model_view(f)
                 or w.window_mode != "fullscreen_like"
                 or (w.pid, w.hwnd, w.process_started, w.monitor, w.display_key) != self.owner
             ):

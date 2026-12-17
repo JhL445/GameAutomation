@@ -61,7 +61,7 @@ class SweepJob(C.QObject):
             self.note.emit("缺少本地执行环境 .venv-capture")
             return
         self.rows = {g: {"status": "waiting", "message": "等待启动"} for g in self.games}
-        self.note.emit("Demo 已启动  ·  副屏显示识别区域，采样保存在本机。请把键鼠留给游戏。")
+        self.note.emit("Demo 已启动  ·  在目标屏幕显示识别区域，采样保存在本机。请把键鼠留给游戏。")
         self.buffer = self.errors = b""
         self.complete = False
         self.warning = ""
@@ -199,7 +199,7 @@ class SweepPanel(W.QFrame):
         button.setToolTip(
             "停止后不再启动下一款"
             if job.busy
-            else "录制专用 · 点击立即开始，每日与体力计划将实际执行。副屏显示识别框，保留本地 trace，跳过已打开的游戏。"
+            else "录制专用 · 点击立即开始，每日与体力计划将实际执行。在目标屏幕显示识别框，保留本地 trace，跳过已打开的游戏。"
         )
         for g, (cell, _, _) in self.cells.items():
             cell.setVisible(g in job.rows)

@@ -1,0 +1,169 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1046" viewBox="0 0 1400 1046">
+  <rect width="1400" fill="white" height="1046" />
+  <text x="44" y="49" fill="#1B3045" font-size="33" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">鸣潮   /   01   入场与养成方案</text>
+  <text x="44" y="93" fill="#48647A" font-size="20" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">同一游戏日有完整证据才跳过。外部方案缺席时优先查同目标成功历史，再用本地默认。</text>
+  <rect x="783" y="32" width="24" height="21" rx="6" fill="#E3F1FC" stroke="#22587B" stroke-width="1.8" />
+  <text x="815" y="49" fill="#22587B" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">事件</text>
+  <rect x="881" y="32" width="24" height="21" rx="6" fill="#FFF0CC" stroke="#885919" stroke-width="1.8" />
+  <text x="913" y="49" fill="#885919" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">周期</text>
+  <rect x="979" y="32" width="24" height="21" rx="6" fill="#DDF4EA" stroke="#166755" stroke-width="1.8" />
+  <text x="1011" y="49" fill="#166755" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">连续</text>
+  <rect x="1077" y="32" width="24" height="21" rx="6" fill="#FCE8E6" stroke="#A43E42" stroke-width="1.8" />
+  <text x="1109" y="49" fill="#A43E42" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">异常</text>
+  <rect x="1175" y="32" width="24" height="21" rx="6" fill="#F1EEFC" stroke="#5D4B91" stroke-width="1.8" />
+  <text x="1207" y="49" fill="#5D4B91" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">任务</text>
+  <rect x="1273" y="32" width="24" height="21" rx="6" fill="#EDF2F5" stroke="#405368" stroke-width="1.8" />
+  <text x="1305" y="49" fill="#405368" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">出口</text>
+  <rect x="24" y="118" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="150" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">任务分支</text>
+  <text x="1350" y="149" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">A6 冻结本轮方案。新目标只影响下一轮。</text>
+  <g id="A1">
+    <rect x="47" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">当日奖励记录</text>
+    <text x="172.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">A1  ·  事件</text>
+  </g>
+  <g id="A2">
+    <rect x="399" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">启动并读取培养目标</text>
+    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">A2  ·  L2 / 3</text>
+  </g>
+  <g id="A3">
+    <rect x="751" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="876.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">外部方案可用性</text>
+    <text x="876.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">A3  ·  事件</text>
+  </g>
+  <g id="A4">
+    <rect x="1103" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="1228.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">目标材料与合鸣方案</text>
+    <text x="1228.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">A4  ·  L3 / 2</text>
+  </g>
+  <g id="A7">
+    <rect x="47" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="172.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">无需启动</text>
+    <text x="172.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">A7  ·  事件</text>
+  </g>
+  <g id="A8">
+    <rect x="399" y="342" width="250" height="86" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
+    <text x="524.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">记录启动错误</text>
+    <text x="524.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#A43E42">A8  ·  事件</text>
+  </g>
+  <g id="A5">
+    <rect x="751" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="876.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="19" fill="#1B3045">同目标历史或已校准材料本</text>
+    <text x="876.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">A5  ·  事件</text>
+  </g>
+  <g id="A6">
+    <rect x="1103" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="1228.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="13" fill="#1B3045">冻结目标与预算，核对可补齐和声骸推荐</text>
+    <text x="1228.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">A6  ·  L3 / 2</text>
+  </g>
+  <g id="D7@out">
+    <rect x="47" y="496" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
+    <text x="172.0" y="534.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">正常结束</text>
+    <text x="172.0" y="563.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">D7  ·  事件</text>
+  </g>
+  <g id="D6@out">
+    <rect x="399" y="496" width="250" height="86" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
+    <text x="524.0" y="534.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">停止并写日志</text>
+    <text x="524.0" y="563.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#A43E42">D6  ·  事件</text>
+  </g>
+  <g id="B1@out">
+    <rect x="751" y="496" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
+    <text x="876.0" y="534.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="15" fill="#1B3045">活跃行迹、签到、电台和任务领取</text>
+    <text x="876.0" y="563.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">B1  ·  L3 / 2</text>
+  </g>
+  <g id="A9">
+    <rect x="1103" y="496" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="1228.0" y="534.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">新目标下次生效</text>
+    <text x="1228.0" y="563.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">A9  ·  事件</text>
+  </g>
+  <polyline points="297.0,231.0 399.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,231.0 386.0,237.0 386.0,225.0" fill="#48647A" />
+  <text x="348.0" y="220.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">需核对</text>
+  <polyline points="649.0,231.0 751.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,231.0 738.0,237.0 738.0,225.0" fill="#48647A" />
+  <text x="700.0" y="220.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">就绪</text>
+  <polyline points="1001.0,231.0 1103.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,231.0 1090.0,237.0 1090.0,225.0" fill="#48647A" />
+  <text x="1052.0" y="220.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">有方案</text>
+  <polyline points="1228.0,274.0 1228.0,342.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1228.0,342.0 1234.0,329.0 1222.0,329.0" fill="#48647A" />
+  <text x="1240.0" y="314.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">指定</text>
+  <polyline points="876.0,274.0 876.0,342.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="876.0,342.0 882.0,329.0 870.0,329.0" fill="#48647A" />
+  <text x="888.0" y="314.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">缺席</text>
+  <polyline points="1001.0,385.0 1103.0,385.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,385.0 1090.0,391.0 1090.0,379.0" fill="#48647A" />
+  <text x="1052.0" y="374.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已选</text>
+  <polyline points="524.0,274.0 524.0,342.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="524.0,342.0 530.0,329.0 518.0,329.0" fill="#48647A" />
+  <text x="536.0" y="314.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">失败</text>
+  <polyline points="524.0,428.0 524.0,496.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="524.0,496.0 530.0,483.0 518.0,483.0" fill="#48647A" />
+  <polyline points="172.0,274.0 172.0,342.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="172.0,342.0 178.0,329.0 166.0,329.0" fill="#48647A" />
+  <text x="184.0" y="314.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">已完成</text>
+  <polyline points="172.0,428.0 172.0,496.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="172.0,496.0 178.0,483.0 166.0,483.0" fill="#48647A" />
+  <polyline points="1228.0,428.0 1228.0,496.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1228.0,496.0 1234.0,483.0 1222.0,483.0" fill="#48647A" />
+  <text x="1240.0" y="468.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">目标变更</text>
+  <polyline points="1103.0,539.0 1001.0,539.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1001.0,539.0 1014.0,533.0 1014.0,545.0" fill="#48647A" />
+  <polyline points="1148.0,428.0 1148,462 876,462 876.0,496.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="876.0,496.0 882.0,483.0 870.0,483.0" fill="#48647A" />
+  <text x="1012" y="451" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">目标未变</text>
+  <rect x="24" y="612" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="644" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">入场画面</text>
+  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">按实际提示核对日赠，未出现时可直接进入世界。</text>
+  <g id="A2.entry">
+    <rect x="47" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">登录入口</text>
+    <text x="172.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.entry  ·  L2 / 3</text>
+  </g>
+  <g id="A2.monthly">
+    <rect x="399" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">月相观测卡日赠</text>
+    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.monthly  ·  L2 / 3</text>
+  </g>
+  <g id="A2.gift">
+    <rect x="751" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">日赠结果</text>
+    <text x="876.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.gift  ·  L2 / 3</text>
+  </g>
+  <g id="A2.world">
+    <rect x="1103" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">入场后大世界</text>
+    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.world  ·  L2 / 3</text>
+  </g>
+  <polyline points="297.0,725.0 399.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,725.0 386.0,731.0 386.0,719.0" fill="#48647A" />
+  <polyline points="649.0,725.0 751.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,725.0 738.0,731.0 738.0,719.0" fill="#48647A" />
+  <polyline points="1001.0,725.0 1103.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,725.0 1090.0,731.0 1090.0,719.0" fill="#48647A" />
+  <rect x="24" y="798" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="830" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">培养目标</text>
+  <text x="1350" y="829" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">读到面板后，交给任务层核对目标和策略。</text>
+  <g id="A2.world@r">
+    <rect x="47" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">入场后大世界</text>
+    <text x="172.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.world  ·  L2 / 3</text>
+  </g>
+  <g id="A6.target">
+    <rect x="399" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">培养目标和材料</text>
+    <text x="524.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A6.target  ·  L3 / 2</text>
+  </g>
+  <g id="B1.daily">
+    <rect x="751" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">活跃行迹</text>
+    <text x="876.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.daily  ·  L3 / 2</text>
+  </g>
+  <polyline points="297.0,911.0 399.0,911.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,911.0 386.0,917.0 386.0,905.0" fill="#48647A" />
+  <polyline points="649.0,911.0 751.0,911.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,911.0 738.0,917.0 738.0,905.0" fill="#48647A" />
+  <text x="44" y="1018" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    B1 → 02  每日复核      /      D7 → 正常结束      /      D6 → 记录异常。A4 无法指定时也会转入 A5。</text>
+</svg>

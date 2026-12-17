@@ -120,7 +120,7 @@ def attempt(manager, vision, policy, journal, account, external, *, trial=False)
         owner = (pid, w.hwnd, born, w.monitor, w.display_key)
         with (
             InputController(p, allow_elevation=True) as ctrl,
-            FrameCapture(p, fps=4) as camera,
+            FrameCapture(p, reference_1080=True, fps=4) as camera,
         ):
             s = Session(
                 camera,

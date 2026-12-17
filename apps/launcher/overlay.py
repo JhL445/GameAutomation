@@ -205,16 +205,18 @@ def matches_window(v):
 
 def target_screen(view):
     x, y, r, b = view["rect"]
-    if view["monitor"] != "DISPLAY2" or (r - x, b - y) != (1920, 1080):
+    size = (r - x, b - y)
+    if size not in ((1920, 1080), (3840, 2160)):
         return None
     for screen in W.QApplication.screens():
         g = screen.geometry()
         scale = screen.devicePixelRatio()
         if (
-            screen != W.QApplication.primaryScreen()
-            and screen.name().split(chr(92))[-1] == view["monitor"]
-            and (g.x(), g.y(), round(g.width() * scale), round(g.height() * scale))
-            == (x, y, 1920, 1080)
+            screen.name().split(chr(92))[-1] == view["monitor"]
+            and (g.x(), g.y()) == (x, y)
+            # At 175% DPI a logical Qt extent can round by one physical pixel.
+            and abs(g.width() * scale - size[0]) <= 1
+            and abs(g.height() * scale - size[1]) <= 1
         ):
             return screen
     return None
@@ -300,10 +302,13 @@ class DemoOverlay(W.QWidget):
             self.refresh(force=True)
 
     def paintEvent(self, event):
-        if self.view and (
-            round(self.width() * self.devicePixelRatioF()),
-            round(self.height() * self.devicePixelRatioF()),
-        ) == (1920, 1080):
+        if not self.view:
+            return
+        x, y, r, b = self.view["rect"]
+        if (
+            abs(self.width() * self.devicePixelRatioF() - (r - x)) <= 1
+            and abs(self.height() * self.devicePixelRatioF() - (b - y)) <= 1
+        ):
             p = G.QPainter(self)
             p.scale(self.width() / 1920, self.height() / 1080)
             paint_demo(p, self.view, ack=self.ack)

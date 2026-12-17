@@ -1,5 +1,6 @@
 """Run a field daily. Default mode is offline. Live requires a pre-opened foreground game."""
 
+from dataset_paths import DATASET
 import argparse
 import hashlib
 import json
@@ -225,7 +226,7 @@ def live(args, *, check=None, progress=None, ready=None, farm=False, proposal=No
             )
         if proposal:
             ctx["target"] = proposal["snapshot"]
-        folder = ROOT / "traces" / game / "daily" / journal.run_id
+        folder = DATASET / game / "daily" / journal.run_id
         port = LivePort(game, folder, guard, not args.require_points, farm=farm)
         if ready:
             ready(port, guard)

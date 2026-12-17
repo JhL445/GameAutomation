@@ -33,7 +33,7 @@ class LaunchTest(unittest.TestCase):
         self.game.touch()
         self.launcher = parent / "steam.exe"
         self.launcher.touch()
-        self.profile = replace(load_profile("zzz"), executable=self.game)
+        self.profile = replace(load_profile("zzz"), executable=self.game, monitor="secondary")
         self.os = Mock()
         self.os.launch_lock.return_value = nullcontext()
         self.os.steam_executable.return_value = self.launcher
@@ -141,7 +141,9 @@ class AgentTest(unittest.TestCase):
         source = frame()
         for key in (
             "interact",
+            "f1",
             "f2",
+            "f3",
             "zzz_hold_attack",
             "zzz_ultimate",
             "zzz_hold_dodge",
@@ -160,6 +162,23 @@ class AgentTest(unittest.TestCase):
             Vision({}).read(blank[:600])
 
     @unittest.skipIf(np is None, "capture interpreter only")
+    def test_identical_frames_keep_both_times_and_allow_non_link_storage(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "case"
+            capture = Trace(root, "zzz", source="local")
+            first = replace(frame(game="zzz"), pixels=np.zeros((1080, 1920, 4), np.uint8))
+            capture.record(first)
+            capture.record(replace(first, frame_id=2, captured_ns=first.captured_ns + 1))
+            with patch.object(Path, "hardlink_to", side_effect=OSError("unsupported")) as link:
+                capture.record(replace(first, frame_id=3, captured_ns=first.captured_ns + 2))
+                link.assert_called_once()
+            history = events(root)[1:]
+            self.assertEqual([r["frame"]["frame_id"] for r in history], [1, 2, 3])
+            self.assertEqual(len({r["file"] for r in history}), 3)
+            self.assertEqual(len({r["sha256"] for r in history}), 1)
+            for row in history:
+                self.assertEqual(load_image(root, row).shape[:2], (1080, 1920))
+
     def test_record_integrity_and_replay_exclusion(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / "case"

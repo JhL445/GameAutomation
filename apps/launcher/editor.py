@@ -50,7 +50,7 @@ class ProfileDialog(QDialog):
     def __init__(self, parent, screens, profile=None):
         super().__init__(parent)
         self.original = profile
-        p = profile or Profile("", Path(), "*", "secondary", "auto", 180, placement="window")
+        p = profile or Profile("", Path(), "*", "primary", "auto", 180, placement="window")
         title = "编辑游戏" if profile else "添加游戏"
         self.setWindowTitle(title)
         self.setMinimumWidth(545)

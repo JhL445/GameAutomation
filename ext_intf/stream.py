@@ -25,7 +25,9 @@ class LatestStream:
 
     def _produce(self):
         try:
-            with FrameCapture(self.profile, fps=self.fps, realtime=True) as cam:
+            with FrameCapture(
+                self.profile, fps=self.fps, realtime=True, reference_1080=True
+            ) as cam:
                 while not self.stop.is_set():
                     frame = cam.read()
                     value = self.observe(frame)

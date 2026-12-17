@@ -71,7 +71,17 @@ def skip_today(days, day, account):
     return False
 
 
-def choose(root, now, account, *, override=None, local_only=False, provider=None, fallback=DEFAULT):
+def choose(
+    root,
+    now,
+    account,
+    *,
+    override=None,
+    local_only=False,
+    provider=None,
+    fallback=DEFAULT,
+    default_only=False,
+):
     """An external agent may supply a dated file or an injected callable. Never execute code from JSON."""
     day = game_day(now)
     days = obj(root / "history.json")
@@ -96,7 +106,7 @@ def choose(root, now, account, *, override=None, local_only=False, provider=None
         if not valid(plan):
             raise ValueError("指定策略缺少版本、角色、隧洞、难度或遗器规则")
         return freeze(plan, "manual", "命令行明确指定")
-    if not local_only:
+    if not local_only and not default_only:
         request = dict(game_day=day.isoformat(), account=account, target=target, snapshot=evidence)
         try:
             proposal = provider(deepcopy(request)) if provider else obj(root / "agent-plan.json")
@@ -111,10 +121,11 @@ def choose(root, now, account, *, override=None, local_only=False, provider=None
             and (not target or proposal["strategy"]["target"] == target)
         ):
             return freeze(proposal["strategy"], "external_plan", "当日外部方案匹配上次培养目标")
-    for key, row in records(days, day, account):
+    candidates = () if default_only else records(days, day, account)
+    for key, row in candidates:
         plan = row.get("strategy")
         if (
-            row.get("result") == "COMPLETE"
+            _verified(row)
             and type(row.get("verified_runs")) is int
             and row["verified_runs"] > 0
             and row.get("stage_verified")
@@ -125,16 +136,40 @@ def choose(root, now, account, *, override=None, local_only=False, provider=None
             return freeze(plan, "history", f"复用 {key} 已核实的成功副本", row.get("run_id"))
     plan = obj(fallback)
     if not valid(plan):
-        # Still allow claims and read-only build refresh. No guessed stage or marks.
+        # The reviewed ordinary cavern is independent of character-specific
+        # relic rules. With no build file it can never authorize a mark.
         return freeze(
-            dict(revision="claims-only", target=target, relic_rules={}),
+            dict(
+                revision="daily-only-v1",
+                target=target,
+                relic_rules={},
+                stage="密伶之径·侵蚀隧洞",
+                difficulty="VI",
+                target_sets_complete=False,
+                needs_echo=None,
+            ),
             "local_default",
-            "没有有效方案，仅领奖及检查培养",
+            "无可用方案，使用固定隧洞，遗器留待复核",
         )
     if target and plan["target"] != target:
         plan.update(target=target, relic_rules={}, target_sets_complete=False, needs_echo=None)
         return freeze(plan, "local_default", "新目标暂无方案，沿用默认本，遗器留待复核")
-    return freeze(plan, "local_default", "无可用外部方案或成功历史，使用本地默认本")
+    return freeze(
+        plan,
+        "local_default",
+        "演示使用默认方案" if default_only else "无可用外部方案或成功历史，使用本地默认本",
+    )
+
+
+def _verified(row):
+    # A missing optional event sample must not erase a proven farming strategy.
+    return row.get("result") == "COMPLETE" or (
+        row.get("result") == "REVIEW"
+        and row.get("core_verified") is True
+        and row.get("daily_complete") is True
+        and row.get("honor_status") == "已核对"
+        and not row.get("pending")
+    )
 
 
 def update_runs(days, data):
@@ -143,7 +178,7 @@ def update_runs(days, data):
     if not run_id or data.get("mode") == "build":
         return
     from .monitor import honor_status
-    from .route import complete
+    from .route import complete, completed_runs
 
     rows = days.setdefault(key, {}).setdefault("runs", [])
     selection = data.get("selection", {})
@@ -159,8 +194,14 @@ def update_runs(days, data):
         revision=plan.get("revision"),
         stage=plan.get("stage"),
         difficulty=plan.get("difficulty"),
-        verified_runs=len(battles),
-        pending=bool(data.get("pending_battle") or data.get("pending_action")),
+        verified_runs=completed_runs(battles),
+        pending=bool(
+            data.get("pending_battle")
+            or data.get("pending_action")
+            or data.get("rewards", {}).get("pending")
+        ),
+        rewards=data.get("rewards", {}),
+        core_verified=bool(data.get("core_verified")),
         daily_complete=complete(data.get("daily", {})),
         honor_status=honor_status(data),
         events=data.get("events", []),
@@ -173,9 +214,26 @@ def update_runs(days, data):
         and b.get("difficulty") == plan.get("difficulty")
         for b in battles
     )
-    if record["stage_verified"] and record["result"] == "COMPLETE" and not record["trial"]:
+    if record["stage_verified"] and _verified(record) and not record["trial"]:
         record["strategy"] = plan
     rows[:] = [r for r in rows if r.get("run_id") != run_id] + [record]
+
+
+def reward_line(report):
+    names = {"claimed": "已领", "checked": "已核对", "absent": "无活动", "claimable": "可领取"}
+    result = [
+        label + " " + names.get(report.get(key), "待核对")
+        for key, label in (
+            ("signin", "活动签到"),
+            ("battle_pass", "勋礼任务"),
+            ("pass_rewards", "等级奖励"),
+        )
+    ]
+    if report.get("mission_xp"):
+        result.append(f"经验 +{report['mission_xp']}")
+    if report.get("pending"):
+        result.append("待复核 " + report["pending"])
+    return "    ".join(result)
 
 
 def history_lines(item):
@@ -189,13 +247,17 @@ def history_lines(item):
         lines.append(
             f"{source}    {stage}    {row.get('revision') or '—'}    {row['result']}    {number}"
         )
+        if row.get("rewards"):
+            lines.append(reward_line(row["rewards"]))
         if row.get("reason"):
             lines.append(
                 row["reason"]
                 + ("    来源 " + row["source_run_id"][:8] if row.get("source_run_id") else "")
             )
         for d in row.get("decisions", []):
-            lines.append(f"第 {d['index']} 场    {d['stage']}    {d['cost']} 点    {d['reason']}")
+            lines.append(
+                f"第 {d['index']} 次起    {d['stage']} × {d.get('runs', 1)}    {d['cost']} 点    {d['reason']}"
+            )
         for e in row.get("events", []):
             lines.append(f"{e['code']}    {e['message']}")
         if row.get("message") and row["result"] in ("STOPPED", "REVIEW", "CANCELLED"):

@@ -131,3 +131,24 @@ TEAM_STEPS = ROTATION + CLEANUP
 PATROL = (("CHARGED", "zzz_hold_attack", 0.0),)
 HOLD = (("YIXUAN", "zzz_hold_attack", 3.1),) * 12
 SOLO = (("YIXUAN", "zzz_ultimate", 5.5), ("YIXUAN", "zzz_hold_dodge", 3.4)) + HOLD[:10]
+
+
+# Houdini VI. Movement and loot navigation require separate feedback.
+HOUDINI = (
+    ("field_skill", 0.4),
+    ("field_burst", 1.5),
+    ("field_heavy", 0.3),
+    ("field_skill", 0.3),
+    ("field_2", 0.35),
+    ("field_skill", 0.4),
+    ("field_burst", 1.4),
+    ("field_heavy", 0.3),
+)
+
+# Two waves. Reassess orientation after the second cycle.
+DOVE = (
+    HOUDINI * 2
+    + (("field_skill", 0.3), ("field_burst", 1.4), ("field_heavy", 0.25), ("field_1", 0.35))
+    + HOUDINI
+    + (("field_skill", 0.4), ("field_heavy", 0.4)) * 3
+)

@@ -1,5 +1,6 @@
 """Reviewed, game-specific regions learned from local WGC traces."""
 
+from visual_processing.demonstration import events, load_image
 import json
 from visual_processing.weights import MODELS, load_bank
 
@@ -10,8 +11,6 @@ def patch(image, rect):
 
 
 class Templates:
-    """One game-specific detector, backed by a named pack of fixed regions."""
-
     def __init__(self, game, version, pack="field", root=None):
         self.game, self.version = game, version
         folder = root if root is not None else MODELS / game
@@ -38,3 +37,25 @@ class Templates:
 
     def match(self, image, key, threshold=0.87):
         return self.score(image, key) >= threshold
+
+
+class SampleTemplates(Templates):
+    """Optional site-local cues. No examples or frame records are shipped."""
+
+    def __init__(self, root, game, version, specs):
+        self.game, self.version = game, version
+        self.templates = {}
+        for key, (sample, *boxes) in specs.items():
+            folder = root / sample
+            log = events(folder)
+            if (
+                log[0]["game"] != game
+                or log[0]["version"] != version
+                or log[0]["source"] != "codex"
+            ):
+                raise ValueError("Unexpected training trace")
+            frame = next(e for e in log if e["event"] == "frame")
+            if not frame["input_ready"] or not frame["frame"]["is_foreground"]:
+                raise ValueError("Unsafe reference")
+            im = load_image(folder, frame)
+            self.templates[key] = [(r, patch(im, r).copy()) for r in boxes]

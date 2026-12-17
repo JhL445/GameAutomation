@@ -61,6 +61,133 @@ class LauncherTest(TestCase):
             self.w.daily_job.process.waitForFinished(6000)
         self.app.processEvents()
 
+    def test_worker_can_import_numerical_dlls_before_stdin_closes(self):
+        from apps.launcher import sweep
+        from PyQt5.QtCore import QProcess
+
+        child = """
+import threading, time
+from scripts.daily_sweep import watch_launcher
+cancel = threading.Event()
+threading.Thread(target=watch_launcher,args=(cancel,),daemon=True).start()
+time.sleep(.1)
+import numpy, cv2
+assert not cancel.is_set()
+print("ready",flush=True)
+assert cancel.wait(10)
+"""
+        p = QProcess()
+        p.setWorkingDirectory(str(sweep.ROOT))
+        exe = sweep.PYTHON if sweep.PYTHON.exists() else Path(sys.executable)
+        p.start(str(exe), ["-B", "-X", "utf8", "-u", "-c", child])
+        try:
+            self.assertTrue(p.waitForReadyRead(8000))
+            self.assertEqual(bytes(p.readAllStandardOutput()).strip(), b"ready")
+        finally:
+            p.closeWriteChannel()
+            p.waitForFinished(6000)
+        self.assertEqual(p.exitCode(), 0)
+
+    def test_sweep_immediate_start_and_worker_stop(self):
+        from apps.launcher import sweep
+        from PyQt5.QtTest import QTest
+
+        w = self.w
+        child = "import sys; sys.stdin.buffer.read(1)"
+        with (
+            patch.object(sweep, "PYTHON", Path(sys.executable)),
+            patch.object(sweep, "COMMAND", ["-c", child]),
+        ):
+            w.sweep_button.click()
+            self.assertIsNotNone(w.sweep.process)
+            self.assertFalse(w.sweep_lineup.isEnabled())
+            w.sweep.select("genshin")
+            self.assertEqual(w.sweep.games, ("starrail", "zzz", "wuthering"))
+            self.assertFalse(w.can_start_daily())
+            self.assertFalse(any(row.action.isEnabled() for row in w.rows.values()))
+            p = w.sweep.process
+            self.assertTrue(p.waitForStarted(4000))
+            w.sweep_button.click()
+            self.assertTrue(w.sweep.stopping)
+            self.assertTrue(p.waitForFinished(4000))
+            QTest.qWait(5)
+            self.assertFalse(w.sweep.busy)
+            self.assertTrue(w.can_start_daily())
+            self.assertIn("异常", w.message.text())
+
+    def test_demo_isolated_from_routine_and_focus_loss(self):
+        from apps.launcher import overlay, sweep
+        from PyQt5.QtCore import Qt
+        import time
+
+        self.assertIn("--demo", sweep.COMMAND)
+        self.assertNotIn("--demo", self.ui.arguments("demo", False))
+        hud = self.w.sweep.overlay
+        self.assertTrue(hud.windowFlags() & Qt.WindowTransparentForInput)
+        self.assertTrue(hud.windowFlags() & Qt.WindowDoesNotAcceptFocus)
+        self.assertTrue(hud.testAttribute(Qt.WA_ShowWithoutActivating))
+        self.assertTrue(hud.testAttribute(Qt.WA_TransparentForMouseEvents))
+        event = dict(game="zzz", foreground=True, at=time.perf_counter_ns(), scene="WORLD")
+        with (
+            patch.object(overlay, "target_screen", return_value=object()),
+            patch.object(overlay, "matches_window", return_value=False),
+        ):
+            hud.present(event)
+            self.assertFalse(hud.isVisible())
+            self.assertIsNone(hud.view)
+        hud.present(dict(event, at=1))
+        self.assertIsNone(hud.view)
+
+    def test_sweep_report_from_dummy_worker(self):
+        from apps.launcher import sweep
+        import json
+
+        w = self.w
+        self.assertEqual(w.sweep_lineup.currentData(), "trio")
+        for key, games in (("trio", ("starrail", "zzz", "wuthering")), ("genshin", ("genshin",))):
+            w.sweep_lineup.setCurrentIndex(w.sweep_lineup.findData(key))
+            self.assertFalse(w.sweep.busy)
+            self.assertFalse(w.sweep_panel.isVisible())
+            report = {
+                "finished": True,
+                "games": {g: dict(status="done", message="已验证") for g in games},
+            }
+            child = (
+                "import sys; assert sys.argv[1:] == ['--lineup', "
+                + repr(key)
+                + "]; print("
+                + repr(sweep.PREFIX + json.dumps(report))
+                + ")"
+            )
+            with (
+                patch.object(sweep, "PYTHON", Path(sys.executable)),
+                patch.object(sweep, "COMMAND", ["-c", child]),
+            ):
+                w.sweep_button.click()
+                self.assertTrue(w.sweep.process.waitForFinished(5000))
+            self.assertFalse(w.sweep.busy)
+            self.assertTrue(w.sweep_lineup.isEnabled())
+            self.assertTrue(w.sweep_panel.isVisible())
+            for g, segment in w.sweep_panel.segments.items():
+                self.assertEqual(segment.isVisible(), g in games)
+                self.assertEqual(sweep.GAMES[g] + " 完成" in w.message.text(), g in games)
+
+    def test_demo_overlay_shows_only_selected_segments(self):
+        from apps.launcher import overlay, sweep
+        from unittest.mock import Mock
+
+        for key, game, caption in (
+            ("trio", "wuthering", "03 / 03"),
+            ("genshin", "genshin", "01 / 01"),
+        ):
+            order = sweep.DEMO_LINEUPS[key]
+            view = dict(order=order, game=game, frame=42, scene="WORLD", boxes=[])
+            painter = Mock()
+            with patch.object(overlay, "text") as text:
+                overlay.paint_demo(painter, view)
+            self.assertEqual(painter.fillRect.call_count, len(order))
+            self.assertEqual(text.call_args_list[0].args[2], caption)
+
     def test_version_hint_is_separate_from_game_state(self):
         row = self.w.rows["starrail"]
         row.update_state(

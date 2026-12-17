@@ -19,7 +19,10 @@ class TeamExamplesTest(TestCase):
 
     def test_only_approved_routines_are_listed(self):
         rows = [row for game in ("zzz", "genshin", "wuthering") for row in case(game)["routines"]]
-        self.assertCountEqual([row["id"] for row in rows], [c.id for c in CATALOG if c.approved])
+        self.assertCountEqual(
+            [row["id"] for row in rows],
+            [c.id for c in CATALOG if c.approved and c.battle.game != "nte"],
+        )
 
     def test_formation_names_match_detector_output(self):
         # Here the region matches are simulated. Only the label mapping is tested.

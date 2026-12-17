@@ -2,7 +2,23 @@
 
 GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完成。框架读取游戏窗口，提取画面信息，根据养成目标选择任务，并在每次操作后核对结果。需要新策略或遇到陌生场景时，可以请外部 AI 协助判断。
 
-[快速开始](#quickstart) · [配队与养成案例](docs/Teams.md) · [离线示例](docs/Examples.md) · [模块与接口](docs/Components.md) · [接入新游戏](CONTRIBUTING.md) · [模型清单](models/README.md)
+[各游戏开发状态](docs/Development.md) · [状态机图集](docs/IA-States.md) · [快速开始](#quickstart) · [配队与养成案例](docs/Teams.md) · [离线示例](docs/Examples.md) · [模块与接口](docs/Components.md) · [接入新游戏](CONTRIBUTING.md) · [模型清单](models/README.md)
+
+## 开发进度
+
+本页对应公开 `dev` 分支，更新于 2026-12-16。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
+
+| 游戏 | 任务流程 | IA 与 VP | 当前证据 |
+|---|---|---|---|
+| [星穹铁道](docs/Development.md#starrail) | [实训、勋礼与养成](docs/StarRail-Control-Flow.md) | [状态机](docs/IA-States.md#星铁) · [节点](docs/IA-Nodes.md#星铁) | 自动战斗与遗器复核已分段实测，新版节点已回放 |
+| [鸣潮](docs/Development.md#wuthering) | [日常和波片](docs/Wuthering-Control-Flow.md) | [状态机](docs/IA-States.md#鸣潮) · [节点](docs/IA-Nodes.md#鸣潮) | 覆盖材料本、宝箱方向、交互和费用确认 |
+| [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [三个子状态机](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 免费日常、素材本、驱动盘本已分开回放 |
+| [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [控制器](apps/genshin/controller.py) · [读图](visual_processing/games/genshin.py) | 指定秘境实测，完整每日模拟，待迁移 |
+| [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [任务控制](apps/nte/agent.py) · [读图](visual_processing/games/nte.py) | 已实测战斗、纪念品与领取，待迁移 |
+
+- **Visual Processing (VP)**　[分级观测](docs/Visual-Levels.md) · [持续观测与轻量网络](docs/Visual-Stream.md) · [置信度与未知场景](docs/Visual-Quality.md) · [局部可用证据](docs/Visual-Handlers.md)
+- **Intelligent Agent (IA)**　[各游戏本地控制](docs/Local-Control.md) · [状态机图集](docs/IA-States.md) · [节点与转移表](docs/IA-Nodes.md) · [默认策略](docs/Daily-Fallback.md)
+- **实验结果**　[星铁和鸣潮节点定位](docs/IA-Replay.md) · [绝区零回放](docs/ZZZ-IA-Replay.md) · [实机持续观测](docs/Visual-Live.md) · [训练样本筛选方法](docs/Trace-Curation.md)
 
 ## Agent First, Gradually Localize
 
@@ -25,28 +41,24 @@ $py = ".\.venv-capture\Scripts\python.exe"
 & $py -m pip install -r requirements-capture.txt
 & $py -X utf8 -m scripts.check_models
 & $py -X utf8 -m examples.demo
+& $py -X utf8 -m examples.nodes
 ```
 
-最后一行输出四个决策和两次查库结果。可以先看最后两行，同一队伍按原顺序出战时命中连招，调换槽位后得到 `NEEDS_CALIBRATION`。[逐步拆解示例](docs/Examples.md)
+`examples.nodes` 将合成的 VP 观测交给三个游戏各自的 IA。例如，鸣潮从战斗的 24 FPS 切换到寻找宝箱的 10 FPS，确认交互提示后改为 3 FPS。全程不连接游戏。`examples.demo` 演示四个决策和两次查库。同一队伍按原顺序出战时命中连招，调换槽位后得到 `NEEDS_CALIBRATION`。[逐步拆解示例](docs/Examples.md)
 
 ## 按游戏阅读
 
 [四款游戏的实测配队与策略](docs/Teams.md)展示了队伍槽位、起手顺序和选本依据。例如，原神同一队伍在冰蚀 I 和 IV 采用不同轮换，绝区零则为单波和多波准备了两支队伍。完成上面的安装后，运行 `& $py -X utf8 -m examples.teams` 可以查看本地策略输出。
 
-| 游戏 | 公开版能做什么 | 边界 |
-|---|---|---|
-| [崩坏：星穹铁道](docs/StarRail-Control-Flow.md) | [一键每日](docs/StarRail-Daily.md)、培养快照、助战、遗器判定与七日记录 | 部分周本、补充和恢复分支仅做了模拟 |
-| [绝区零](docs/ZZZ-Control-Flow.md) | 本地非战斗每日、实战模拟和区域巡防执行器 | 首次手动核对选服，日常与养成分别运行 |
-| [原神](docs/Genshin-Control-Flow.md) | 读取培养目标、模拟每日、指定秘境战斗与结算 | 圣遗物只给筛选建议，完整每日仍属模拟 |
-| [鸣潮](docs/Wuthering-Control-Flow.md) | 读取目标、模拟每日、指定材料本轮换与结算 | 声骸交给游戏内方案，未覆盖全部副本 |
+[五款游戏进度](docs/Development.md)按实机、回放、模拟标注证据，另列原神与异环尚待迁移的能力。新场景首次接入需要独立校准。
 
 [动作游戏连招库](docs/Combat-Routines.md) · [原神和鸣潮的策略交接](docs/Field-Policy.md) · [星铁养成规则](docs/StarRail-Policy.md)
 
 ## 配置本机
 
-运行 `& $py -m apps.launcher`，编辑目标游戏的 EXE 路径和显示器。随仓库分发的四份 [YAML](profiles/) 使用示例路径，GUI 的修改保存在本机 `.local/profiles/`。单屏可选择主屏验证启动，部分战斗执行器仅支持指定副屏。配置完成后先按[只读检查](docs/Ext-Intf.md)核对窗口、分辨率和权限。
+运行 `& $py -m apps.launcher`，编辑目标游戏的 EXE 路径和显示器。随仓库分发的五份 [YAML](profiles/) 使用示例路径，GUI 的修改保存在本机 `.local/profiles/`。单屏可选择主屏验证启动，部分战斗执行器仅支持指定副屏。配置完成后先按[只读检查](docs/Ext-Intf.md)核对窗口、分辨率和权限。
 
-**实机操作会占用前台，部分任务会消耗游戏资源或标记装备。** 请先确认游戏规则、安装版本、简体中文界面、1920×1080 客户区和策略适合自己的账号。安装后不会定时启动。请勿上传窗口截图、账号信息、日志或本机配置。参阅[运行与隐私](SECURITY.md)。
+**实机操作会占用前台，部分任务会消耗游戏资源或标记装备。** 请先确认游戏规则、安装版本、简体中文界面、1920×1080 客户区和策略适合自己的账号。安装后不会定时启动。请勿上传窗口截图、账号信息、日志或本机配置。部分开发工具会把诊断信息写入本机 `traces/`。异环和新版画面识别需要补充本地标定。参阅[运行与隐私](SECURITY.md)。
 
 ## 开发入口
 

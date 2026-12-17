@@ -1,0 +1,181 @@
+"""ZZZ v2. Choose screen families from pixels only, never from the planned route."""
+
+import asyncio
+import json
+import weakref
+from dataclasses import asdict
+from pathlib import Path
+
+from ..weights import MODELS
+
+from ext_intf.launch import LaunchError
+
+from ..games.zzz import Vision
+from ..games.zzz_disc import METERS, SCREENS, PatrolMenus, power
+from ..games.zzz_patrol import PatrolVision
+from ..games.zzz_rewards import RewardHUD
+from ..games.zzz_simulator import SimulatorVision, read_rewards, ultimate_ready
+
+VERSION = "3.4.0"
+ROLES = ("YIXUAN", "FUFU", "LUCIA")
+FIELDS = {
+    "scene": 1,
+    "active_slot": 1,
+    "ultimate_ready": 1,
+    "party": 1,
+    "engagement": 2,
+    "rewards_claimed": 2,
+    "hud": 2,
+    "row_y": 2,
+    "training": 2,
+    "cost": 2,
+    "power_check": 2,
+    "power": 3,
+    "drops": 3,
+    "disc": 3,
+    "attributes": 3,
+    "materials": 3,
+}
+
+
+class Adapter:
+    def __init__(self, root, owner):
+        base = Path(root) / "zzz"
+        self.build = base / "disc-calibration"
+        self._pixels = None
+        self._hits = {}
+        try:
+            pack = MODELS / "zzz"
+            for name in ("daily", "team"):
+                policy = json.loads((pack / f"{name}.json").read_text(encoding="utf8"))
+                if policy["version"] != VERSION:
+                    raise ValueError("uncalibrated ZZZ model version")
+            self.daily = Vision.load(
+                pack / "daily.npz", local_region=MODELS.parent / ".local/zzz-region.npz"
+            )
+            self.hud = RewardHUD(base, VERSION)
+            self.sim = SimulatorVision.load(pack / "team.npz")
+            self.patrol = PatrolVision(self.build, reviewed_four=True)
+            self.menus = PatrolMenus(self.build, VERSION)
+        except (OSError, KeyError, ValueError, StopIteration) as exc:
+            raise LaunchError("INVALID_MODEL", "缺少已校准的绝区零模型或参考图。") from exc
+
+    async def extract(self, reader, depth, fields):
+        obs = reader.result
+        im = obs.frame.pixels
+        facts = obs.facts
+        # A depth upgrade can re-read the exact same immutable buffer. Do not
+        # rescan unchanged regions, retain the pixels or reuse a mutable image.
+        if im.flags.writeable or self._pixels is None or self._pixels() is not im:
+            self._pixels = weakref.ref(im)
+            self._hits = {}
+        hits = self._hits
+        if "sim" not in hits:
+            hits["sim"] = self.sim.read(im)
+        sim = hits["sim"]
+        if sim in ROLES:
+            obs.scene = sim
+            facts["active_slot"] = ROLES.index(sim) + 1
+            if sim == ROLES[0]:
+                facts["ultimate_ready"] = ultimate_ready(im)
+            return
+        if self.patrol.ready(im):
+            obs.scene = "DISC_CHARGED"
+            party = self.patrol.party(im)
+            if party:
+                facts["party"] = list(party)
+            else:
+                obs.issues.append("party_unconfirmed")
+            return
+        if depth == 1:
+            return
+
+        # HIA and patrol share the result footer. Require the HIA-specific
+        # material icons before even considering a generic result template.
+        if sim:
+            obs.scene = sim
+            if sim == "YIXUAN_TEAM":
+                facts["party"] = list(self.sim.party(im))
+            if sim in ("EXP_4", "YIXUAN_TEAM", "CHECK_POWER"):
+                facts["power_check"] = sim != "CHECK_POWER"
+            if sim == "MATERIAL_CLEAR" and depth == 3:
+                facts["materials"] = await asyncio.to_thread(read_rewards, obs.frame)
+                if not facts["materials"]:
+                    obs.issues.append("material_count_unreadable")
+            return
+
+        # A marked and an unmarked item are different states in IA.
+        if self.patrol.matches(im, "rank") and self.patrol.matches(im, "level"):
+            obs.scene = "DISC_DETAIL"
+            if depth == 3:
+                disc = await asyncio.to_thread(self.patrol.detail, im)
+                if not disc:
+                    obs.issues.append("unverified_disc_identity")
+                    return
+                facts["disc"] = asdict(disc)
+                if disc.lines == 4 and disc.mark == "new":
+                    facts["attributes"] = await asyncio.to_thread(self.patrol.attributes, im)
+                    if not facts["attributes"]:
+                        obs.issues.append("disc_attributes_unreadable")
+            return
+
+        # Patrol transfer resembles the store confirmation. Its prompt and
+        # BOTH button labels must agree before it can outrank the daily model.
+        if "pages" not in hits:
+            hits["pages"] = {p: self.menus.pages.score(im, p) for p in SCREENS if p != "DAILY"}
+        pages = [p for p, score in hits["pages"].items() if score >= 0.90]
+        if len(pages) > 1:
+            obs.issues.append("conflicting_page_templates")
+            return
+        if pages:
+            page = pages[0]
+            obs.confidence.score("patrol_min_correlation", hits["pages"][page])
+            obs.scene = "DISC_" + page
+            if page == "LIST":
+                facts.update(row_y=self.menus.row(im), cost=60)
+                if facts["row_y"] is None:
+                    obs.issues.append("stage_row_unverified")
+            elif page == "TRAINING":
+                facts["training"] = self.patrol.training(im)
+            elif page in METERS and depth == 3:
+                facts.update(
+                    power=await asyncio.to_thread(power, im, page, self.menus.ocr),
+                    cost=60,
+                )
+                if facts["power"] is None:
+                    obs.issues.append("power_unreadable")
+                if page == "RESULT":
+                    slots = [i for i in range(8) if self.patrol.gold(im, i)]
+                    if (
+                        not self.patrol.cleared(im)
+                        or not 0 < len(slots) < 8
+                        or slots != list(range(len(slots)))
+                    ):
+                        obs.issues.append("disc_slots_unverified")
+                    else:
+                        facts["drops"] = slots
+            return
+
+        if "daily" not in hits:
+            hits["daily"] = self.daily.read(im)
+        daily = hits["daily"]
+        obs.confidence.score("daily_min_correlation", daily.score)
+        obs.scene = daily.scene
+        facts.update(daily.facts)
+        if daily.scene == "WORLD":
+            facts["hud"] = self.hud.read(im)
+
+    def assess(self, obs, depth, candidates):
+        if obs.scene != "UNKNOWN":
+            obs.confidence.scene = "high"
+        for k, v in obs.facts.items():
+            if v is not None:
+                obs.confidence.fields[k] = "high"
+        for issue in obs.issues:
+            if issue in {
+                "disc_slots_unverified",
+                "party_unconfirmed",
+                "unverified_disc_identity",
+                "stage_row_unverified",
+            }:
+                obs.confidence.suspect(issue)

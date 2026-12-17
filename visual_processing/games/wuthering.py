@@ -2,6 +2,8 @@
 
 from .field import Templates, patch
 
+ENTRY_REGIONS = ("b06", (444, 499, 516, 518), (389, 398, 571, 431), (890, 194, 930, 246))
+
 # Fixed locations, never per-account counts.
 MATERIAL_ROWS = (
     (555, 152, 586, 167),
@@ -13,17 +15,110 @@ MATERIAL_ROWS = (
 
 class Wuthering(Templates):
     def __init__(self, root=None):
-        super().__init__("wuthering", "3.8.0", "field", root)
+        if root is None or (root / "field.npz").is_file():
+            super().__init__("wuthering", "3.8.0", "field", root)
+            return
+        from .field import SampleTemplates
+
+        SampleTemplates.__init__(
+            self,
+            root,
+            "wuthering",
+            "3.8.0",
+            {
+                # Red dots above the book icons change after a challenge.
+                "ENTRY": ENTRY_REGIONS,
+                "TRAINING_TAB": ("b11", (22, 147, 53, 178)),
+                "CITY_RETURN": (
+                    "b90",
+                    (7, 15, 26, 37),
+                    (695, 21, 712, 35),
+                    (776, 21, 793, 35),
+                    (859, 21, 876, 35),
+                    (899, 21, 916, 35),
+                ),
+                "CITY": ("b90", (695, 14, 796, 36), (7, 15, 26, 37)),
+                "WORLD": ("b09", (695, 14, 796, 36), (7, 15, 26, 37)),
+                "GUIDE": ("b10", (25, 21, 122, 46), (26, 83, 53, 109)),
+                "PAGE": ("b11", (25, 21, 119, 46), (139, 61, 192, 80)),
+                "DAILY": (
+                    "b11",
+                    (94, 58, 237, 81),
+                    *((x - 17, 461, x + 17, 495) for x in (377, 503, 630, 757, 885)),
+                ),
+                "LILY": ("b12", (98, 72, 172, 114), (696, 121, 753, 153), (821, 128, 900, 155)),
+                "FILLABLE": ("b112", (862, 104, 901, 121), (862, 179, 901, 196)),
+                "FLOWER": (
+                    "b112",
+                    (390, 311, 472, 330),
+                    (440, 438, 539, 462),
+                    (443, 365, 493, 386),
+                ),
+                "ASH_MATERIAL": (
+                    "b12",
+                    (710, 121, 754, 152),
+                    (652, 121, 696, 152),
+                    (545, 121, 584, 152),
+                    (741, 155, 755, 164),
+                ),
+                "RESERVE": ("b12", (468, 21, 488, 42), (612, 21, 635, 42)),
+                "ECHO": ("b48", (895, 497, 919, 508), (861, 494, 876, 511)),
+                "DOMAIN": (
+                    "b13",
+                    (26, 21, 116, 45),
+                    (65, 287, 211, 323),
+                    (692, 448, 840, 469),
+                    (784, 479, 916, 503),
+                ),
+                "START_PARTY": ("b20", *((882, y - 10, 902, y + 9) for y in (126, 192, 258))),
+                "ROSTER": ("b14", (286, 408, 327, 427), (566, 409, 608, 427), (849, 408, 888, 427)),
+                "TEAM": (
+                    "b14",
+                    (112, 49, 184, 69),
+                    (285, 409, 329, 429),
+                    (560, 411, 605, 427),
+                    (850, 410, 888, 428),
+                ),
+                "READY": ("b17", (5, 133, 78, 152), (8, 15, 26, 37)),
+                "START": ("b20", (608, 267, 717, 290), (9, 132, 79, 150)),
+                "CLEAR": ("b27", (26, 134, 74, 150)),
+                "FIGHT": ("b22", (26, 133, 102, 150)),
+                "CLOCK": ("b22", (435, 67, 452, 85)),
+                "REWARD": ("b35", (608, 267, 717, 290), (26, 134, 74, 150)),
+                "CHEST": ("b56", (586, 275, 602, 291)),
+                "SINGLE": ("b36", (235, 324, 412, 353), (262, 329, 283, 347), (315, 329, 382, 348)),
+                "PAY": ("b36", (312, 247, 636, 270), (544, 326, 716, 352)),
+                "DOUBLE": ("b36", (542, 324, 718, 353), (570, 326, 604, 351), (621, 328, 692, 350)),
+                # Three separate green 双倍 badges on the result, independent of the payment UI.
+                "DOUBLE_MARKS": (
+                    "b37",
+                    (193, 203, 218, 217),
+                    (278, 203, 302, 217),
+                    (363, 203, 387, 217),
+                ),
+                "SETTLED": ("b37", (422, 144, 532, 174), (282, 449, 423, 471)),
+                "HUD": ("b20", (8, 14, 27, 38), (756, 502, 867, 513)),
+                **{i: ("b17", (888, y - 9, 905, y + 10)) for i, y in enumerate((126, 192, 258), 1)},
+            },
+        )
 
     def match(self, image, key, threshold=0.87):
-        if key == "WORLD" and super().match(image, "CITY", threshold):
+        if key == "WORLD" and (
+            super().match(image, "CITY", threshold)
+            or (
+                "CITY_RETURN" in self.templates
+                and super().match(image, "CITY_RETURN", max(threshold, 0.88))
+            )
+        ):
             return True
+        if key == "SUPPORTED_TARGET" and "ASH_MATERIAL" not in self.templates:
+            target = self.target(image)
+            return bool(target and target["gold"] and target["gold"][0] < target["gold"][1])
         if key == "SUPPORTED_TARGET":
             target = self.target(image)
-            if not target or not target["gold"]:
-                return False
-            owned, required = target["gold"]
-            return owned < required
+            # Inventory changes after each claim. Verify the material family,
+            # target, denominator and entry instead of freezing the numerator.
+            return bool(target and super().match(image, "ASH_MATERIAL", 0.96))
         if key == "GUIDE" and super().match(image, "PAGE", threshold):
             return True
         return super().match(image, key, threshold)
@@ -77,12 +172,23 @@ class Wuthering(Templates):
             return None
         return x // 2 + 164, y // 2 + 48
 
-    def payment(self, im, ocr):
+    def settlement(self, im, multiplier):
+        if not self.match(im, "SETTLED", 0.90):
+            return False
+        badges = self.score(im, "DOUBLE_MARKS")
+        return (multiplier == 2 and badges >= 0.94) or (multiplier == 1 and badges < 0.5)
+
+    def payment(self, im, ocr, *, multiplier=1):
         if not self.match(im, "PAY", 0.92) or not self.match(im, "SINGLE", 0.92):
             return None
+        if type(multiplier) is not int or multiplier not in (1, 2):
+            return None
+        if multiplier == 2 and not self.match(im, "DOUBLE", 0.95):
+            return None
         balance = ocr.read(im, (686, 19, 777, 45), r"([0-9]{1,3})/240")
-        cost = ocr.read(im, (260, 326, 294, 351), r"(40)")
-        if balance is not None and cost == 40 and cost <= balance <= 240:
+        rect = (570, 326, 604, 351) if multiplier == 2 else (260, 326, 294, 351)
+        cost = ocr.read(im, rect, r"([0-9]{1,3})")
+        if type(balance) is int and cost == 40 * multiplier and cost <= balance <= 240:
             return balance
         return None
 

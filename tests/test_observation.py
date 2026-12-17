@@ -9,13 +9,12 @@ from types import SimpleNamespace
 from unittest import TestCase, skipIf
 from unittest.mock import AsyncMock, Mock, patch
 
-from ext_intf import Frame, LaunchError, WindowInfo
-from visual_processing import Observation, TextLine, observe
+from ext_intf import Frame, LaunchError, Observation, TextLine, WindowInfo, observe
 from ext_intf.__main__ import observe_frames
 from ext_intf.control import Receipt
 from ext_intf.feedback import wait_for_scene
-from visual_processing.games import starrail as rail
-from visual_processing.games.starrail_daily import (
+from ext_intf.games import starrail as rail
+from ext_intf.games.starrail_daily import (
     ACTIVITY,
     REFRESH,
     REFRESH_TEXT,
@@ -32,7 +31,7 @@ try:
 except ImportError:
     np = None
 
-BOUNDS = (-1920, 180, 0, 1260)
+BOUNDS = (-1920, 600, 0, 1680)
 WIN = WindowInfo(
     pid=23,
     hwnd=42,

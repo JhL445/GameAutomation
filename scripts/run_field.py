@@ -2,16 +2,30 @@
 
 import argparse
 import json
+from configparser import ConfigParser
 from datetime import datetime
 from pathlib import Path
 
 from apps.field import play
 from apps.field_route import traverse
-from apps.field_game import GAMES
+from apps.genshin import agent as genshin
+from apps.wuthering import agent as wuthering
 from ext_intf import WindowManager, load_profile
 from ext_intf.windows import launch_lock
 
+GAMES = {"genshin": genshin, "wuthering": wuthering}
 TRACES = Path(__file__).resolve().parents[1] / "traces"
+
+
+def installed(profile):
+    if profile.game == "genshin":
+        cfg = ConfigParser(interpolation=None)
+        cfg.read(profile.executable.with_name("config.ini"), encoding="utf-8-sig")
+        return cfg["General"]["game_version"]
+    if profile.game == "wuthering":
+        path = profile.executable.parents[3] / "launcherDownloadConfig.json"
+        return json.loads(path.read_text(encoding="utf-8-sig"))["bundles"]["UHD"]["version"]
+    raise ValueError("game")
 
 
 TASKS = ("plan", "daily", "target", "domain", "combat", "rehearsal")
@@ -24,22 +38,34 @@ def run(game, task, *, claim_cost=None, level=None):
 
     if task == "combat" and (game, level) not in field_match.STAGES:
         raise ValueError("从机关开始时，须显式声明已核对的 --level")
-    adapter = GAMES[game]
-    agent = adapter.agent
+    agent = GAMES[game]
     p = load_profile(game)
     root = TRACES / game
-    model = agent.MODEL()
-    if model.game != game or adapter.version(p.executable) != model.version:
+    model = agent.MODEL(root / "field-calibration" if game == "wuthering" else None)
+    if installed(p) != model.version:
         raise ValueError("本地版本与示范不一致，停止输入")
     folder = root / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    folder.mkdir(parents=True, exist_ok=False)
+    folder.mkdir(exist_ok=False)
     print(folder)
     w = WindowManager(p).get_info()
     owner = w.pid, w.hwnd, w.process_started
     if task == "rehearsal":
-        return adapter.rehearse(p, owner, model, folder)
+        f = traverse(p, owner, model, agent.DAILY, folder / "before")
+        before = model.daily(f.pixels)
+        if agent.daily_plan(before) != "finish":
+            return {"daily": before, "stop": "UNKNOWN_OR_UNFINISHED"}
+        if game == "wuthering":
+            traverse(p, owner, model, (("DAILY", (37, 164)), ("TARGET", None)), folder / "target")
+        return agent.trial(p, owner, model, folder / "one")
     if task in ("target", "plan"):
-        target = adapter.target(p, owner, model, folder, detailed=task == "plan")
+        if task == "plan" and game == "genshin":
+            from visual_processing.games.training import Training
+
+            plan = Training()
+            target = genshin.training(p, owner, plan, folder)
+        else:
+            f = traverse(p, owner, model, agent.TARGET, folder / "target")
+            target = model.target(f.pixels)
         if task == "plan":
             from apps.field_policy import recommendation
 
@@ -50,7 +76,7 @@ def run(game, task, *, claim_cost=None, level=None):
         status = model.daily(f.pixels)
         return dict(status, next_action=agent.daily_plan(status))
     if task == "domain":
-        route = adapter.domain
+        route = agent.ICE if game == "genshin" else agent.DOMAIN
         combo = traverse(p, owner, model, route, folder / "approach", combat=True)
     else:
 
@@ -101,7 +127,7 @@ def main():
     if args.claim_cost != (40 if args.task == "rehearsal" else None):
         cli.error("仅支持单场 --claim-cost 40，消耗普通波片或原粹树脂")
     if not args.execute:
-        cli.error("仅实机使用，需 --execute。离线请运行 scripts.simulate_field")
+        cli.error("仅实机使用，需 --execute。离线请运行 scripts.field_daily")
     with launch_lock(args.game):
         print(
             json.dumps(

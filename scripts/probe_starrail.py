@@ -13,6 +13,14 @@ from visual_processing import Region, WindowsOCR, observe
 from ext_intf.control import InputController
 from ext_intf.feedback import measure_after, wait_for_scene
 
+from visual_processing.games.starrail import (
+    AREA as AREA,
+    HUD as HUD,
+    ROW as ROW,
+    ASSIGNMENTS as ASSIGNMENTS,
+    LEVEL as LEVEL,
+)
+
 PANEL = (1240, 410, 1905, 970)
 
 

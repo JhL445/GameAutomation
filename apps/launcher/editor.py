@@ -98,7 +98,7 @@ class ProfileDialog(QDialog):
             ("启动方式", self.mode),
             ("启动器路径", self.launcher),
             ("Steam App ID", self.steam),
-            ("目标显示器", self.monitor),
+            ("自动化屏幕", self.monitor),
             ("定位方式", self.placement),
             ("窗口类名", self.window_class),
             ("等待时限", self.timeout),

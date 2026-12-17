@@ -69,6 +69,10 @@ async def _honor(reader, tab, brief):
         level = await reader.text("level", (179, 174, 316, 312), scale=3, invert=True)
         f["level"] = int(level) if re.fullmatch(r"\d{1,3}", level) else None
     f["xp"] = _ratio(await reader.text("xp", (1420, 200, 1587, 260)))
+    if not f["xp"]:
+        from .starrail_battle import _english
+
+        f["xp"] = _ratio(await _english(reader, "xp_en", (1450, 211, 1592, 259), 3))
     week = await reader.text("week", (1262, 260, 1590, 312))
     f["weekly_xp"] = _ratio(week.removeprefix("本周经验上限"))
     if not f["weekly_xp"]:
@@ -94,6 +98,14 @@ async def _honor(reader, tab, brief):
 
 async def progress_panel(reader, brief):
     title = await reader.text("guide_header", (94, 22, 291, 107))
+    if title != "星际和平指南生存索引" and title not in ("无名勋礼奖励", "无名勋礼任务"):
+        # A streaming page may split the title differently. Require both lines.
+        if (
+            await reader.text("index_tab", (94, 64, 225, 99), scale=3, invert=True) == "生存索引"
+            and await reader.text("index_header", (94, 25, 255, 67), scale=3, invert=True)
+            == "星际和平指南"
+        ):
+            title = "星际和平指南生存索引"
     if title == "星际和平指南生存索引":
         built = await _build(reader, brief)
         if brief or reader.guide is None:

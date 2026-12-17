@@ -94,8 +94,9 @@ def steer(model, im, index):
     return "TRUNK", ("field_fine_" if abs(x - 480) < 270 else "field_") + direction
 
 
-def collect(p, owner, model, folder):
+def collect(p, owner, model, folder, *, expected_balance=None, guard=None):
     from apps.field_route import traverse
+    from ext_intf import LaunchError
     from visual_processing.games.resource import Counter
 
     counter = Counter()
@@ -106,6 +107,10 @@ def collect(p, owner, model, folder):
         if i == 1:
             n = model.resin(im, counter)
             if n is not None:
+                if expected_balance is not None and n != expected_balance:
+                    raise LaunchError("BALANCE_CHANGED", "支付前余额与计划不符，未确认支付")
+                if guard is not None:
+                    guard()
                 return "RESIN", (633, 248), n
         if i == 2 and model.match(im, "LOOT", 0.91):
             return "LOOT", None
@@ -122,7 +127,7 @@ def collect(p, owner, model, folder):
     traverse(p, owner, model, [("CLAIM", None)] * 3, folder / "claim", decide=purchase)
 
 
-def trial(p, owner, model, folder):
+def trial(p, owner, model, folder, *, expected_balance=None, guard=None):
     from apps.field_route import traverse
     from ext_intf import LaunchError
 
@@ -131,7 +136,7 @@ def trial(p, owner, model, folder):
     result = fight(p, owner, model, folder / "combat", combo)
     if not result["verified"]:
         raise LaunchError("UNVERIFIED", "未确认战斗结束")
-    collect(p, owner, model, folder)
+    collect(p, owner, model, folder, expected_balance=expected_balance, guard=guard)
     f = traverse(p, owner, model, (("LOOT", (375, 497)),) + DAILY, folder / "after")
     return {"cost": 40, "rewards": True, "daily": model.daily(f.pixels), "combo": combo.id}
 
@@ -154,12 +159,9 @@ def training(p, owner, plan, folder):
             return "MITYA", (869, 118)
         if i == 1 and plan.match(im, "TALENT", 0.94):
             return "TALENT", (897, 205)
-        if i == 2:
-            materials = plan.talent(im)
-            if materials:
-                return "LEVEL", None, materials
+        if i == 2 and plan.talent(im):
+            return "LEVEL", None
         return None
 
     last = traverse(p, owner, plan, [("DETAILS", None)] * 3, folder / "talent", decide=details)
-    observed = plan.talent(last.pixels)
-    return {**target, **observed} if observed else None
+    return {**target, **plan.talent(last.pixels)}

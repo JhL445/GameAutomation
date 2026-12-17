@@ -6,7 +6,7 @@ import ctypes
 import json
 import sys
 import time
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from pathlib import Path
 
 import pywintypes
@@ -22,7 +22,7 @@ from . import (
 )
 from visual_processing import Region, VisualProcessor, WindowsOCR
 from visual_processing.games import ADAPTERS
-from visual_processing.trace import TRACE_ROOT, record_frame
+from visual_processing.trace import TRACE_ROOT, record_frame, replay
 
 
 def capture_frames(profile, args):
@@ -82,7 +82,12 @@ async def observe_frames(profile, args):
     observations = []
     model = getattr(args, "relic_model", None)
     processor = VisualProcessor(model=model) if model else None
-    with VisualInterface(profile, fps=args.fps, verbose=args.verbose) as reader:
+    with VisualInterface(
+        profile,
+        fps=args.fps,
+        verbose=args.verbose,
+        reference_1080=getattr(args, "reference_1080", False),
+    ) as reader:
         for _ in range(args.count):
             if processor:
                 data = await processor.metadata(
@@ -143,6 +148,14 @@ def main() -> int:
     record.add_argument("game", choices=tuple(ADAPTERS))
     record.add_argument("--fps", type=int, choices=range(1, 6), default=1)
     record.add_argument("--count", type=int, default=1)
+    for reader in (vision, record):
+        reader.add_argument(
+            "--reference-1080", action="store_true", help="将 4K 全屏画面转换为 1080p 模型视图"
+        )
+    offline = commands.add_parser("replay", help="离线重读留样 PNG 并与历史结果比较，不启动游戏")
+    offline.add_argument("path", type=Path, help="留样目录下的 observation.json")
+    offline.add_argument("--relic-model", type=Path, help="使用指定的本地遗器模型重读图片")
+    offline.add_argument("--evidence", action="store_true", help="返回本次识别的依据")
     capture = commands.add_parser("capture", help="只读采集已打开的游戏窗口，默认不保存图像")
     capture.add_argument("game", help="游戏配置 ID，例如 starrail")
     capture.add_argument(
@@ -192,11 +205,16 @@ def main() -> int:
     try:
         if args.command == "displays":
             result = dict(state="DISPLAYS", displays=[asdict(d) for d in windows.displays()])
+        elif args.command == "replay":
+            result = asyncio.run(replay(args.path, evidence=args.evidence, model=args.relic_model))
         else:
             profile = load_profile(args.game)
-            if getattr(args, "monitor", None):
-                profile = replace(profile, monitor=args.monitor, unity_monitor="auto")
-            manager = Manager(profile)
+            monitor = getattr(args, "monitor", None)
+            manager = (
+                Manager.for_display(profile, monitor or "primary")
+                if monitor or args.command == "launch"
+                else Manager(profile)
+            )
             if args.command == "version":
                 import version_manager
 
@@ -217,8 +235,10 @@ def main() -> int:
             elif args.command == "capture":
                 result = capture_frames(profile, args)
             elif args.command == "record":
-                with FrameCapture(profile, fps=args.fps) as reader:
-                    samples = [str(record_frame(reader.read())) for _ in range(args.count)]
+                with VisualInterface(
+                    profile, fps=args.fps, reference_1080=args.reference_1080
+                ) as reader:
+                    samples = [str(record_frame(reader.capture())) for _ in range(args.count)]
                 result = dict(state="RECORDED", samples=samples)
             elif args.command == "observe":
                 result = asyncio.run(observe_frames(profile, args))

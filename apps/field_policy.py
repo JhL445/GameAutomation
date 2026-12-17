@@ -3,6 +3,8 @@
 from dataclasses import asdict, dataclass
 from datetime import date
 
+from apps.daily_fallback import latest_plan
+
 from .genshin import strategy as gen
 from .wuthering import strategy as wu
 
@@ -113,26 +115,26 @@ def select(ctx, *, external=None, history=()):
         if compatible(external) and external.get("day") == today.isoformat():
             return freeze(external["stage"], "external")
         return None
-    valid = []
-    for i, row in enumerate(history):
-        if (
-            not compatible(row)
-            or row.get("mode") != "production"
-            or row.get("settled") is not True
-            or row.get("pending") is not False
-        ):
-            continue
-        try:
-            recorded = date.fromisoformat(row["day"])
-        except (KeyError, ValueError, TypeError):
-            continue
-        if 0 <= (today - recorded).days <= 7:
-            valid.append((recorded, i, row["stage"]))
-    if valid:
-        return freeze(max(valid)[2], "history")
-    preferred = policy.preferred(target) if name == policy.TARGET else None
-    if allowed(preferred):
-        return freeze(preferred, "local_target")
+
+    def reusable(row):
+        # A daily-only route can repeat without a character snapshot. Keep
+        # character-specific stages behind the same target check as proposals.
+        return compatible(row) or (
+            not name
+            and row.get("target") is None
+            and row.get("stage") == policy.DEFAULT
+            and row.get("rules") == RULES
+            and allowed(policy.DEFAULT)
+            and row["cost"] == available[policy.DEFAULT]
+        )
+
+    row = latest_plan(
+        history, today, account=account, version=policy.VERSION, game=game, compatible=reusable
+    )
+    if row:
+        return freeze(row["stage"], "history")
+    if game == "wuthering" and ctx.get("prefer_echo") is True and allowed(wu.FARM):
+        return freeze(wu.FARM, "daily_only")
     if allowed(policy.DEFAULT):
         return freeze(policy.DEFAULT, "daily_only")
     return None

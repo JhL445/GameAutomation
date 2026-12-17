@@ -28,3 +28,16 @@ Thumbs.db
 dist/
 build/
 *.egg-info/
+
+# Local development datasets, replay evidence and experimental model exports
+/dataset/
+/datasets/
+/replay/
+/replays/
+/runs/
+*.pt
+*.pth
+*.onnx
+*.npy
+*.npz
+!/models/**/*.npz

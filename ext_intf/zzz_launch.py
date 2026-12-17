@@ -52,29 +52,49 @@ def start_hyp(p, cancel=None):
     hyp = launcher_profile(p)
     ocr = WindowsOCR()
     with InputController(hyp, allow_elevation=True) as ctrl, FrameCapture(hyp, fps=3) as camera:
-        for i in range(2):
+        previous = owner = None
+        focused = False
+        blocked = 0
+        for _ in range(18):
+            if (cancel and cancel.is_set()) or windows.find_pid(p.executable) is not None:
+                return
             frame = camera.read()
-            if not frame.window.is_foreground:
-                if i:
-                    raise LaunchError("NOT_FOREGROUND", "启动器失去焦点。")
-                if not start_button(frame, ocr) or (cancel and cancel.is_set()):
-                    raise LaunchError("LAUNCHER_PENDING", "未确认启动器，未请求焦点。")
-                ctrl.request_foreground(frame, via_helper=True)
-                frame = camera.read()
+            w = frame.window
+            identity = (w.pid, w.hwnd, w.process_started, w.display_key)
+            if owner is None:
+                owner = identity
+            if owner != identity:
+                raise LaunchError("INSTANCE_CHANGED", "启动器窗口已变化。")
             if not frame.input_ready or not start_button(frame, ocr):
-                raise LaunchError(
-                    "LAUNCHER_PENDING", "未确认绝区零「开始游戏」，请检查更新或弹窗。"
-                )
-        if (cancel and cancel.is_set()) or windows.find_pid(p.executable) is not None:
-            return
-        try:
-            ctrl.click(
-                frame, *((1060, 634) if frame.window.client_size == (1280, 720) else (1850, 1108))
-            )
-        except LaunchError as exc:
-            # HYP hides on success. Only the actual game window can confirm it.
-            if exc.code != "FOCUS_LOST_AFTER_SEND":
-                raise
+                previous = None
+                continue
+            if not w.is_foreground:
+                if focused or (cancel and cancel.is_set()):
+                    raise LaunchError("NOT_FOREGROUND", "启动器失去焦点。")
+                ctrl.request_foreground(frame, via_helper=True)
+                focused = True
+                previous = None
+                continue
+            if previous != (frame.frame_id - 1, w.client_rect):
+                previous = (frame.frame_id, w.client_rect)
+                continue
+            if (cancel and cancel.is_set()) or windows.find_pid(p.executable) is not None:
+                return
+            try:
+                ctrl.click(frame, *((1060, 634) if w.client_size == (1280, 720) else (1850, 1108)))
+                return
+            except LaunchError as exc:
+                # Only POINT_BLOCKED proves the native helper stopped before button-down.
+                # A sent or uncertain click must never be submitted again.
+                if exc.code == "FOCUS_LOST_AFTER_SEND":
+                    return
+                if exc.code != "POINT_BLOCKED":
+                    raise
+                blocked += 1
+                if blocked >= 3:
+                    raise
+                previous = None
+        raise LaunchError("LAUNCHER_PENDING", "未确认绝区零「开始游戏」，请检查更新或弹窗。")
 
 
 def advance(p, cancel):

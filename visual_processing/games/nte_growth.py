@@ -1,0 +1,416 @@
+"""CN 1.5.14 development observations, grounded in two independent WGC frames."""
+
+import asyncio
+import re
+from types import SimpleNamespace
+
+from visual_processing.demonstration import events, load_image
+
+from .field import SampleTemplates as Templates, patch
+from .nte import Vision
+
+SPECS = {
+    "INDEX": ("guide_index", (52, 18, 124, 42), (34, 78, 72, 117), (43, 223, 68, 245)),
+    "TARGET": (
+        "target_needs",
+        (142, 420, 201, 461),
+        (108, 422, 145, 460),
+        (357, 111, 460, 136),
+        (837, 145, 879, 188),
+        (690, 376, 725, 417),
+    ),
+    "TOTAL": (
+        "target_total",
+        (142, 420, 201, 461),
+        (108, 422, 145, 460),
+        (737, 146, 879, 188),
+        (383, 157, 469, 190),
+    ),
+    "OLIVE": (
+        "olive_detail",
+        (459, 125, 538, 148),
+        (366, 380, 500, 405),
+        (390, 146, 423, 196),
+    ),
+    "TAPE": (
+        "tape_detail",
+        (459, 125, 538, 148),
+        (368, 420, 473, 443),
+        (365, 245, 453, 268),
+    ),
+    "DOVE": (
+        "dove_enter",
+        (638, 64, 752, 97),
+        (294, 476, 324, 505),
+        (704, 450, 829, 474),
+        (701, 381, 743, 424),
+        (735, 478, 812, 504),
+    ),
+    "CLOCK": (
+        "clock_enter",
+        (638, 64, 752, 97),
+        (248, 476, 277, 505),
+        (704, 450, 829, 474),
+        (701, 381, 743, 424),
+        (735, 478, 812, 504),
+    ),
+    "RESERVE": (
+        "reserve_use",
+        (416, 71, 548, 92),
+        (209, 281, 751, 322),
+        (361, 185, 430, 255),
+        (606, 447, 675, 475),
+    ),
+    "VIAL": (
+        "vial_page",
+        (416, 71, 548, 92),
+        (367, 278, 594, 301),
+        (453, 188, 515, 252),
+        (606, 447, 675, 475),
+    ),
+    "RESTORED": (
+        "reserve_received",
+        (447, 223, 514, 246),
+        (462, 278, 492, 306),
+        (419, 465, 541, 493),
+    ),
+    "DOVE80": (
+        "dove_double",
+        (433, 127, 528, 151),
+        (328, 236, 372, 290),
+        (406, 302, 461, 317),
+        (557, 454, 641, 477),
+    ),
+    "DOVE40": (
+        "dove_single",
+        (433, 127, 528, 151),
+        (328, 236, 372, 290),
+        (406, 302, 461, 317),
+        (557, 454, 641, 477),
+    ),
+    "DROPS": (
+        "clock_result",
+        (433, 127, 528, 151),
+        (557, 454, 641, 477),
+        (540, 415, 579, 446),
+    ),
+    "DETAIL": (
+        "light1",
+        (413, 95, 466, 115),
+        (458, 152, 484, 175),
+        (565, 179, 596, 207),
+        (356, 272, 405, 285),
+    ),
+    "FULL": ("second_double", (366, 258, 580, 282)),
+}
+
+
+def reference(root, label):
+    (folder,) = [p for p in root.glob("*_" + label) if p.name.partition("_")[2] == label]
+    return folder
+
+
+def number(reader, im, rect, pattern, red=False):
+    import numpy as np
+
+    roi = patch(im, rect)
+    if red:
+        roi = np.repeat(roi[:, :, 2:3], 3, axis=2)
+    region = SimpleNamespace(pixels=roi, rect=tuple(2 * x for x in rect))
+    results = []
+    for scale, t in ((2, None), (2, 100), (2, 145), (3, None), (4, 145)):
+        lines = asyncio.run(reader.ocr.read(region, scale=scale, threshold=t, invert=True))
+        m = re.fullmatch(pattern, "".join("".join(l.text.split()) for l in lines))
+        if m:
+            results.append(tuple(int(x) for x in m.groups()))
+    return results[0] if len(results) >= 2 and len(set(results)) == 1 else None
+
+
+class GrowthVision(Vision):
+    def __init__(self, root):
+        super().__init__(root / "dev1")
+        dev = root / "dev2"
+        specs = {
+            name: (reference(dev, label).name, *rects)
+            for name, (label, *rects) in SPECS.items()
+            if name != "FULL"
+        }
+        self.templates.update(Templates(dev, "nte", self.version, specs).templates)
+
+        def sample(label, i=0):
+            folder = reference(dev, label)
+            rows = events(folder)
+            if (rows[0]["source"], rows[0]["game"], rows[0]["version"]) != (
+                "codex",
+                "nte",
+                self.version,
+            ):
+                raise ValueError(label)
+            return load_image(folder, [e for e in rows if e["event"] == "frame"][i])
+
+        def add(name, label, rect, i=0):
+            self.templates[name] = [(rect, patch(sample(label, i), rect).copy())]
+
+        add("FULL", "second_double", SPECS["FULL"][1], -1)
+        add("ONE", "vial_page", (251, 381, 284, 400))
+        add("TAPE_RESULT", "clock_result", (118, 221, 843, 320))
+        self.generic = {}
+        for label, key, boxes in [
+            ("gift_today", "EVENT_UNKNOWN", [(16, 15, 96, 47), (904, 20, 928, 44)]),
+            (
+                "target_needs",
+                "UNKNOWN_TARGET",
+                [(43, 218, 67, 250), (53, 16, 128, 43), (359, 110, 467, 136)],
+            ),
+        ]:
+            a = sample(label)
+            self.generic[key] = [(r, patch(a, r).copy()) for r in boxes]
+        self.world_refs = [
+            [
+                (r, patch(sample(label), r).copy())
+                for r in ((670, 14, 730, 51), (788, 12, 898, 51), (142, 35, 159, 53))
+            ]
+            for label in ("dove3_done", "world_f1", "world_bp")
+        ]
+        self.icons = sample("clock_result")
+        self.stage = None
+        self.extra = {}
+        for name in (
+            "clock_battle",
+            "clock_mid2",
+            "dove_start",
+            "dove_end",
+            "dove2_scene",
+            "light1",
+            "light2",
+            "dark1",
+            "dark2",
+            "reserve_received",
+            "stock_ok",
+            "reserve_use",
+            "target_summary",
+        ):
+            self.extra[name] = sample(name)
+        for name, x, y in (
+            ("clock_victory", 848, 295),
+            ("battle2_out", 650, 263),
+            ("dove_loot", 444, 240),
+        ):
+            self.markers.append(patch(sample(name), (x - 6, y - 4, x + 6, y + 4)).copy())
+
+    def use_stage(self, scene):
+        self.stage = scene
+        if scene in ("CLOCK", "DOVE"):
+            b = self.extra["clock_battle" if scene == "CLOCK" else "dove_start"]
+            self.start = patch(b, (42, 159, 71, 177)).copy()
+            for key, im in (("FIGHT", b), ("SECOND", self.extra["clock_mid2"])):
+                self.templates[key] = [
+                    (r, patch(im, r).copy()) for r in ((41, 141, 110, 156), (10, 8, 30, 31))
+                ]
+            self.templates["VICTORY"] = self.templates["VICTORY"][:1]
+
+    def read(self, pixels):
+        if self.match(pixels, "FULL"):
+            return "FULL"
+        if self.match(pixels, "RECONNECT"):
+            return "RECONNECT"
+        if self.match(pixels, "LOOT"):
+            return "LOOT"
+        if self.match(pixels, "VICTORY", 0.74):
+            return "VICTORY"
+        if (
+            max(
+                self.score(pixels, "FIGHT"),
+                self.score(pixels, "SECOND") if "SECOND" in self.templates else -1,
+            )
+            > 0.70
+        ):
+            return "FIGHT"
+        hits = [
+            name
+            for name in self.templates
+            if name
+            not in {
+                "ONE",
+                "TAPE_RESULT",
+                "FIGHT",
+                "SECOND",
+                "VICTORY",
+                "RECONNECT",
+                "LOOT",
+                "FULL",
+            }
+            and self.match(pixels, name, 0.88)
+        ]
+        if len(hits) > 1 and "DROPS" in hits:
+            hits.remove("DROPS")
+        if len(hits) > 1 and "WORLD" in hits and ("ARRIVED" in hits or "DOOR" in hits):
+            hits.remove("WORLD")
+        if not hits:
+            import cv2
+
+            for name, regions in self.generic.items():
+                if all(
+                    cv2.matchTemplate(patch(pixels, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.89
+                    for r, ref in regions
+                ):
+                    return name
+            if any(
+                all(
+                    cv2.matchTemplate(patch(pixels, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.84
+                    for r, ref in regions
+                )
+                for regions in self.world_refs
+            ):
+                return "WORLD"
+        return hits[0] if len(hits) == 1 else "UNKNOWN"
+
+    @staticmethod
+    def balance(reader, scene, images):
+        if scene in ("COIN", "DOVE", "CLOCK"):
+            rect = (799, 24, 860, 45)
+        elif scene in ("DROPS", "DOVE40", "DOVE80", "SINGLE", "DOUBLE"):
+            rect = (585, 417, 644, 445)
+        else:
+            return None
+        if len(images) != 2:
+            return None
+        values = [number(reader, im, rect, r"(\d{1,3})/360", True) for im in images]
+        if values[0] and values[0] == values[1] and values[0][0] <= 360:
+            return values[0][0]
+        if rect[0] == 799 and all(im[56:82, 1598:1628, 2].max() < 90 for im in images):
+            # A single digit has a much larger blank left margin. Never crop
+            # a visible leading digit when retrying OCR.
+            values = [number(reader, im, (814, 24, 860, 45), r"(\d)/360", True) for im in images]
+            if values[0] and values[0] == values[1]:
+                return values[0][0]
+        if rect[0] == 585:
+            values = [
+                number(reader, im, (588, 417, 644, 445), r"(\d{1,3})/360", True) for im in images
+            ]
+            if values[0] and values[0] == values[1] and values[0][0] < 40:
+                return values[0][0]
+        return Vision.balance(reader, "COIN" if rect[0] == 799 else "DOUBLE", images)
+
+    def supply(self, reader, im, kind):
+        if kind not in ("RESERVE", "VIAL") or self.read(im) != kind:
+            return None
+        stock = reader.read(
+            im,
+            (367, 259, 425, 276) if kind == "RESERVE" else (460, 259, 506, 276),
+            r"(\d+)",
+        )
+        if kind == "VIAL" and self.match(im, "ONE", 0.98):
+            amount = (1,)
+        else:
+            amount = number(reader, im, (245, 379, 289, 402), r"(\d+)")
+        return stock, amount[0] if amount else None
+
+    def totals(self, reader, im):
+        if self.read(im) != "TOTAL":
+            return None
+        return [
+            number(reader, im, box, r"(\d+)/(\d+)")
+            for box in (
+                (735, 187, 777, 201),
+                (787, 187, 829, 201),
+                (838, 186, 879, 202),
+            )
+        ]
+
+    def facing_curtain(self, im):
+        import cv2
+
+        rect = (365, 194, 605, 295)
+        return (
+            cv2.matchTemplate(
+                patch(im, rect),
+                patch(self.extra["dove_end"], rect),
+                cv2.TM_CCOEFF_NORMED,
+            )[0, 0]
+            > 0.50
+        )
+
+    def drops(self, im):
+        """Locate fully visible S icons only. Clipped rewards remain for review."""
+        import cv2
+
+        result = []
+        for x in range(152, 808, 86):
+            candidates = []
+            for name, ref in [("失落光芒", 152), ("迪亚波罗斯", 410)]:
+                crop = patch(im, (x - 35, 228, x + 35, 297))
+                anchor = patch(self.icons, (ref - 25, 237, ref + 25, 287))
+                if cv2.matchTemplate(crop, anchor, cv2.TM_CCOEFF_NORMED).max() > 0.93:
+                    candidates.append(name)
+            if len(candidates) == 1:
+                result.append((x, candidates[0]))
+        return result
+
+    def cassette(self, im):
+        import cv2
+
+        if self.read(im) != "DETAIL":
+            return None
+
+        def same(a, b, threshold=0.96):
+            return cv2.matchTemplate(a, b, cv2.TM_CCOEFF_NORMED)[0, 0] > threshold
+
+        def lookup(box, choices):
+            found = {
+                value
+                for key, value in choices.items()
+                if same(patch(im, box), patch(self.extra[key], box))
+            }
+            return next(iter(found)) if len(found) == 1 else None
+
+        name = lookup((459, 126, 543, 150), {"light1": "失落光芒", "dark1": "迪亚波罗斯"})
+        main = lookup(
+            (357, 249, 508, 268),
+            {"light1": "暴击伤害", "light2": "咒", "dark1": "攻击力%", "dark2": "光"},
+        )
+        # Match a complete line, including flat vs percentage and the value.
+        stats = {
+            "light1": ["防御力", "暴击伤害", "生命值", "伤害增加"],
+            "light2": ["攻击力%", "暴击率", "防御力", "环合强度"],
+            "dark1": ["暴击伤害", "生命值%", "攻击力", "生命值"],
+            "dark2": ["攻击力%", "暴击率", "伤害增加", "攻击力"],
+        }
+        subs = []
+        for y in (295, 318, 341, 364):
+            row = patch(im, (354, y - 11, 526, y + 11))
+            found = {
+                value
+                for key, labels in stats.items()
+                for cy, value in zip((295, 318, 341, 364), labels)
+                if cv2.matchTemplate(
+                    row,
+                    patch(self.extra[key], (357, cy - 8, 521, cy + 8)),
+                    cv2.TM_CCOEFF_NORMED,
+                ).max()
+                > 0.94
+            }
+            subs.append(next(iter(found)) if len(found) == 1 else None)
+
+        def brightness(x):
+            return int(patch(im, (x - 6, 116, x + 6, 127)).mean(axis=2).max())
+
+        a, b = brightness(557), brightness(592)
+        mark = (
+            "none"
+            if max(a, b) < 145
+            else "discard"
+            if a > 175 and b < 145
+            else "lock"
+            if b > 175 and a < 145
+            else "unknown"
+        )
+        return {
+            "set": name,
+            "main": main,
+            "subs": subs,
+            "mark": mark,
+            "level": 0,
+            "rank": "S",
+            "verified": bool(name and main and all(subs)),
+        }

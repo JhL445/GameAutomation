@@ -18,15 +18,17 @@ import psutil
 
 from ext_intf import LaunchError, Manager, VisualInterface, load_profile, windows
 from ext_intf.control import InputController
-from visual_processing import VisualProcessor
+from visual_processing import VisualProcessor, inspection
 from visual_processing.trace import TRACE_ROOT, record_frame
 
+from apps.launcher_pipe import watch_launcher
+from apps.menu_rewards import MenuRewards, rewards, review as flag_reward
 from . import _with_feedback
 from .live import run_task
-from .monitor import PROJECT, ROOT, publish, read, load
+from .monitor import ROOT, publish, read, load
 from .planning import choose, skip_today
 from .policy import game_day
-from .route import DailyRoute
+from .route import DailyRoute, completed_runs
 
 WAITS = {
     None: (
@@ -51,6 +53,9 @@ WAITS = {
     "ACK_NETWORK": (120, {"ENTRY", "WORLD"}),
     "OPEN_CAVERN": (55, {"STAGE"}),
     "OPEN_ECHO": (55, {"STAGE"}),
+    "INCREASE_RUNS": (8, {"STAGE"}),
+    "DECREASE_RUNS": (8, {"STAGE"}),
+    "OPEN_TEAM": (15, {"TEAM"}),
     "START_BATTLE": (240, {"BATTLE_RESULT"}),
     "EXIT_STAGE": (55, {"STAGE", "WORLD"}),
     "CONFIRM_SWAP": (10, {"TEAM"}),
@@ -120,17 +125,24 @@ def resume_result(task, snapshot, log, instance, hwnd):
     ):
         raise error
     stage = next((row["facts"] for row in reversed(log) if row.get("intent") == "OPEN_TEAM"), {})
+    runs = battle.get("runs", 1)
+    done = completed_runs(snapshot["battles"])
     if (
         stage.get("stage") != battle["stage"]
         or stage.get("power") != battle.get("before")
-        or stage.get("cost") != 40
-        or stage.get("runs") != 1
+        or type(runs) is not int
+        or not 1 <= runs <= 5
+        or done + runs > task.limit
+        or stage.get("cost") != 40 * runs
+        or stage.get("runs") != runs
+        or battle.get("cost", 40) != stage.get("cost")
+        or (runs > 1 and done + runs > snapshot.get("planned_runs", 0))
     ):
         raise error
     task.snapshot = {
         k: v for k, v in snapshot.items() if k not in ("updated_at", "status", "message")
     }
-    task.runs = len(snapshot["battles"]) + 1
+    task.runs = done + runs
     task.snapshot.update(
         resume_only=True,
         events=snapshot.get("events", []),
@@ -152,6 +164,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
     def sent(receipt):
         task.snapshot["last_receipt"] = asdict(receipt)
         event(receipt=task.snapshot["last_receipt"])
+        inspection.emit("receipt", data=task.snapshot["last_receipt"])
 
     def report(obs, step=None):
         intent = step.intent if step else "TIMEOUT"
@@ -179,11 +192,13 @@ async def execute(profile, task, processor, instance, args, check_stop):
         event(
             **info, facts=obs.facts, box=step.command.box_client if step and step.command else None
         )
+        inspection.emit("step", obs.frame, info=info, command=step.command if step else None)
         output(**info)
         publish(task.snapshot, "RUNNING", intent)
 
     if args.record:
         journal.parent.mkdir(parents=True, exist_ok=True)
+        inspection.emit("journal", path=journal, selection=task.snapshot.get("selection", {}))
         output(journal=str(journal))
         event(
             instance=instance,
@@ -191,10 +206,16 @@ async def execute(profile, task, processor, instance, args, check_stop):
             trial=task.trial,
             max_runs=task.limit,
             build_first=task.build_first,
+            inspect_build=task.inspect_build,
+            batch_cavern=task.batch_cavern,
         )
     check_stop()
     with (
-        VisualInterface(profile, fps=2) as camera,
+        VisualInterface(
+            profile,
+            fps=5 if inspection.enabled() else 2,
+            reference_1080=profile.monitor == "primary",
+        ) as camera,
         InputController(profile, allow_elevation=args.allow_elevation) as control,
     ):
         first = camera.capture()
@@ -207,15 +228,51 @@ async def execute(profile, task, processor, instance, args, check_stop):
             raise LaunchError("STALE_WINDOW", "采集实例或目标显示器不一致")
         # Let loading finish in the background. Request focus only on an expected scene.
         waits = dict(WAITS)
+        if inspection.enabled():
+            waits.update(
+                {k: (max(seconds, 35), expected) for k, (seconds, expected) in WAITS.items()}
+            )
         if task.phase == "battle":
             waits[None] = (60, {"BATTLE_RESULT"})
+        intercept = None
+        if not (task.refresh_only or task.trial or args.resume_battle):
+            from version_manager.starrail import installed
+
+            def guard():
+                check_stop()
+                if game_day(task.clock()) != task.day:
+                    raise LaunchError("DAY_CHANGED", "签到时游戏日已变更")
+
+            def checkpoint():
+                publish(task.snapshot, "RUNNING", "CHECK_SIGNIN")
+
+            version = None
+            if args.record or (TRACE_ROOT.parent / "starrail" / "daily-v1.json").is_file():
+                version = installed(profile.executable)
+            menu = MenuRewards(
+                "starrail",
+                version,
+                task.snapshot,
+                camera.capture,
+                control,
+                checkpoint,
+                guard,
+                record=args.record,
+            )
+
+            def intercept(frame, scene):
+                if task.phase not in ("entry", "world"):
+                    return False
+                return menu.signin(frame, scene)
+
         return await run_task(
             task,
             camera,
             processor,
             control,
-            timeout=12,
+            timeout=35 if inspection.enabled() else 12,
             max_steps=320,
+            intercept=intercept,
             waits=waits,
             report=report,
             failure=report,
@@ -225,7 +282,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
         )
 
 
-def main():
+def main(argv=None, *, cancel=None, provider=None):
     # Tiny glyph matrices do not warrant a thread pool per CPU core.
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     os.environ.setdefault("OPENCV_FOR_THREADS_NUM", "1")
@@ -234,6 +291,12 @@ def main():
     )
     parser.add_argument("--strategy", type=Path, help="手动覆盖自动选本")
     parser.add_argument(
+        "--primary", action="store_true", help="本次使用主屏，4K 全屏按 1080p 识别，保留原配置"
+    )
+    parser.add_argument(
+        "--demo-default", action="store_true", help="录制使用默认策略，不重读培养档案"
+    )
+    parser.add_argument(
         "--local-only", action="store_true", help="忽略外部方案，按成功历史与本地默认选本"
     )
     parser.add_argument("--account", default="starrail", help="本地账号别名，切换账号时应更换")
@@ -241,10 +304,14 @@ def main():
         "--force-check", action="store_true", help="即使缓存已完成也重新核实，不强制挑战"
     )
     parser.add_argument(
-        "--relic-model", type=Path, default=PROJECT / "models/starrail/relic-v1.npz"
+        "--relic-model",
+        type=Path,
+        default=Path(__file__).resolve().parents[2] / "models/starrail/relic-v1.npz",
     )
     parser.add_argument(
-        "--guide-model", type=Path, default=PROJECT / "models/starrail/guide-v2.npz"
+        "--guide-model",
+        type=Path,
+        default=Path(__file__).resolve().parents[2] / "models/starrail/guide-v2.npz",
     )
     parser.add_argument("--execute", action="store_true", help="允许前台输入和按计划消耗开拓力")
     launch = parser.add_mutually_exclusive_group()
@@ -263,7 +330,8 @@ def main():
     )
     parser.add_argument("--trial", action="store_true", help="明确执行一次专项测试，即使活跃度已满")
     parser.add_argument("--max-runs", type=int, default=5, choices=range(6))
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    args.queue_cancel = cancel
     if (args.launch or args.launch_if_needed or args.launcher_run) and not args.execute:
         parser.error("启动游戏或连接 Launcher 需要 --execute")
     if args.refresh_build and args.trial:
@@ -275,8 +343,10 @@ def main():
     if not args.execute:
         task = prepare(args)
         profile = load_profile("starrail")
+        if args.primary:
+            profile = profile.manual()
         processor = VisualProcessor(model=args.relic_model, guide=args.guide_model)
-        with VisualInterface(profile, fps=2) as camera:
+        with VisualInterface(profile, fps=2, reference_1080=profile.monitor == "primary") as camera:
             obs = asyncio.run(processor.process(camera.capture()))
             output(
                 scene=obs.scene, facts=obs.facts, issues=obs.issues, preview=task.step(obs).intent
@@ -284,7 +354,7 @@ def main():
             return 0
     try:
         with windows.launch_lock("starrail.daily"):
-            return start_daily(args)
+            return start_daily(args, provider=provider)
     except LaunchError as exc:
         output(
             state="STOPPED", error="已有星铁任务在运行" if exc.code == "LAUNCH_BUSY" else str(exc)
@@ -294,6 +364,9 @@ def main():
 
 def prepare(args, root=ROOT, clock=None, provider=None):
     clock = clock or (lambda: datetime.now(timezone.utc))
+    quick_demo = getattr(args, "demo_default", False) and not (
+        args.refresh_build or args.trial or args.resume_battle or args.strategy
+    )
     strategy, selection = choose(
         root,
         clock(),
@@ -301,6 +374,7 @@ def prepare(args, root=ROOT, clock=None, provider=None):
         override=args.strategy,
         local_only=args.local_only,
         provider=provider,
+        default_only=quick_demo,
     )
     if args.trial or args.refresh_build:
         selection["source"] = "trial" if args.trial else "build"
@@ -314,6 +388,9 @@ def prepare(args, root=ROOT, clock=None, provider=None):
         build_first=not args.resume_battle,
         feedback_dir=root / "feedback",
     )
+    if quick_demo:
+        task.inspect_build = False
+        task.snapshot["build_skipped"] = "demo_default"
     task.snapshot.update(selection=selection, account=args.account)
     return task
 
@@ -328,6 +405,17 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
         trial=args.trial,
         selection=dict(source="manual", reason="启动检查", account=args.account),
     )
+    previous = load(root / "daily.json")
+    if (
+        previous.get("account") == args.account
+        and previous.get("game_day") == day.isoformat()
+        and previous.get("rewards", {}).get("pending")
+        and not args.refresh_build
+    ):
+        message = "上一轮奖励操作未核实，请先复核当日记录"
+        publish(snapshot, "STOPPED", message, root, run_only=True)
+        output(state="STOPPED", error=message)
+        return 1
     if not (
         args.force_check or args.refresh_build or args.trial or args.resume_battle
     ) and skip_today(load(root / "history.json"), day, args.account):
@@ -344,21 +432,15 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
         publish(snapshot, "STOPPED", str(exc), root, run_only=True)
         output(state="STOPPED", error=str(exc))
         return 1
-    return run_session(args, task, profile, Manager(profile))
-
-
-def watch_launcher(cancel):
-    """The launcher closes its private pipe on Stop or exit. No input is interpreted as a command."""
-    try:
-        os.read(0, 1)
-    finally:
-        cancel.set()
+    use_primary = getattr(args, "primary", False) or profile.monitor == "primary"
+    manager = Manager.for_display(profile) if use_primary else Manager(profile)
+    return run_session(args, task, manager.p, manager)
 
 
 def run_session(args, task, profile, manager):
-    cancel = Event()
+    cancel = getattr(args, "queue_cancel", None) or Event()
     worker = psutil.Process()
-    if args.launcher_run:
+    if args.launcher_run and getattr(args, "queue_cancel", None) is None:
         Thread(target=watch_launcher, args=(cancel,), daemon=True).start()
 
     def check_stop():
@@ -418,6 +500,8 @@ def run_session(args, task, profile, manager):
                 break
             check_stop()
             task.event("NETWORK_ERROR", done.reason)
+            if inspection.enabled():
+                raise LaunchError("NETWORK_FAILURE", done.reason)
             if not owned:
                 raise LaunchError("NOT_OWNED", "保留手动启动的实例，请检查网络")
             if task.snapshot["restarts"] >= 3:
@@ -457,11 +541,28 @@ def run_session(args, task, profile, manager):
         if task.snapshot["restarts"] and done.intent == "COMPLETE":
             task.event("RECOVERED", "网络恢复，已核实结果")
         status, reason = done.intent, done.reason
+        if status == "COMPLETE" and "rewards" in task.snapshot:
+            extra = rewards(task.snapshot)
+            if extra["signin"] == "unchecked":
+                extra["signin"] = "unverified"
+                flag_reward(extra, "signin_not_observed")
+            task.snapshot["core_verified"] = True
+            if extra["review"]:
+                status, reason = "REVIEW", "已核实实训及勋礼，活动签到待复核"
     except (Exception, KeyboardInterrupt) as exc:
         error_code = getattr(exc, "code", None) or type(exc).__name__
         status = "CANCELLED" if getattr(exc, "code", None) == "CANCELLED" else "STOPPED"
         reason = str(exc) or type(exc).__name__
     try:
+        if (
+            owned
+            and instance
+            and inspection.enabled()
+            and not task.snapshot.get("core_verified")
+            and status != "COMPLETE"
+        ):
+            if cancel.is_set() or inspection.review(reason) != "next":
+                owned = False
         if owned and instance:
             current = manager.status()
             if (
@@ -476,6 +577,8 @@ def run_session(args, task, profile, manager):
     except Exception as exc:
         status, reason = "STOPPED", (reason + "  " if reason else "") + "收尾失败  " + str(exc)
     target = task.snapshot.get("build", {}).get("target")
+    if task.snapshot.get("rewards", {}).get("pending"):
+        flag_reward(task.snapshot["rewards"], "pending_reward")
     if running and "agent_review" not in task.snapshot:
         review = reason if status in ("STOPPED", "REVIEW") else ""
         if status == "COMPLETE" and task.refresh_only and target != task.strategy["target"]:
@@ -507,6 +610,7 @@ def run_session(args, task, profile, manager):
         reason=reason,
         claims=task.snapshot["claims"],
         battles=task.snapshot["battles"],
+        rewards=task.snapshot.get("rewards"),
     )
     return 0 if status == "COMPLETE" else 1
 

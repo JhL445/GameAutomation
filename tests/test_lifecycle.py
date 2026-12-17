@@ -12,8 +12,8 @@ from ext_intf import LaunchError, Manager, Profile, load_profile, save_profile
 from ext_intf.launch import Display, Window
 from ext_intf import windows
 
-MAIN = Display("DISPLAY1", True, (0, 0, 2560, 1440), 1)
-LEFT = Display("DISPLAY2", False, (-1920, 180, 0, 1260), 2)
+MAIN = Display("DISPLAY1", True, (0, 0, 3840, 2160), 1)
+LEFT = Display("DISPLAY2", False, (-1920, 600, 0, 1680), 2)
 
 
 class LifecycleTest(TestCase):

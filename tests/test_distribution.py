@@ -17,7 +17,9 @@ class DistributionTests(TestCase):
         template = launch.TEMPLATES / "starrail.yaml"
         original = template.read_bytes()
         with TemporaryDirectory() as tmp, patch.object(launch, "PROFILES", Path(tmp) / "empty"):
-            self.assertEqual(launch.profile_ids(), ["genshin", "starrail", "wuthering", "zzz"])
+            self.assertEqual(
+                launch.profile_ids(), ["genshin", "nte", "starrail", "wuthering", "zzz"]
+            )
             for key in launch.profile_ids():
                 self.assertEqual(launch.load_profile(key).game, key)
             changed = replace(launch.load_profile("starrail"), name="Custom")
@@ -62,3 +64,18 @@ class DistributionTests(TestCase):
                 '{"bundles":{"UHD":{"version":"2.3"}}}'
             )
             self.assertEqual(GAMES["wuthering"].version(base / "a/b/c/game.exe"), "2.3")
+
+    def test_observation_demo_switches_on_evidence(self):
+        from examples.nodes import decisions as nodes
+
+        self.assertEqual(
+            [row[2:] for row in nodes()],
+            [
+                ("C4.auto", "periodic", "L1", 2),
+                ("C4.fight", "continuous", "L1", 24),
+                ("C4.seek", "continuous", "L1", 10),
+                ("C4.interact", "event", "L2", 3),
+                ("daily.WORLD", "event", "L2", 3),
+                ("daily.DONE", "event", "L3", 2),
+            ],
+        )

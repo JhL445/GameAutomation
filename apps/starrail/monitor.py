@@ -9,12 +9,12 @@ import tempfile
 import time
 
 from .policy import game_day
-from .route import complete
-from .planning import DEFAULT, SOURCES, update_runs
+from .route import complete, completed_runs
+from .planning import SOURCES, update_runs
 
 PROJECT = Path(__file__).resolve().parents[2]
 ROOT = PROJECT / "state" / "starrail"
-STRATEGY = DEFAULT
+STRATEGY = PROJECT / "strategies" / "starrail.json"
 STATES = {
     "RUNNING": "运行中",
     "COMPLETE": "本轮完成",
@@ -24,6 +24,7 @@ STATES = {
     "INTERRUPTED": "进程中断",
 }
 ACTIVITY = {
+    "CHECK_SIGNIN": "核对活动签到",
     "VACATE_LAST": "核实末位空缺",
     "PICK_FRIEND": "核实替补好友",
     "RESTART": "网络中断，重新启动",
@@ -61,6 +62,8 @@ ACTIVITY = {
     "CLOSE_CHARACTER": "复核培养目标",
     "OPEN_CAVERN": "核实副本与开拓力",
     "OPEN_TEAM": "检查编队",
+    "INCREASE_RUNS": "增加挑战次数",
+    "DECREASE_RUNS": "减少挑战次数",
     "OPEN_SUPPORT": "选择好友支援",
     "SWAP_FRIEND": "互换同名角色",
     "CONFIRM_SWAP": "确认好友支援",
@@ -136,6 +139,8 @@ def _remember(days, data):
         trial=bool(data.get("trial")),
         honor=honor_status(data),
     )
+    if data.get("rewards"):
+        summary["signin"] = data["rewards"]["signin"]
     if previous and summary["honor"] == "待核对" and not data.get("missions"):
         summary["honor"] = previous.get("honor", "待核对")
     days[day] = {**previous, **summary}
@@ -163,6 +168,7 @@ def publish(snapshot, status, message, root=ROOT, *, run_only=False):
             "restarts",
             "decisions",
             "version",
+            "rewards",
         )
         if k in data
     }
@@ -297,6 +303,10 @@ def daily_lines(data):
         lines.append(f"{event['code']}    {event['message']}")
     if data.get("trial"):
         lines.append("这次记录来自专项联测。")
+    if data.get("rewards"):
+        from .planning import reward_line
+
+        lines.append(reward_line(data["rewards"]))
     missions, honor = data.get("missions", {}), data.get("honor", {})
     if honor:
         xp = honor["weekly_xp"]
@@ -312,17 +322,22 @@ def daily_lines(data):
         names = {"task": "实训任务", "milestone": "活跃奖励", "honor": "勋礼"}
         lines.append("本轮已领取    " + "    ".join(f"{names[k]} {v}" for k, v in claimed))
     battles = data.get("battles", [])
+    if data.get("build_skipped") == "demo_default":
+        lines.append("本次演示使用默认方案，保留上次培养快照")
+    if data.get("run_selector"):
+        count = data["run_selector"]
+        lines.append(f"选择挑战次数    {count['current']} → {count['target']}")
     if "planned_runs" in data:
         planned = min(data["planned_runs"], data["run_limit"])
         lines.append(
-            f"本轮副本    {len(battles)} / {planned} 次已核实"
+            f"本轮副本    {completed_runs(battles)} / {planned} 次已核实"
             if planned
             else "本轮无需挑战或挑战预算为零"
         )
     for i, battle in enumerate(battles, 1):
         marks = battle.get("marks", [])
         lines.append(
-            f"第 {i} 次    {battle['stage']} {battle['difficulty']}    支援位 {battle.get('support_slot', '—')}"
+            f"第 {i} 批    {battle['stage']} {battle['difficulty']} × {battle.get('runs', 1)}    支援位 {battle.get('support_slot', '—')}"
             f"    锁定 {marks.count('lock')}    弃置 {marks.count('discard')}    未标记 {marks.count('none')}"
         )
         lines.append(
@@ -331,10 +346,12 @@ def daily_lines(data):
         )
     pending = data.get("pending_battle")
     if pending:
-        lines.append(f"第 {len(battles) + 1} 次    {pending['stage']}    挑战或结算待核实")
+        lines.append(
+            f"第 {len(battles) + 1} 批    {pending['stage']} × {pending.get('runs', 1)}    挑战或结算待核实"
+        )
     for i, battle in enumerate([*battles, pending or {}], 1):
         for review in battle.get("reviews", []):
-            lines.append(f"待复核    第 {i} 次第 {review['index']} 件    {review['reason']}")
+            lines.append(f"待复核    第 {i} 批第 {review['index']} 件    {review['reason']}")
     tasks = data.get("daily", {}).get("tasks", [])
     if tasks:
         lines.append("实训任务    仅列出画面中可读取的任务，满活跃无需逐项完成")

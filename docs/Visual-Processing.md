@@ -2,6 +2,12 @@
 
 [接口](Ext-Intf.md) · [权重说明](../models/README.md) · [运行示例](Examples.md)
 
+## 分级观测
+
+星铁、鸣潮与绝区零已接入 [VP v2](Visual-Levels.md)。适配器返回场景、读数、坐标和证据质量。[各游戏 IA](Local-Control.md)结合当前任务与历史选择观测档位与频率。原神和异环沿用专用读图路径。
+
+[持续读图](Visual-Stream.md) · [置信度与 OOD](Visual-Quality.md) · [字段可用性与本地复核](Visual-Handlers.md) · [实机联测](Visual-Live.md) · [状态机](IA-States.md)
+
 窗口、取帧和安全检查是共享能力。不同游戏拥有自己的场景定义、视觉特征、任务状态机和决策策略。识别阶段只描述可见事实。是否行动还取决于任务状态、用户授权、预算和前一次操作的反馈。
 
 | 游戏 | 识别入口 | 提供给决策层的信息 |
@@ -10,6 +16,7 @@
 | 绝区零 | [日常](../visual_processing/games/zzz.py)、[模拟](../visual_processing/games/zzz_simulator.py)、[巡防](../visual_processing/games/zzz_patrol.py) | 场景、活跃度、槽位、起手资源、结算提示和可验证的驱动盘属性 |
 | 原神 | [秘境与每日](../visual_processing/games/genshin.py)、[培养页](../visual_processing/games/training.py) | 已知目标、任务、难度、队伍和结果 |
 | 鸣潮 | [材料本与每日](../visual_processing/games/wuthering.py) | 已知目标、队伍、变身和奖励状态。声骸使用游戏内管理 |
+| 异环 | [识别器](../visual_processing/games/nte.py)、[培养信息](../visual_processing/games/nte_growth.py) | 登录与日常状态、材料、通关、纪念品提示与结算 |
 
 ## 读取一个窗口
 

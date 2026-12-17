@@ -1,0 +1,146 @@
+"""Daily decisions for the Chinese client. Spending and claiming are separate transitions."""
+
+from . import strategy
+
+
+def payment_matches(planned, observed):
+    """One tick of passive recovery may occur during a verified fight."""
+    return (
+        type(planned) is int
+        and type(observed) is int
+        and 0 <= planned <= observed <= 240
+        and observed - planned <= 1
+    )
+
+
+def supplement(facts, available):
+    """Prefer reviewed free routes that cover the actual daily gap.
+
+    Availability means a matched task, inventory (where applicable), and a
+    reviewed route with a postcondition. An unsupported route is never clicked.
+    """
+    score = facts.get("activity")
+    if (
+        type(score) is not int
+        or not 0 <= score < 100
+        or facts.get("game") != "wuthering"
+        or facts.get("scene") != "daily"
+        or facts.get("task_ready") is not False
+        or facts.get("claimable") is not False
+        or facts.get("waveplate_task_remaining") != 0
+        or any(facts.get(k) for k in ("pending", "complete", "network_error", "bag_full"))
+    ):
+        return None
+    for action in ("echo_box", "supply", "nightmare", "cluster"):
+        if (
+            action in available
+            and facts.get(action + "_ready") is True
+            and type(facts.get(action + "_points")) is int
+            and facts[action + "_points"] >= 100 - score
+        ):
+            return action
+    if "free_clear" in available and free_clear(facts, facts.get("defeated"), attempted=False):
+        return "free_clear"
+    return None
+
+
+def decide(facts, *, assume_points=False):
+    step = strategy.next_step(facts)
+    if (
+        facts.get("label") == "tier80_done"
+        and facts.get("activity") == 90
+        and facts.get("claimed_tiers") == 4
+        and facts.get("task_ready") is False
+        and facts.get("claimable") is False
+    ):
+        return "scan_tasks"
+    if facts.get("label") == "kill_gap":
+        action = supplement(facts, {"free_clear"})
+        if action:
+            return action
+    if step in ("challenge", "inspect_other_tasks") and facts.get("task_ready") is not False:
+        return "inspect_activity"
+    if step == "inspect_other_tasks" and facts.get("echo_obtained") is False:
+        return "obtain_echo"
+    return step
+
+
+def farm_fallback(facts, *, assume_points=False):
+    value = facts.get("activity")
+    return (
+        facts.get("claimed_tiers") is None
+        and type(value) is int
+        and 0 <= value < 100
+        and facts.get("waveplate_task_remaining") is None
+    )
+
+
+def extend_combat(combo, state, rounds):
+    """Only the reviewed last slot may continue a still-active fight."""
+    if (
+        combo.id == "wuthering.ash.vi.v1"
+        and state == ("FIGHT", 1)
+        and 0 <= rounds < 3
+        and 0 < len(combo.finisher) <= 8
+        and all(move[:2] == state for move in combo.finisher)
+    ):
+        return combo.finisher
+    return ()
+
+
+def chest_direction(marker):
+    # On the lower rim the arrow points behind the camera. Rotate toward
+    # its side until it enters the front arc before resuming movement.
+    x, y = marker
+    if y >= 365:
+        return "field_left" if x < 480 else "field_right"
+    return "field_left" if x < 300 else "field_right" if x > 660 else "field_walk"
+
+
+class ChestTracker:
+    """Count moves, not frames. Re-evaluate the bearing after every turn."""
+
+    def __init__(self):
+        self.index = self.last = self.action = None
+        self.stalled = 0
+
+    def move(self, marker, index):
+        if self.index != index:
+            if (
+                self.last
+                and self.action == "field_walk"
+                and max(abs(a - b) for a, b in zip(marker, self.last)) <= 3
+            ):
+                self.stalled += 1
+            else:
+                self.stalled = 0
+            self.index, self.last = index, marker
+            self.action = chest_direction(marker)
+            if self.stalled >= 2:
+                self.action = "field_left" if marker[0] < 480 else "field_right"
+        if self.stalled < 2 and self.action != chest_direction(marker):
+            return None
+        return self.action
+
+
+def free_clear(facts, defeated, *, attempted):
+    """Four enemies in the reviewed domain. No reward interaction in this route."""
+    return (
+        not attempted
+        and facts.get("game") == "wuthering"
+        and facts.get("scene") == "daily"
+        and facts.get("claimed_tiers") == 4
+        and facts.get("activity") == 90
+        and facts.get("task_ready") is False
+        and facts.get("claimable") is False
+        and facts.get("waveplate_task_remaining") == 0
+        and not facts.get("complete")
+        and not any(facts.get(k) for k in ("pending", "network_error", "bag_full"))
+        and type(defeated) is int
+        and 11 <= defeated < 15
+    )
+
+
+def wait_seconds(scene):
+    # Loading can outlast the normal menu deadline. No input while waiting.
+    return 75 if scene in ("WORLD", "READY") else 24

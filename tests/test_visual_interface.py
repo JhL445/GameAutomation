@@ -13,12 +13,11 @@ from unittest import TestCase, skipIf
 from unittest.mock import patch
 import weakref
 
-from ext_intf import LaunchError, VisualInterface, load_profile
-from visual_processing import observe
+from ext_intf import LaunchError, VisualInterface, load_profile, observe
 from ext_intf.__main__ import observe_frames
 from ext_intf.control import InputController
-from visual_processing.games import starrail
-from visual_processing.trace import save_trace
+from ext_intf.games import starrail
+from ext_intf.trace import load_sample, replay, save_trace
 from scripts.review_daily import review
 from tests.test_observation import FakeOCR, sample, np
 
@@ -107,7 +106,7 @@ class SessionTest(TestCase):
             invoke.assert_not_called()
 
     @skipIf(np is None, "Optional visual dependencies")
-    def test_optional_export_never_overwrites(self):
+    def test_record_reload_reanalyze_and_detect_corruption(self):
         pixels = np.zeros((1080, 1920, 4), dtype=np.uint8)
         pixels[21, 110] = [32, 64, 128, 255]
         self.cap.read.return_value = sample(pixels=pixels)
@@ -119,13 +118,25 @@ class SessionTest(TestCase):
             self.assertEqual(
                 path.relative_to(tmp).as_posix(), "starrail/run/000001/observation.json"
             )
-            recorded = json.loads(path.read_text(encoding="utf8"))
+            recorded, frame = load_sample(path)
             self.assertEqual(recorded["evidence"]["area"]["lines"][0]["text"], "朝露公馆")
-            self.assertTrue(path.with_name("frame.png").exists())
+            self.assertEqual(frame.origin, "REPLAY")
+            self.assertFalse(frame.window.is_foreground)
+            self.assertEqual(frame.window.hwnd, 0)
+            np.testing.assert_array_equal(frame.pixels, pixels)
+            self.assertFalse(frame.pixels.flags.writeable)
+            self.assertTrue(asyncio.run(replay(path, self.ocr))["matched"])
+            changed = asyncio.run(replay(path, world_ocr("新地点")))
+            self.assertEqual(changed["changed_fields"], ["facts"])
+            self.assertEqual(json.loads(path.read_text(encoding="utf8")), recorded)
             with self.assertRaises(LaunchError) as err:
                 obs = asyncio.run(observe(self.cap.read.return_value, self.ocr, brief=True))
                 save_trace(obs, Path(tmp))
             self.assertEqual(err.exception.code, "TRACE_EXISTS")
+            path.with_name("frame.png").write_bytes(b"bad image")
+            with self.assertRaises(LaunchError) as err:
+                asyncio.run(replay(path, self.ocr))
+            self.assertEqual(err.exception.code, "TRACE_INVALID")
 
 
 @skipIf(Draft7Validator is None, "Offline schema checks use the optional jsonschema package")

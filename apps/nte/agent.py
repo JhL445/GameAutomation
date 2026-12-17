@@ -1,0 +1,185 @@
+"""Policy for the reviewed clean-start CN daily. Unknown progress is never zero."""
+
+from dataclasses import dataclass
+
+from ext_intf import LaunchError
+
+VERSION = "1.5.14"
+STAGE = ("硬币记", "VI")
+COSTS = (80, 80, 40)
+
+
+@dataclass
+class Login:
+    restarts: int = 0
+    entered: bool = False
+    entry_retry: bool = False
+
+    def decide(self, scene, *, owned, pending=False, seconds=0):
+        if scene == "RECONNECT" and seconds >= 60:
+            if not owned or pending or self.restarts >= 3:
+                return "review"
+            self.restarts += 1
+            self.entered = self.entry_retry = False
+            return "restart"
+        if scene == "ENTRY" and owned and not pending:
+            if not self.entered:
+                self.entered = True
+                return "enter"
+            if seconds >= 35 and not self.entry_retry:
+                self.entry_retry = True
+                return "enter"
+        return "wait"
+
+
+@dataclass(frozen=True)
+class Step:
+    name: str
+    move: str | tuple[int, int]
+    after: tuple[str, ...]
+    claim: bool = False
+
+
+# Coordinates in the 960x540 reference, only selected after a two-frame match.
+ROUTE = {
+    "WORLD": Step("open_pass", "field_guide", ("PASS",)),
+    "PASS": Step(
+        "tasks",
+        (54, 186),
+        ("TASKS_READY", "TASKS_OPEN", "TASKS_RETURN", "TASKS_FINAL", "PASS_DONE"),
+    ),
+    "TASKS_READY": Step("initial_claim", (834, 444), ("TASKS_OPEN",), True),
+    "TASKS_OPEN": Step("to_daily", (840, 236), ("LOGIN_TASK", "DAILY20", "TASKS_EARNED")),
+    "LOGIN_TASK": Step("login_points", (229, 414), ("DAILY20",), True),
+    "DAILY20": Step("find_energy", (543, 414), ("MATERIALS",)),
+    "MATERIALS": Step("map", (881, 311), ("MAP",)),
+    "MAP": Step("teleport", (821, 480), ("ARRIVED", "DOOR")),
+    "ARRIVED": Step("approach", "field_walk", ("DOOR",)),
+    "DOOR": Step("open_book", "field_interact", ("BOOK", "COIN")),
+    "BOOK": Step("coins", (68, 217), ("COIN",)),
+    "COIN": Step("enter", (776, 493), ("FIGHT",)),
+    "TASKS_RETURN": Step("check_progress", (840, 236), ("TASKS_EARNED", "BOXES", "DAILY_DONE")),
+    "TASKS_EARNED": Step("collect_points", (229, 414), ("BOXES",), True),
+    "BOXES": Step("all_boxes", (823, 120), ("PRIZES",), True),
+    "PRIZES": Step("dismiss", (480, 477), ("DAILY_DONE",)),
+    "DAILY_DONE": Step("back", "escape", ("TASKS_FINAL", "PASS_DONE")),
+    "TASKS_FINAL": Step("claim_pass", (835, 445), ("PASS_DONE",), True),
+}
+
+
+def require(condition, code):
+    if not condition:
+        raise LaunchError(code, "异环需复核 " + code)
+
+
+def settlement(before, cost, scene, after):
+    """Allow one natural regeneration tick, never infer a charge just from a click."""
+    require(
+        type(before) is int
+        and type(after) is int
+        and type(cost) is int
+        and cost in (40, 80)
+        and 360 >= before >= cost
+        and after >= 0
+        and scene == ("DOUBLE" if cost == 80 else "SINGLE")
+        and before - after in (cost, cost - 1),
+        "CHECK_RECEIPT",
+    )
+
+
+class Routine:
+    """The port owns the screen and action receipts. No simulated progress on failure."""
+
+    def __init__(self, port, report, stage=STAGE, *, plan=None):
+        self.port = port
+        self.report = report
+        self.plan = plan
+        self.stage = plan.key if plan else stage
+
+    def step(self, step):
+        self.report(action=step.name, pending=step.name if step.claim else None)
+        scene = self.port.perform(step)
+        require(scene in step.after, "UNEXPECTED_" + scene)
+        return scene
+
+    def challenge(self, book="COIN", *, costs=COSTS):
+        require(costs == COSTS or (book == "DOVE" and costs == (40,)), "BAD_BUDGET")
+        if self.plan:
+            from .refill import refill
+
+            before = refill(self.port, book, sum(costs), self.report)
+            self.port.s.vision.use_stage(book)
+        else:
+            before = self.port.balance(book)
+        require(type(before) is int and 0 <= before <= 360, "CHECK_BALANCE")
+        require(before >= sum(costs), "REFILL_REVIEW")
+        self.report(balance=before)
+        entry = ROUTE["COIN"]
+        spent = 0
+        for batch, cost in enumerate(costs, 1):
+            self.step(entry)
+            self.report(action="fight")
+            require(self.port.battle(*self.stage) == "PAY", "NO_REWARD_DIALOG")
+            reward = "DOUBLE" if cost == 80 else "SINGLE"
+            expected = {"COIN": reward, "DOVE": f"DOVE{cost}", "CLOCK": "DROPS"}[book]
+            scene = self.step(
+                Step(
+                    f"claim_{cost}",
+                    (632 if cost == 80 else 390, 350),
+                    (expected,),
+                    True,
+                )
+            )
+            after = self.port.balance(scene)
+            settlement(before, cost, reward, after)
+            spent += cost
+            self.report(scene=scene, pending=None, balance=after, spent=spent)
+            if book == "CLOCK":
+                self.port.process_drops(self.plan, str(batch))
+            before = after
+            entry = Step("repeat", (596, 466), ("FIGHT",))
+        return self.step(Step("leave", (360, 465), ("WORLD", "DOOR")))
+
+    def run(self):
+        from .strategy import CLOCK, DOVE
+
+        require(
+            self.stage == STAGE or self.plan and self.stage in (DOVE, CLOCK),
+            "UNSUPPORTED_STAGE",
+        )
+        scene = "WORLD"
+        challenged = False
+        daily = False
+        for _ in range(30):
+            if scene == "PASS_DONE":
+                if not daily and self.plan:
+                    self.port.verify_daily()
+                    self.report(activity=100, boxes=5)
+                    daily = True
+                require(daily, "CHECK_DAILY_BOXES")
+                self.report(pass_tasks=4)
+                return
+            if scene == "DAILY_DONE":
+                daily = True
+                self.report(activity=100, boxes=5)
+            if scene == "DAILY20" and self.stage != STAGE and not challenged:
+                scene = self.port.travel(self.plan)
+                require(
+                    scene == ("DOVE" if self.stage == DOVE else "CLOCK"),
+                    "STAGE_CHANGED",
+                )
+            if scene in ("COIN", "DOVE", "CLOCK"):
+                require(not challenged, "BUDGET_EXHAUSTED")
+                challenged = True
+                scene = self.challenge(scene)
+                # The stage prompt may be in range on return. F2 is still the pass shortcut.
+                if scene == "DOOR":
+                    scene = "WORLD"
+                continue
+            require(
+                scene in ROUTE and not (challenged and scene == "DAILY20"),
+                "CHECK_PROGRESS",
+            )
+            scene = self.step(ROUTE[scene])
+            self.report(scene=scene, pending=None)
+        raise LaunchError("LIMIT", "异环每日超出步骤预算")

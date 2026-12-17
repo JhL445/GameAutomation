@@ -86,6 +86,39 @@ def _strip_at(reader, threshold):
     return result or None
 
 
+def _run_buttons(reader, runs, y):
+    """Cross-check the count with the slider thumb and the enabled +/- glyphs."""
+    image = reader.result.frame.pixels
+    # The 1..6 track has two vertical positions depending on the payment row.
+    x = 1345 + round((runs - 1) * 412 / 5)
+    ring = image[y - 14 : y + 14, x - 15 : x + 15, :3]
+    b, g, r = (ring[:, :, i] for i in range(3))
+    orange = (r > 205) & (g > 100) & (g < 200) & (b < 110)
+    if orange.sum() < 100 or (ring[10:18, 11:19].min(axis=2) > 207).mean() < 0.8:
+        return
+    reader.note("runs_track", method="count_and_thumb", roi_client=(1329, y - 15, 1773, y + 15))
+    for key, label, mid in (("runs_more", "增加次数", 1840), ("runs_less", "减少次数", 1250)):
+        if (key == "runs_more" and runs == 6) or (key == "runs_less" and runs == 1):
+            continue
+        patch = image[y - 10 : y + 10, mid - 15 : mid + 15, :3]
+        light = patch.min(axis=2) > 185
+        dark = patch.max(axis=2) < 100
+        # An inactive control has a hollow background, even when the text is visible.
+        horizontal = dark[8:12, 9:21].mean()
+        vertical = dark[4:16, 13:17].mean()
+        if light.mean() < 0.63 or horizontal < 0.35:
+            continue
+        if (key == "runs_more" and vertical < 0.35) or (key == "runs_less" and vertical > 0.32):
+            continue
+        reader.result.elements.append(
+            {
+                "id": key,
+                "label": label,
+                "box_client": (mid - 21, y - 10, mid + 21, y + 10),
+            }
+        )
+
+
 async def _stage(reader, brief, origin="侵蚀隧洞"):
     title = await reader.text("stage", (1198, 100, 1773, 174), threshold=140, invert=True)
     if not title.endswith(origin):
@@ -108,20 +141,28 @@ async def _stage(reader, brief, origin="侵蚀隧洞"):
     level = await reader.text("difficulty", (1200, 155, 1347, 224))
     if re.fullmatch("难度[IVX]+", level):
         facts["difficulty"] = level[2:]
-    times = await reader.text("runs", (1390, 839, 1620, 883))
-    shifted = not times.startswith("挑战次数") and origin == "侵蚀隧洞"
+    times = await reader.text("runs", (1440, 844, 1630, 883))
+    if not re.fullmatch("挑战次数[1-6]", times):
+        times = await reader.text("runs_retry", (1390, 839, 1620, 883))
+    shifted = not re.fullmatch("挑战次数[1-6]", times) and origin == "侵蚀隧洞"
     if shifted:
-        times = await reader.text("runs_shifted", (1450, 789, 1640, 839))
+        times = await reader.text("runs_shifted", (1440, 801, 1630, 840))
+        if not re.fullmatch("挑战次数[1-6]", times):
+            times = await reader.text("runs_shifted_retry", (1450, 789, 1640, 839))
     if re.fullmatch("挑战次数[1-6]", times):
         facts["runs"] = int(times[-1])
+        if origin == "侵蚀隧洞":
+            _run_buttons(reader, facts["runs"], 845 if shifted else 888)
     else:
         result.issues.append("runs_unreadable")
     rect = (1332, 696, 1800, 749) if shifted else (1350, 736, 1800, 793)
     _double(facts, await reader.text("double", rect))
     rect = (1360, 941, 1440, 1017)
     cost = await reader.text("cost", rect)
-    if not re.fullmatch(r"×\d{1,3}", cost):
+    if not re.fullmatch(r"[x×]\d{1,3}", cost):
         cost = await _english(reader, "cost_en", rect)
+    if not re.fullmatch(r"[x×]\d{1,3}", cost):
+        cost = await reader.text("cost_wide", (1359, 954, 1460, 1009), scale=3)
     if re.fullmatch(r"[x×]\d{1,3}", cost):
         facts["cost"] = int(cost[1:])
     else:
@@ -172,6 +213,13 @@ async def _stage(reader, brief, origin="侵蚀隧洞"):
 
 def _drops(reader, dy=0):
     result = reader.result
+    # The scrollable payout grid starts 9px higher than the short one.
+    # Require the thumb at the top and the first card's bottom gold border.
+    px = result.frame.pixels
+    y0 = 358 + dy
+    thumb = px[y0 - 14 : y0 + 1, 1382:1387, :3]
+    if (thumb.min(axis=2) > 165).mean() > 0.85:
+        dy -= 9
     marks = []
     for i in range(14):
         x, y = 547 + 120 * (i % 7), 358 + dy + 120 * (i // 7)

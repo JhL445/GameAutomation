@@ -201,7 +201,7 @@ def _milestones(reader, value, end):
     reader.note("milestones", method="gold_check_or_red_badge", roi_client=(615, 289, 1648, 334))
 
 
-async def daily_training(reader: Reader, brief: bool):
+async def daily_training(reader: Reader, brief: bool, *, counters_only=False):
     result = reader.result
     if has_spinner(result.frame):
         loading_guide(reader)
@@ -230,6 +230,10 @@ async def daily_training(reader: Reader, brief: bool):
         value = None
     if value is None or end is None:
         result.issues.append("activity_unreadable")
+    if counters_only:
+        _milestones(reader, value, end)
+        result.facts["activity"] = dict(current=value, track_end=end)
+        return
     match = REFRESH_PATTERN.fullmatch(await reader.text("refresh", REFRESH))
     if not match:
         # The clock outline can appear as a stray character before the label.

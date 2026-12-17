@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 from datetime import date
+
+from apps.daily_fallback import latest_plan
 from .build import Plan, SUNBRINGER
 
 EXPERIENCE = Plan("通用", "调查专项", 100, "material", "仪玄")
@@ -38,33 +40,25 @@ def resolve(*, farm, target, account, version, day, budget, available, history=(
 
     if external is not None:
         return Selection(external, "external") if allowed(external) else None
-    candidates = []
-    for index, row in enumerate(history):
-        if not isinstance(row, dict) or not isinstance(row.get("stage"), str):
-            continue
-        plan = APPROVED.get(row["stage"])
-        if not allowed(plan):
-            continue
-        if (
-            row.get("account") != account
-            or row.get("version") != version
-            or row.get("target") != target
-            or not target
-            or row.get("mode") != "production"
-            or row.get("settled") is not True
-            or row.get("pending") is not False
-            or row.get("cost") != plan.cost
-            or row.get("leader") != plan.leader
-        ):
-            continue
-        try:
-            recorded = date.fromisoformat(row["day"])
-        except (ValueError, TypeError, KeyError):
-            continue
-        if 0 <= (day - recorded).days <= 7:
-            candidates.append((recorded, index, plan))
-    if candidates:
-        return Selection(max(candidates)[2], "history")
+
+    def compatible(row):
+        stage = row.get("stage")
+        plan = APPROVED.get(stage) if isinstance(stage, str) else None
+        return (
+            allowed(plan)
+            and row.get("target") == target
+            and (target or plan == EXPERIENCE)
+            and row["cost"] == plan.cost
+            and row.get("leader") == plan.leader
+        )
+
+    # Existing zzz-farm/v1 files predate the game field and are scoped by their store.
+    rows = ({"game": "zzz", **row} for row in history if isinstance(row, dict))
+    row = latest_plan(
+        rows, day, account=account, version=version, game="zzz", compatible=compatible
+    )
+    if row:
+        return Selection(APPROVED[row["stage"]], "history")
     if allowed(EXPERIENCE):
         return Selection(EXPERIENCE, "default_material")
     return None
@@ -98,6 +92,7 @@ def record_run(directory, context, report, *, mode="experiment"):
     )
     row = dict(
         schema="zzz-farm/v1",
+        game="zzz",
         mode=mode,
         source=selection["source"],
         day=context["day"].isoformat(),

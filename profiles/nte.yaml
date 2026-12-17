@@ -1,0 +1,12 @@
+# Example only. Configure your own official launcher and game executable locally.
+name: 异环
+subtitle: Neverness to Everness
+order: 50
+executable: 'C:\Example\NTE\Game\HTGame.exe'
+launcher: 'C:\Example\NTE\NTELauncher.exe'
+mode: launcher
+window_class: UnrealWindow
+monitor: secondary
+placement: window
+unity_monitor: auto
+timeout_seconds: 240

@@ -26,6 +26,22 @@ def preferred(target):
     return None
 
 
+def reward_multiplier(remaining, balance, budget, *, farm=False, stalled=0):
+    """Two reward shares from one clear. Never infer task completion from a payment."""
+    if (
+        type(balance) is not int
+        or type(budget) is not int
+        or min(balance, budget) < 80
+        or max(balance, budget) > 240
+        or stalled
+    ):
+        return 1
+    if type(remaining) is int and remaining > 40:
+        return 2
+    # The sweep alone can farm without a readable task row, within its no-progress limit.
+    return 2 if farm and remaining is None else 1
+
+
 def next_step(s):
     n = s.get("claimed_tiers")
     if type(n) is not int or not 0 <= n <= 5:

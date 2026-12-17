@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
-from visual_processing.weights import MODELS, load_bank
+from visual_processing.demonstration import events, load_image
 
 
 def crop(im, rect):
@@ -27,43 +27,69 @@ class Disc:
 
 
 class PatrolVision:
-    # Maps a semantic cue to its fixed region in the half-size preview.
+    # Training manifest for the reviewed first ordinary battle. No replay frame
+    # is ever used as input to the controller.
     samples: ClassVar[dict] = {
-        "target": (254, 135, 423, 191),
-        "complete": (84, 162, 216, 217),
-        "stage": (267, 264, 385, 293),
-        "leader": (43, 23, 129, 53),
-        "second": (291, 26, 318, 40),
-        "third": (382, 26, 408, 40),
-        "charge": (54, 55, 117, 72),
-        "mission": (41, 158, 172, 219),
-        "clear": (40, 336, 306, 416),
-        "finish": (595, 498, 930, 532),
-        "star": (318, 353, 363, 369),
-        "wing": (318, 353, 369, 369),
-        "level": (311, 144, 380, 161),
-        "rank": (614, 185, 641, 209),
-        "new": (310, 414, 382, 445),
-        "discard": (310, 414, 382, 445),
-        "unmarked": (413, 466, 543, 497),
-        "marked": (413, 466, 543, 497),
+        "target": (36, (254, 135, 423, 191)),
+        "complete": (36, (84, 162, 216, 217)),
+        "stage": (36, (267, 264, 385, 293)),
+        "leader": (46, (43, 23, 129, 53)),
+        "second": (46, (291, 26, 318, 40)),
+        "third": (46, (382, 26, 408, 40)),
+        "charge": (46, (54, 55, 117, 72)),
+        "mission": (46, (41, 158, 172, 219)),
+        "clear": (48, (40, 336, 306, 416)),
+        "finish": (48, (595, 498, 930, 532)),
+        "star": (49, (318, 353, 363, 369)),
+        "wing": (52, (318, 353, 369, 369)),
+        "level": (49, (311, 144, 380, 161)),
+        "rank": (49, (614, 185, 641, 209)),
+        "new": (49, (310, 414, 382, 445)),
+        "discard": (50, (310, 414, 382, 445)),
+        "unmarked": (49, (413, 466, 543, 497)),
+        "marked": (50, (413, 466, 543, 497)),
     }
 
     def __init__(self, root=None, *, reviewed_four=False):
+        if root is None:
+            from visual_processing.weights import MODELS, load_bank
+
+            self.root = MODELS / "zzz"
+            self.stats = None
+            self.samples = dict(type(self).samples)
+            self.samples.update(slot4=(64, (313, 163, 341, 191)), def12=(64, (316, 228, 473, 250)))
+            bank = load_bank(
+                self.root / "patrol.npz",
+                {k: tuple(2 * v for v in r) for k, (_, r) in self.samples.items()},
+            )
+            self.templates = {k: a[0] for k, a in bank.items()}
+            if not reviewed_four:
+                for key in ("slot4", "def12"):
+                    del self.templates[key]
+                    del self.samples[key]
+            return
         self.samples = dict(type(self).samples)
-        self.samples.update(slot4=(313, 163, 341, 191), def12=(316, 228, 473, 250))
-        regions = {k: tuple(v * 2 for v in rect) for k, rect in self.samples.items()}
-        folder = Path(root) if root is not None else MODELS / "zzz"
-        bank = load_bank(folder / "patrol.npz", regions)
-        self.templates = {k: a[0] for k, a in bank.items()}
-        if not reviewed_four:
-            self.templates.pop("slot4")
-            self.templates.pop("def12")
+        self.root = Path(root)
+        self.stats = None
+        if reviewed_four:
+            self.samples.update(slot4=(64, (313, 163, 341, 191)), def12=(64, (316, 228, 473, 250)))
+        self.templates = {}
+        for name, (idx, rect) in self.samples.items():
+            path = Path(root) / f"b{idx}"
+            log = events(path)
+            if (log[0].get("game"), log[0].get("version"), log[0].get("source")) != (
+                "zzz",
+                "3.4.0",
+                "codex",
+            ):
+                raise ValueError("样本来源不符")
+            frame = next(e for e in log if e["event"] == "frame")
+            self.templates[name] = crop(load_image(path, frame), rect).copy()
 
     def matches(self, im, cue, threshold=0.93):
         return (
             im.shape[:2] == (1080, 1920)
-            and score(im, self.samples[cue], self.templates[cue]) >= threshold
+            and score(im, self.samples[cue][1], self.templates[cue]) >= threshold
         )
 
     def training(self, im):
@@ -113,14 +139,23 @@ class PatrolVision:
                 occupied.append(n > 0)
         return {(True, True, True, False): 3, (True,) * 4: 4}.get(tuple(occupied))
 
+    def _stats(self):
+        from .zzz_disc_stats import DiscStats
+
+        if self.stats is None:
+            self.stats = DiscStats(self.root)
+        return self.stats
+
     def attributes(self, im):
-        # First verified four-line case. Read slot and main independently.
+        # A known wrong main is sufficient. Otherwise read label and value pairs.
         if (
             "slot4" in self.templates
             and self.matches(im, "slot4", 0.98)
             and self.matches(im, "def12", 0.98)
         ):
             return {"slot": 4, "main": "def%"}
+        if self.count(im) == 4 and (self.root / "discs.json").is_file():
+            return self._stats().read(im)
         return {}
 
     def detail(self, im):
@@ -136,6 +171,10 @@ class PatrolVision:
             if self.matches(im, s) and self.matches(im, text)
         ]
         lines = self.count(im)
+        if (
+            not marks and len(candidates) == 1 and lines and (self.root / "discs.json").is_file()
+        ) and self._stats().locked(im):
+            marks.append("lock")
         if len(candidates) != 1 or len(marks) != 1 or not lines:
             return None
         stats = crop(im, (309, 112, 650, 325))

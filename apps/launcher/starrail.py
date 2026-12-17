@@ -17,8 +17,8 @@ from .theme import button, label
 
 BASE = monitor.PROJECT
 PYTHON = BASE / ".venv-capture" / "Scripts" / "python.exe"
-GUIDE = BASE / "models" / "starrail" / "guide-v2.npz"
-RELIC = BASE / "models" / "starrail" / "relic-v1.npz"
+GUIDE = BASE / "models/starrail" / "guide-v2.npz"
+RELIC = BASE / "models/starrail" / "relic-v1.npz"
 MINT, AMBER, LILAC, MUTED = "#62dfbd", "#f6c37e", "#c6bfff", "#98a6c3"
 DAILY_TIP = "在目标屏幕启动或复用星铁，领取奖励、按需挑战并标记新遗器。需要前台输入。"
 BUILD_TIP = "启动或复用星铁，只读取培养目标、角色面板和六件装备，不领奖或消耗开拓力。"

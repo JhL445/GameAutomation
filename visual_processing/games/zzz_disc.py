@@ -1,0 +1,148 @@
+"""Offline-calibrated entry, result buttons and power readings for the Lv.60 patrol."""
+
+import asyncio
+import re
+from types import SimpleNamespace
+
+from visual_processing import Region, WindowsOCR
+
+from .field import Templates
+
+# 960 x 540 template coordinates. Confirm separate controls, not the backdrop.
+SCREENS = {
+    "DAILY": ("b35", (457, 73, 527, 105), (563, 76, 608, 103), (331, 125, 812, 162)),
+    "TRAINING": (
+        "b36",
+        (562, 76, 612, 102),
+        (115, 170, 189, 195),
+        (113, 288, 193, 313),
+    ),
+    "LIST": ("b37", (115, 287, 190, 315), (245, 124, 296, 144)),
+    "TRANSFER": (
+        "b38",
+        (423, 249, 535, 274),
+        (337, 296, 474, 331),
+        (488, 296, 624, 331),
+    ),
+    "STAGE": (
+        "b42",
+        (414, 92, 538, 124),
+        (786, 14, 869, 35),
+        (489, 265, 590, 325),
+        (818, 505, 879, 524),
+    ),
+    "TEAM": (
+        "b43",
+        (117, 445, 184, 468),
+        (351, 445, 410, 468),
+        (590, 445, 646, 468),
+        (848, 503, 883, 524),
+    ),
+    "RESULT": (
+        "b48",
+        (367, 81, 595, 134),
+        (42, 336, 301, 413),
+        (657, 507, 719, 528),
+        (833, 507, 870, 528),
+    ),
+}
+
+# Apertures at original resolution. Read the full numerator AND denominator,
+# including the reserve-sensitive red digits. Refuse clipped and faded counters.
+METERS = {
+    "STAGE": (1448, 1011, 1545, 1047),
+    "TEAM": (1498, 1011, 1598, 1047),
+    "RESULT": (1098, 1011, 1197, 1047),
+}
+
+# Stage name, first two disc icons, 60-energy price and the row's own Go button.
+ROW = (
+    (266, 218, 354, 243),
+    (267, 255, 335, 292),
+    (713, 218, 761, 246),
+    (715, 260, 758, 284),
+)
+
+
+def parse_power(text):
+    """Two adjacent copies of the same narrow ROI must yield identical text."""
+    match = re.fullmatch(r"((0|[1-9][0-9]{0,2})/60)\1", text)
+    return int(match[2]) if match else None
+
+
+def power(image, page, ocr):
+    import cv2
+    import numpy as np
+
+    if image.shape[:2] != (1080, 1920) or page not in METERS:
+        return None
+    x, y, r, b = METERS[page]
+    # The energy icon shifts right when the balance is only two digits.
+    # Narrow the aperture only on the blue icon plus a clear gap, never
+    # truncate a third digit. A shifted reading cannot authorize payment.
+    icon = image[y:b, x : x + 12, :3].astype("int16")
+    short = (
+        page == "STAGE"
+        and (icon[:, :, 0] - icon[:, :, 2] > 65).sum() >= 40
+        and image[y:b, x + 14 : x + 20, 2].max() < 110
+    )
+    if short:
+        x += 14
+    digits = image[y:b, x:r, 2]
+    if digits.max() < 215 or max(digits[:, :2].max(), digits[:, -2:].max()) > 140:
+        return None
+    # WinRT drops short lines. Tile only the observed pixels, never add digits.
+    strip = cv2.copyMakeBorder(digits, 2, 2, 6, 6, cv2.BORDER_CONSTANT, value=0)
+    pixels = cv2.cvtColor(np.tile(strip, (1, 2)), cv2.COLOR_GRAY2BGRA)
+    area = Region(SimpleNamespace(pixels=pixels), (0, 0, pixels.shape[1], pixels.shape[0]))
+    readings = []
+    for scale, threshold in ((3, 160), (4, 155)):
+        lines = asyncio.run(ocr.read(area, scale=scale, threshold=threshold, invert=True))
+        readings.append(parse_power("".join("".join(line.text.split()) for line in lines)))
+    if readings[0] is None or readings[0] != readings[1]:
+        return None
+    if short and readings[0] >= 60:
+        return None
+    return readings[0]
+
+
+class PatrolMenus:
+    def __init__(self, root, version):
+        self.pages = Templates(root, "zzz", version, {**SCREENS, "ROW": ("b37", *ROW)})
+        self.ocr = WindowsOCR("en-US")
+
+    def row(self, image):
+        """Locate the exact name, then require every cue on that same row."""
+        import cv2
+        import numpy as np
+
+        (_, name), *others = self.pages.templates["ROW"]
+        left, top, right, _ = ROW[0]
+        start = 312
+        strip = image[start:970, left * 2 : right * 2, :3]
+        positions = cv2.matchTemplate(strip, name, cv2.TM_CCOEFF_NORMED)[:, 0]
+        matches = np.flatnonzero(positions > 0.91)
+        if not len(matches) or int(matches[-1] - matches[0]) > 6:
+            return None
+        dy = start + int(positions.argmax()) - top * 2
+        for (x, y, r, b), template in others:
+            patch = image[2 * y + dy : 2 * b + dy, 2 * x : 2 * r, :3]
+            if (
+                patch.shape != template.shape
+                or cv2.matchTemplate(patch, template, cv2.TM_CCOEFF_NORMED)[0, 0] < 0.9
+            ):
+                return None
+        return 540 + dy
+
+    def read(self, image, allowed):
+        names = [name for name in allowed if self.pages.match(image, name, 0.90)]
+        if len(names) != 1:
+            return None
+        name = names[0]
+        if name == "LIST":
+            y = self.row(image)
+            return (name, y) if y else None
+        if name in METERS:
+            value = power(image, name, self.ocr)
+            return (name, value) if value is not None else None
+        return name, None

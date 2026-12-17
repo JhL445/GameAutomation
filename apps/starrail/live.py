@@ -12,9 +12,11 @@ import time
 from ext_intf import LaunchError, VisualInterface, load_profile
 from ext_intf.control import InputController
 from ext_intf.feedback import validate_after
-from visual_processing import VisualProcessor
+from visual_processing import VisualProcessor, inspection
 from visual_processing.trace import record_frame
 from .agent import FriendSupport, ReviewDrops
+from .controller import animation_pending
+from .route import DailyRoute
 
 
 def _signature(obs):
@@ -45,6 +47,7 @@ async def run_task(
     sent=None,
     focus_result=None,
     check_stop=None,
+    intercept=None,
 ):
     """One foreground task. A submitted input cannot repeat while waiting for proof."""
     receipt = before = old = None
@@ -54,13 +57,31 @@ async def run_task(
         budget, expected = (waits or {}).get(last_intent, (timeout, None))
         deadline = time.monotonic() + budget
         previous = None
+        confirmed = False
+        failed_reads = 0
         obs = None
-        while time.monotonic() < deadline:
+        while True:
+            if time.monotonic() >= deadline:
+                if (
+                    not inspection.enabled()
+                    or inspection.review(
+                        f"{last_intent or 'START'} 等待画面超时",
+                        observe=True,
+                        frame=obs.frame if obs is not None else None,
+                    )
+                    != "observe"
+                ):
+                    break
+                deadline = time.monotonic() + max(timeout, 35)
+                previous = None
             if check_stop:
                 check_stop()
             try:
                 frame = camera.capture(timeout=min(4.0, max(0.01, deadline - time.monotonic())))
             except LaunchError as exc:
+                if exc.code == "FRAME_TIMEOUT" and inspection.enabled():
+                    previous = None
+                    continue
                 if exc.code not in ("LAYOUT_CHANGED", "DISPLAY_RECOVERING", "WINDOW_MOVING"):
                     raise
                 # No decision or command retry. Keep the original proof deadline.
@@ -72,14 +93,18 @@ async def run_task(
                 continue
             passive = (
                 focus_result
-                and last_intent in (None, "ENTER", "ACK_NETWORK", "START_BATTLE")
+                and last_intent in (None, "ENTER", "ACK_NETWORK", "OPEN_TEAM", "START_BATTLE")
                 and last_intent not in refocused
             )
             if frame.origin != "WGC" or not (frame.window.is_foreground or passive):
                 raise LaunchError("NOT_FOREGROUND", "仅接受前台实机画面。")
             if receipt:
                 validate_after(receipt, before, frame)
-            obs = await processor.process(frame)
+            if inspection.enabled():
+                obs = await processor.process(frame, evidence=True)
+                inspection.emit("starrail", frame, observation=obs)
+            else:
+                obs = await processor.process(frame)
             if check_stop:
                 check_stop()
             interrupt = obs.scene in ("LOGIN_NETWORK_ERROR", "NETWORK_ERROR", "RELIC_BAG_FULL")
@@ -92,6 +117,26 @@ async def run_task(
                 ):
                     refocused.add(last_intent)
                     focus_result(frame)
+                continue
+            if not interrupt and intercept and intercept(frame, obs.scene):
+                # A menu detour consumes its own frames and receipts. Never act
+                # on the stale WORLD observation after returning from it.
+                previous = None
+                if task.snapshot.get("rewards", {}).get("signin") in ("claimed", "absent"):
+                    deadline = time.monotonic() + timeout
+                continue
+            # The left category list can render before the actual development panel.
+            if (
+                inspection.enabled()
+                and last_intent in ("OPEN_BUILD", "BACK_BUILD")
+                and obs.scene == "GUIDE_CATEGORIES"
+                and receipt
+                and frame.captured_ns - receipt.completed_ns < 3_500_000_000
+            ):
+                previous = None
+                continue
+            if animation_pending(obs, last_intent, old):
+                previous = None
                 continue
             signature = _signature(obs)
             persistent_error = (
@@ -116,9 +161,28 @@ async def run_task(
                 and frame.captured_ns > previous[3]
                 and time.monotonic() < deadline
             ):
+                # Re-evaluate an uncertain decision on disjoint pairs of fresh frames.
+                # Only the real step below may advance the route or dispatch input.
+                if inspection.enabled() and isinstance(task, DailyRoute) and not interrupt:
+                    reason = task.preview_review(obs)
+                    if reason:
+                        failed_reads += 1
+                        inspection.emit(
+                            "recheck",
+                            frame,
+                            attempt=failed_reads,
+                            limit=3,
+                            scene=obs.scene,
+                            reason=reason,
+                            intent=last_intent or "START",
+                        )
+                        if failed_reads < 3:
+                            previous = None
+                            continue
+                confirmed = True
                 break
             previous = signature, frame.session_id, frame.frame_id, frame.captured_ns
-        else:
+        if not confirmed:
             if failure and obs is not None:
                 failure(obs)
             raise LaunchError("UNVERIFIED", "未见连续两帧一致的新状态，停止输入。")

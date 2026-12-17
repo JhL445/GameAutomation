@@ -27,7 +27,7 @@ class Policies(TestCase):
             "activity": 60,
             "waveplate_task_remaining": 100,
             "waveplates": 85,
-            "target": {"name": "莉莉", "gold": [2, 8]},
+            "target": {"name": "莉莉", "gold": [1, 12]},
         }
         self.assertEqual(wu.daily_plan(s)["cost"], 80)
         self.assertEqual(wu.daily_plan(dict(s, waveplates=53))["cost"], 40)

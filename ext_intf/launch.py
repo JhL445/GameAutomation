@@ -45,6 +45,13 @@ class Profile:
     placement: str = "unity"
     order: int = 100
     icon: Path | None = None
+    restore_primary_on_exit: bool = False
+
+    def manual(self) -> Profile:
+        """Use ordinary game startup without a Unity monitor flag, then check the primary."""
+        from dataclasses import replace
+
+        return replace(self, monitor="primary", unity_monitor="auto", placement="window")
 
 
 def profile_path(game: str) -> Path:
@@ -79,6 +86,8 @@ def load_profile(game: str) -> Profile:
 
 
 def validate(p: Profile) -> None:
+    if type(p.restore_primary_on_exit) is not bool:
+        raise ValueError("restore_primary_on_exit 应为布尔值")
     if p.mode not in ("direct", "steam", "launcher") or p.placement not in ("unity", "window"):
         raise ValueError("不支持此启动方式或显示策略")
     if (
@@ -181,11 +190,27 @@ def window_display(rect: Rect, displays: list[Display]) -> Display | None:
 class Manager:
     """A call returns a snapshot. Call status again for fresh window geometry."""
 
-    def __init__(self, profile: Profile, backend=None):
+    def __init__(self, profile: Profile, backend=None, *, advance_wuthering=False):
+        self.advance_wuthering = advance_wuthering
         if backend is None:
             from . import windows as backend
         self.p = profile
         self.os = backend
+
+    @classmethod
+    def for_display(
+        cls, profile: Profile, monitor: str = "primary", backend=None, *, advance_wuthering=False
+    ) -> Manager:
+        """Scope launch, status and attach to one screen without saving the selection."""
+        from dataclasses import replace
+
+        if monitor == "primary":
+            scoped = profile.manual()
+        elif re.fullmatch(r"secondary|DISPLAY[1-9]\d*", monitor):
+            scoped = replace(profile, monitor=monitor, unity_monitor="auto")
+        else:
+            raise LaunchError("INVALID_DISPLAY", "请使用 primary、secondary 或 DISPLAY 加编号。")
+        return cls(scoped, backend, advance_wuthering=advance_wuthering)
 
     def _plan(self, displays: list[Display]) -> tuple[Display, list[str]]:
         target = select_display(displays, self.p.monitor)
@@ -252,7 +277,10 @@ class Manager:
         try:
             self.os.terminate(pid, self.p.executable)
         except LaunchError as exc:
-            if self.p.game not in ("zzz", "genshin", "wuthering") or exc.code != "ACCESS_DENIED":
+            if (
+                self.p.game not in ("zzz", "genshin", "wuthering", "nte")
+                or exc.code != "ACCESS_DENIED"
+            ):
                 raise
             from .zzz_launch import manage
 
@@ -302,12 +330,33 @@ class Manager:
                 pid = self.os.find_pid(self.p.executable)
                 if pid is not None:
                     return self._wait(pid, displays, target, "attached", cancel)
+            if self.p.game == "nte" and self.p.mode == "launcher":
+                from .nte_launch import launcher_profile
+
+                popup = launcher_profile(self.p)
+                active = self.os.find_pid(popup.executable)
+                if active and self.os.find_window(active, popup.window_class):
+                    return self._wait(None, displays, target, "launched", cancel)
+            if self.p.game == "wuthering" and self.advance_wuthering and self.p.mode == "steam":
+                from .wuthering_launch import launcher_profile
+
+                publisher = launcher_profile(self.p)
+                existing = self.os.find_pid(publisher.executable)
+                if existing and self.os.find_window(existing, publisher.window_class):
+                    return self._wait(None, displays, target, "launched", cancel)
             if self.p.game == "zzz" and self.p.mode == "steam":
                 from .zzz_launch import launcher_profile
 
                 hyp = launcher_profile(self.p)
                 launcher_pid = self.os.find_pid(hyp.executable)
-                if launcher_pid and self.os.find_window(launcher_pid, hyp.window_class):
+                if launcher_pid:
+                    # Steam already tracks HYP while its only window is hidden in the tray.
+                    # Windows Open on the same installed launcher restores that window.
+                    visible = self.os.find_window(launcher_pid, hyp.window_class)
+                    if not visible or visible.minimized:
+                        if cancel and cancel.is_set():
+                            return dict(state="WAIT_CANCELLED", action="none")
+                        self.os.start(hyp.executable, [])
                     return self._wait(None, displays, target, "launched", cancel)
             created = self.os.start(entry, args)
             # Steam and publisher launchers may exit or hand off to another process.
@@ -337,10 +386,26 @@ class Manager:
         deadline = start + self.p.timeout_seconds
         last_key = None
         moved = False
+        watch_pending = (
+            self.p.restore_primary_on_exit and not target.primary and action == "launched"
+        )
         hyp_sent = False
         hyp_since = None
-        if self.p.game == "zzz" and self.p.mode == "steam" and action == "launched":
+        if self.p.game == "nte" and self.p.mode == "launcher" and action == "launched":
+            from .nte_launch import advance, launcher_profile
+
+            hyp = launcher_profile(self.p)
+        elif self.p.game == "zzz" and self.p.mode == "steam" and action == "launched":
             from .zzz_launch import advance, launcher_profile
+
+            hyp = launcher_profile(self.p)
+        elif (
+            self.advance_wuthering
+            and self.p.game == "wuthering"
+            and self.p.mode == "steam"
+            and action == "launched"
+        ):
+            from .wuthering_launch import advance, launcher_profile
 
             hyp = launcher_profile(self.p)
         else:
@@ -356,7 +421,20 @@ class Manager:
                     if time.monotonic() >= deadline:
                         return dict(state="TIMEOUT", last_state="WAITING_GAME", action=action)
                     if hyp and not hyp_sent:
-                        hyp_pid = self.os.find_pid(hyp.executable)
+                        try:
+                            hyp_pid = self.os.find_pid(hyp.executable)
+                        except LaunchError as exc:
+                            # Tray activation can briefly expose two launcher processes.
+                            # Wait for a unique owner without choosing a PID or clicking.
+                            if (
+                                self.p.game not in ("nte", "zzz", "wuthering")
+                                or exc.code != "MULTIPLE_INSTANCES"
+                                or time.monotonic() - start >= 12
+                            ):
+                                raise
+                            hyp_since = None
+                            time.sleep(0.5)
+                            continue
                         win = self.os.find_window(hyp_pid, hyp.window_class) if hyp_pid else None
                         if not win or win.minimized:
                             hyp_since = None
@@ -369,6 +447,9 @@ class Manager:
                             hyp_sent = True
                     time.sleep(0.5)
                     continue
+            if watch_pending:
+                self.os.watch_display_exit(self.p, pid, target)
+                watch_pending = False
             if not self.os.alive(pid):
                 raise LaunchError("PROCESS_EXITED", f"进程 {pid} 在窗口就绪前退出。")
             if self.os.displays() != displays:
@@ -389,7 +470,7 @@ class Manager:
                     self.os.move_to_display(pid, snap["hwnd"], target)
                 except LaunchError as exc:
                     if (
-                        self.p.game not in ("zzz", "genshin", "wuthering")
+                        self.p.game not in ("zzz", "genshin", "wuthering", "nte")
                         or target.primary
                         or exc.code != "MOVE_FAILED"
                         or len(displays) != 2
@@ -404,7 +485,10 @@ class Manager:
             if state == "ON_TARGET" and now - stable_since >= stable_for:
                 break
             if state in {"WRONG_DISPLAY", "MINIMIZED", "OFFSCREEN"}:
-                if now - stable_since >= (1 if action == "attached" else 10):
+                # WuWa may recreate its fullscreen surface on the secondary
+                # display after the initial splash. Keep observing, never input.
+                grace = 45 if self.p.game == "wuthering" and state == "WRONG_DISPLAY" else 10
+                if now - stable_since >= (1 if action == "attached" else grace):
                     break
             if now >= deadline:
                 snap["last_state"] = snap["state"]

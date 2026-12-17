@@ -1,6 +1,8 @@
 """Solo field rotation for the reviewed 3.8 party. Only trial collects once, without automatic retry."""
 
 from apps.combo_data import ASH_VI as ROTATION  # noqa: F401  (legacy import)
+from apps.wuthering.strategy import DEFAULT, reward_multiplier
+from apps.wuthering.controller import ChestTracker, chest_direction, extend_combat, payment_matches
 from visual_processing.games.wuthering import Wuthering
 
 MODEL = Wuthering
@@ -59,6 +61,8 @@ def daily_plan(status):
         cost = candidate["expected_cost"]
         if available < cost:
             return "inspect_balance"
+        if candidate["stage"] == DEFAULT:
+            cost *= reward_multiplier(remaining, available, status.get("budget", available))
         return {"domain": candidate["stage"], "cost": cost, "then": "inspect_activity"}
     gold = target.get("gold")
     if not (
@@ -69,63 +73,94 @@ def daily_plan(status):
         and 0 <= gold[0] < gold[1]
     ):
         return "review_target"
-    cost = 80 if remaining > 40 and available >= 80 else 40
+    cost = 40 * reward_multiplier(remaining, available, status.get("budget", available))
     return {"domain": "余烬终课", "cost": cost, "then": "inspect_activity"}
 
 
-def steer(model, im, index):
+def steer(model, im, index, tracker=None):
     if model.match(im, "REWARD", 0.83) and model.read(im)[0] == "CLEAR":
         return "IN_RANGE", None
     marker = model.chest(im)
     if marker is None:
         return None
-    x, _ = marker
-    action = "field_left" if x < 300 else "field_right" if x > 660 else "field_walk"
-    return "CHEST", action
+    action = tracker.move(marker, index) if tracker else chest_direction(marker)
+    return ("CHEST", action) if action else None
 
 
-def collect(p, owner, model, folder):
+def collect(
+    p, owner, model, folder, *, expected_balance=None, guard=None, multiplier=1, cleared=False
+):
     from apps.field_route import traverse
+    from ext_intf import LaunchError
     from visual_processing.games.resource import Counter
 
+    if type(multiplier) is not int or multiplier not in (1, 2):
+        raise LaunchError("NO_PLAN", "未核实领取倍率")
+    if multiplier == 2 and (type(expected_balance) is not int or not 80 <= expected_balance <= 240):
+        raise LaunchError("UNVERIFIED", "双倍领取须核实普通波片余额")
     ocr = Counter()
+    tracker = ChestTracker()
     traverse(
         p,
         owner,
         model,
         [("CHEST", None)] * 15,
         folder / "seek",
-        decide=lambda im, i: steer(model, im, i),
+        decide=lambda im, i: steer(model, im, i, tracker),
     )
 
+    payment_balance = None
+
     def purchase(im, i):
+        nonlocal payment_balance
         if i == 0:
             if model.match(im, "REWARD", 0.83) and model.read(im)[0] == "CLEAR":
                 return "REWARD", "field_interact"
         elif i == 1:
-            balance = model.payment(im, ocr)
+            balance = model.payment(im, ocr, multiplier=multiplier)
             if balance is not None:
+                if (
+                    expected_balance is not None
+                    and balance != expected_balance
+                    and not (cleared and payment_matches(expected_balance, balance))
+                ):
+                    raise LaunchError("BALANCE_CHANGED", "支付前余额与计划不符，未确认支付")
+                payment_balance = balance
+                if guard is not None:
+                    guard()
+                if multiplier == 2:
+                    return "DOUBLE", (644, 341), balance
                 return "SINGLE", (334, 339), balance
-        elif i == 2 and model.match(im, "SETTLED", 0.90):
+        elif i == 2 and model.settlement(im, multiplier):
             return "SETTLED", None
         return None
 
     traverse(p, owner, model, [("CLAIM", None)] * 3, folder / "claim", decide=purchase)
+    return payment_balance
 
 
-def trial(p, owner, model, folder):
-    """Start on Lily's materials, run one 40-waveplate challenge, then return to daily."""
+def trial(p, owner, model, folder, *, expected_balance=None, guard=None, multiplier=1):
+    """Fight once, collect the selected number of reward shares, return to daily."""
     from apps.field import play
     from apps.field_route import traverse
     from ext_intf import LaunchError
     from visual_processing.games.resource import Counter
 
+    if type(multiplier) is not int or multiplier not in (1, 2):
+        raise LaunchError("NO_PLAN", "无效的领奖倍率")
+    cost = 40 * multiplier
+    if multiplier == 2 and (
+        type(expected_balance) is not int or not cost <= expected_balance <= 240
+    ):
+        raise LaunchError("UNVERIFIED", "双倍领取须核实普通波片余额")
     counter = Counter()
 
     def budget(im, i):
         if model.match(im, "SUPPORTED_TARGET"):
             n = counter.read(im, (652, 19, 727, 45), r"([0-9]{1,3})/240")
-            if n is not None and 40 <= n <= 240:
+            if n is not None and cost <= n <= 240:
+                if expected_balance is not None and n != expected_balance:
+                    raise LaunchError("BALANCE_CHANGED", "入场前波片变化，暂停复核")
                 return "BUDGET", None, n
         return None
 
@@ -133,10 +168,34 @@ def trial(p, owner, model, folder):
     traverse(p, owner, model, [("BUDGET", None)], folder / "pre", decide=budget)
     combo = traverse(p, owner, model, DOMAIN, folder / "entry", combat=True)
     result = play(
-        p, owner, model, combo, folder / "combat", start=True, timeout=75, correction=correction
+        p,
+        owner,
+        model,
+        combo,
+        folder / "combat",
+        start=True,
+        timeout=75,
+        correction=correction,
+        extend=extend_combat,
     )
     if not result["verified"]:
         raise LaunchError("UNVERIFIED", "未确认战斗结束")
-    collect(p, owner, model, folder)
+    paid_from = collect(
+        p,
+        owner,
+        model,
+        folder,
+        expected_balance=expected_balance,
+        guard=guard,
+        multiplier=multiplier,
+        cleared=True,
+    )
     f = traverse(p, owner, model, (("SETTLED", (350, 460)),) + DAILY, folder / "after")
-    return {"cost": 40, "rewards": True, "daily": model.daily(f.pixels), "combo": combo.id}
+    return {
+        "payment_balance": paid_from,
+        "cost": cost,
+        "multiplier": multiplier,
+        "rewards": True,
+        "daily": model.daily(f.pixels),
+        "combo": combo.id,
+    }

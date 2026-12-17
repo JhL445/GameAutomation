@@ -16,9 +16,18 @@ def WindowsOCR():
 
 
 class VisualInterface:
-    def __init__(self, profile: Profile, *, fps=1, verbose=False, trace_root: Path | None = None):
+    def __init__(
+        self,
+        profile: Profile,
+        *,
+        fps=1,
+        verbose=False,
+        trace_root: Path | None = None,
+        reference_1080=False,
+    ):
         self.profile = profile
         self.fps = fps
+        self.reference_1080 = reference_1080
         self._legacy_options = verbose, trace_root
         self._capture = self._legacy = None
 
@@ -36,7 +45,17 @@ class VisualInterface:
     def capture(self, *, timeout=4.0) -> Frame:
         if self._capture is None:
             raise LaunchError("CAPTURE_CLOSED", "请在 with VisualInterface(...) 内取帧。")
-        return self._capture.read(timeout=timeout)
+        frame = self._capture.read(timeout=timeout)
+        if self.reference_1080:
+            from .reference import reference_frame
+
+            if self.profile.monitor == "primary" and not any(
+                primary and name == frame.window.monitor
+                for name, primary, _ in frame.window.display_layout
+            ):
+                raise LaunchError("WRONG_DISPLAY", "主屏模式检测到游戏不在主屏，停止操作。")
+            return reference_frame(frame)
+        return frame
 
     async def read(self, *, brief=False, evidence=False, timeout=4.0):
         """Compatibility for await read(). New code passes capture() to VisualProcessor."""

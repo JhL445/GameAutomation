@@ -8,10 +8,35 @@ import subprocess
 import yaml
 
 
-PRIVATE = {".local", "state", "work", "reference", "traces", "replays", ".venv", ".venv-capture"}
+PRIVATE = {
+    ".local",
+    "state",
+    "work",
+    "reference",
+    "traces",
+    "dataset",
+    "datasets",
+    "replay",
+    "replays",
+    "runs",
+    ".venv",
+    ".venv-capture",
+}
 IMAGES = {"docs/Framework.png"} | {
     f"docs/{name}-Control-Flow.png" for name in ("Genshin", "Wuthering", "StarRail", "ZZZ")
 }
+IMAGES.update(
+    {
+        f"docs/{name}.png"
+        for name in (
+            "StarRail-IA-States",
+            "Wuthering-IA-States",
+            "ZZZ-IA-States",
+            "ZZZ-IA-Routes",
+            "NTE-Control-Flow",
+        )
+    }
+)
 SENSITIVE = re.compile(
     r"(?i)(?:[a-z]:[\\/]+users[\\/]+|/(?:home|users)/[^/\s]+/|"
     r"\b[\w.+-]{1,64}@[\w.-]{1,253}\.[a-z]{2,}\b|(?:github_pat_|ghp_|sk-)[\w-]{18,}|"

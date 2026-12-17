@@ -82,6 +82,17 @@ def display_epoch():
     return _display_epoch
 
 
+def watch_display_exit(profile: Profile, pid: int, target: Display) -> None:
+    from .unity_display import watch
+
+    try:
+        watch(profile, pid, target)
+    except (psutil.Error, OSError) as exc:
+        raise LaunchError(
+            "DISPLAY_RESTORE_FAILED", "无法核实游戏进程或安排退出后恢复主屏。"
+        ) from exc
+
+
 def displays() -> list[Display]:
     with _physical_pixels():
         info = [win32api.GetMonitorInfo(hm) for hm, _, _ in win32api.EnumDisplayMonitors()]

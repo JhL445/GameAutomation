@@ -1,0 +1,312 @@
+"""Run a field daily. Default mode is offline. Live requires a pre-opened foreground game."""
+
+import argparse
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from uuid import uuid4
+
+from apps.field_policy import GAMES
+from apps.field_routine import NotSent, Review, Routine
+
+ROOT = Path(__file__).resolve().parents[1]
+SCENARIOS = (
+    "normal",
+    "no_echo",
+    "waveplate_120",
+    "waveplate_180",
+    "no_points",
+    "already_done",
+    "bad_settlement",
+    "missing_pass",
+    "missing_event",
+    "pass_task",
+)
+
+
+class Offline:
+    """Feedback supplied by fixtures or archived observations, never by the desktop."""
+
+    def __init__(self, game, rows):
+        self.game = game
+        self.rows = iter(rows)
+        self.current = None
+
+    def start(self):
+        self.current = next(self.rows)
+        return self.current["view"]
+
+    def balance(self):
+        return self.current["view"].get("balance")
+
+    def perform(self, action, before, plan, balance):
+        row = next(self.rows, None)
+        if row is None:
+            raise NotSent("missing_evidence_" + action)
+        self.current = row
+        return row
+
+
+def scenario(game, name):
+    """Synthetic screen events. No actual claims, images, policy history or runtime files."""
+    from scripts.simulate_field import fixture
+
+    if (
+        name not in SCENARIOS
+        or (name in ("no_echo", "waveplate_120", "waveplate_180") and game != "wuthering")
+        or (name == "no_points" and game != "genshin")
+    ):
+        raise ValueError("unsupported scenario for game")
+    data = fixture(game, "complete" if name == "already_done" else "unknown")
+    ctx = data["ctx"]
+    policy = GAMES[game]
+    ctx["available"] = {policy.DEFAULT: 40}
+    rows = []
+
+    def view(ack, scene, **facts):
+        rows.append({"ack": ack, "view": dict(facts, game=game, scene=scene)})
+
+    view(None, "world")
+    if name == "missing_event":
+        view("open_signin", "world")
+        rows[-1]["unavailable"] = True
+    else:
+        view("open_signin", "signin", signin="claimable")
+        view("claim_signin", "signin", signin="claimed")
+        view("return_world", "world")
+    if name in ("waveplate_120", "waveplate_180"):
+        # Explicit fixture evidence, independent of the live choice function.
+        goal, payments = (120, (80, 40)) if name == "waveplate_120" else (180, (80, 80, 40))
+        ctx.update(budget=sum(payments), double_claim=True)
+        initial, one, *_, activity, tiers = data["observations"]
+        data["observations"] = [dict(initial, balance=240, waveplate_task_remaining=goal)]
+        spent = 0
+        for i, payment in enumerate(payments, 1):
+            spent += payment
+            data["observations"].append(
+                dict(
+                    one,
+                    batch=f"sim-{i}",
+                    balance=240 - spent,
+                    waveplate_task_remaining=max(0, goal - spent),
+                    task_ready=spent >= goal,
+                )
+            )
+        data["observations"].extend(dict(row, balance=240 - spent) for row in (activity, tiers))
+    previous = None
+    for observation in data["observations"]:
+        s = observation.copy()
+        ack = s.pop("ack", "open_daily")
+        if game == "wuthering":
+            s.setdefault("task_ready", False)
+        if game == "genshin":
+            s["long_term_points"] = 0 if name == "no_points" else None
+        elif name == "no_echo":
+            s["echo_obtained"] = False
+            if ack == "claim_activity":
+                s.update(activity=80, claimable=False)
+                view(ack, "daily", **s)
+                view(
+                    "obtain_echo",
+                    "daily",
+                    **dict(s, echo_obtained=True, task_ready=True),
+                )
+                s.update(activity=100, echo_obtained=True, claimable=True)
+        view(ack, "daily", **s)
+        if ack == "challenge":
+            rows[-1].update(
+                game=game,
+                stage=s["stage"],
+                cost=previous - s["balance"],
+                batch=s["batch"],
+                currency=s["currency"],
+                clear=True,
+                rewards=True,
+                settled=name != "bad_settlement",
+                balance_before=previous,
+                balance_after=s["balance"],
+            )
+            if game == "wuthering":
+                rows[-1]["multiplier"] = rows[-1]["cost"] // 40
+        previous = s["balance"]
+    if name != "missing_pass":
+        if name == "pass_task":
+            view("open_pass", "pass", battle_pass="incomplete", free_task_ready=True)
+        view(
+            "complete_pass_task" if name == "pass_task" else "open_pass",
+            "pass",
+            battle_pass="claimable",
+        )
+        view("claim_battle_pass", "pass", battle_pass="claimed", pass_rewards="claimable")
+        view("claim_pass_rewards", "pass", battle_pass="claimed", pass_rewards="claimed")
+    return ctx, rows
+
+
+def simulate(game, name="normal"):
+    ctx, rows = scenario(game, name)
+    return Routine(ctx, "simulation").run(Offline(game, rows))
+
+
+def game_day(offset, now=None):
+    local = (now or datetime.now(timezone.utc)).astimezone(timezone(timedelta(hours=offset)))
+    return (local - timedelta(hours=4)).date().isoformat()
+
+
+class Journal:
+    """Atomic per-account checkpoints. Never continue past an unresolved input."""
+
+    def __init__(self, root, game, account):
+        path = root / game / hashlib.sha256(account.encode()).hexdigest()[:24]
+        path.mkdir(parents=True, exist_ok=True)
+        self.file = path / "daily.json"
+        self.log = json.loads(self.file.read_text(encoding="utf8")) if self.file.exists() else {}
+        self.run_id = uuid4().hex
+
+    def prepare(self, day, limit):
+        spent = 0
+        history = []
+        for r in self.log.values():
+            if r.get("pending") or r.get("stop") == "running":
+                raise Review("previous_action_needs_review")
+            if r["day"] == day:
+                spent += r["spent"]
+                if r["stop"] == "finish":
+                    raise Review("already_verified")
+            if r.get("selection") and r["stop"] == "finish" and r["spent"] > 0:
+                history.append(dict(r["selection"], mode="production", pending=False, settled=True))
+        return max(0, limit - spent), tuple(history)
+
+    def waveplate_guard(self, day):
+        """A fresh process cannot reset the same day's no-progress allowance."""
+        for report in reversed(self.log.values()):
+            if report.get("day") == day and report.get("spent", 0):
+                return report.get("progress_guard")
+        return None
+
+    def save(self, report):
+        report["run_id"] = self.run_id
+        self.log[self.run_id] = report
+        tmp = self.file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.log, ensure_ascii=False, indent=2), encoding="utf8")
+        tmp.replace(self.file)
+
+
+def live(args, *, check=None, progress=None, ready=None, farm=False, proposal=None):
+    from apps.field_live import LivePort
+    from ext_intf.windows import launch_lock
+
+    game = args.game
+    day = args.day
+
+    def guard():
+        if check:
+            check()
+        if game_day(args.utc_offset) != day:
+            raise Review("game_day_changed")
+
+    with launch_lock(game):
+        guard()
+        journal = Journal(ROOT / "state" / "field", game, args.account)
+        budget, history = journal.prepare(day, args.budget)
+        p = GAMES[game]
+        ctx = {
+            "game": game,
+            "day": day,
+            "account": args.account,
+            "version": p.VERSION,
+            "budget": budget,
+            "available": {p.DEFAULT: 40},
+            "target": {},
+        }
+        if game == "wuthering":
+            ctx.update(
+                double_claim=True, prefer_echo=True, progress_guard=journal.waveplate_guard(day)
+            )
+        if proposal:
+            ctx["target"] = proposal["snapshot"]
+        folder = ROOT / "traces" / game / "daily" / journal.run_id
+        port = LivePort(game, folder, guard, not args.require_points, farm=farm)
+        if ready:
+            ready(port, guard)
+
+        def save(report):
+            journal.save(report)
+            if progress:
+                progress(report)
+
+        routine = Routine(
+            ctx,
+            "production",
+            history=history,
+            external=proposal["plan"] if proposal else None,
+            assume_points=not args.require_points,
+            save=save,
+            farm=farm,
+        )
+        return routine.run(port)
+
+
+def main(argv=None):
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("game", choices=GAMES)
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--scenario", choices=SCENARIOS)
+    mode.add_argument(
+        "--execute",
+        action="store_true",
+        help="已登录游戏前台，允许任务输入及限额内普通体力支付",
+    )
+    cli.add_argument("--account", help="本机账号别名")
+    cli.add_argument("--day", help="服务器游戏日 YYYY-MM-DD")
+    cli.add_argument("--utc-offset", type=int, choices=range(-12, 15))
+    cli.add_argument("--budget", type=int, help="本游戏日普通体力累计支出上限")
+    cli.add_argument("--require-points", action="store_true", help="原神必须识别长效历练点")
+    args = cli.parse_args(argv)
+    if args.execute:
+        limit = 120 if args.game == "genshin" else 240
+        if (
+            not args.account
+            or not args.account.strip()
+            or args.utc_offset is None
+            or not args.day
+            or args.budget is None
+            or not 0 <= args.budget <= limit
+        ):
+            cli.error(f"实机需要 --account --day --utc-offset --budget (0..{limit})")
+        try:
+            report = live(args)
+        except Exception as exc:  # noqa: BLE001 - CLI boundary, never replay a failed command
+            reason = (
+                str(exc) if isinstance(exc, Review) else getattr(exc, "code", type(exc).__name__)
+            )
+            report = {
+                "game": args.game,
+                "mode": "production",
+                "stop": reason,
+                "handoff": None if reason == "already_verified" else "codex",
+            }
+        ok = report["stop"] in ("finish", "already_verified")
+    elif (
+        any(v is not None for v in (args.account, args.day, args.utc_offset, args.budget))
+        or args.require_points
+    ):
+        cli.error("实机参数只适用于 --execute")
+        ok = report["evidence"]["stop"] == "verified_segments" and all(
+            report[k]["daily"]
+            and report[k]["spent"] == 0
+            and report[k]["stop"] == "missing_evidence_open_pass"
+            for k in ("daily", "after_daily")
+        )
+    else:
+        try:
+            report = simulate(args.game, args.scenario or "normal")
+        except ValueError as exc:
+            cli.error(str(exc))
+        ok = report["stop"] == "finish"
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -31,9 +31,12 @@ class Frame:
     origin: str = "WGC"
     safety: DisplaySafety | None = field(default=None, repr=False, compare=False)
     input_ready: bool = True
+    # Physical geometry always stays on WindowInfo. Only adapted frames set this.
+    reference_size: tuple[int, int] | None = None
 
     def metadata(self) -> dict:
         return dict(
+            **({"image_size": self.reference_size} if self.reference_size else {}),
             session_id=self.session_id,
             frame_id=self.frame_id,
             game=self.window.game,

@@ -12,13 +12,11 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pywintypes
 
-from ext_intf import Frame, LaunchError, Profile, WindowInfo
-from visual_processing import Region, TextLine, WindowsOCR
+from ext_intf import Frame, LaunchError, Profile, Region, TextLine, WindowInfo, WindowsOCR
 from ext_intf.__main__ import capture_frames
 from ext_intf.control import InputController, Receipt
 from ext_intf.feedback import measure_after
 from scripts import probe_starrail as rail
-from visual_processing.games import starrail as regions
 
 try:
     import cv2
@@ -27,7 +25,7 @@ except ImportError:
     cv2 = np = None
 
 GAME = Profile("starrail", Path("StarRail.exe"), "UnityWndClass", "secondary", "auto", 90)
-RECT = (-1920, 180, 0, 1260)
+RECT = (-1920, 600, 0, 1680)
 WINDOW = WindowInfo(
     pid=42,
     hwnd=81,
@@ -105,7 +103,7 @@ class ControlTest(TestCase):
         self.assertFalse(receipt.elevated_helper)
         args, elevate = self.controller._invoke.call_args.args
         self.assertFalse(elevate)
-        self.assertEqual(args[7:12], ["-1920", "180", "1920", "1080", "96"])
+        self.assertEqual(args[7:12], ["-1920", "600", "1920", "1080", "96"])
         self.assertEqual(args[-2:], ["153", "87"])
         self.check_error("FRAME_USED", self.controller.escape, source)
         self.controller._invoke.assert_called_once()
@@ -379,10 +377,10 @@ class ProbeTest(TestCase):
         printer = patch("builtins.print")
         measure = patch.object(rail, "measure_after", return_value={"mean_abs_change": 7})
         # This sequence uses OCR-only mocks without a pixel buffer.
-        loading = patch("visual_processing.games.starrail._loading", return_value=False)
+        loading = patch("ext_intf.games.starrail._loading", return_value=False)
         loading.start()
         self.addCleanup(loading.stop)
-        spinner = patch("visual_processing.games.starrail.has_spinner", return_value=False)
+        spinner = patch("ext_intf.games.starrail.has_spinner", return_value=False)
         spinner.start()
         self.addCleanup(spinner.stop)
         self.messages = printer.start()
@@ -397,13 +395,13 @@ class ProbeTest(TestCase):
         scene = self.scenes[region.frame.frame_id - 1]
         words = {}
         if scene in ("world", "conflict"):
-            words.update({regions.AREA: "朝 露 公 馆", regions.HUD: "状态效果 U"})
+            words.update({rail.AREA: "朝 露 公 馆", rail.HUD: "状态效果 U"})
         if scene in ("menu", "conflict"):
             words.update(
                 {
-                    regions.ROW: "编队 背包 任务 游戏工具",
-                    regions.ASSIGNMENTS: "委托",
-                    regions.LEVEL: "开拓等级 7 0",
+                    rail.ROW: "编队 背包 任务 游戏工具",
+                    rail.ASSIGNMENTS: "委托",
+                    rail.LEVEL: "开拓等级 7 0",
                 }
             )
         return [TextLine(words[region.rect], region.rect)] if region.rect in words else []

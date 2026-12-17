@@ -1,0 +1,385 @@
+"""Local field daily loop. A port supplies evidence, never a list of commands."""
+
+from dataclasses import asdict, dataclass, field
+from typing import Protocol
+
+from apps.field_policy import GAMES, select
+from apps.genshin import controller as commissions
+from apps.wuthering import controller as activity
+from apps.wuthering.strategy import reward_multiplier
+
+CONTROLLERS = {"genshin": commissions, "wuthering": activity}
+
+
+class Review(Exception):
+    """Recoverable uncertainty. Do not retry a possibly committed action."""
+
+
+class NotSent(Review):
+    """The adapter explicitly refused before the first input."""
+
+
+@dataclass(frozen=True)
+class Challenge:
+    """The selected route keeps its unit price. Only this clearance has a multiplier."""
+
+    stage: str
+    cost: int
+    multiplier: int = 1
+
+    @property
+    def payment(self):
+        return self.cost * self.multiplier
+
+
+class Port(Protocol):
+    def start(self) -> dict: ...
+    def balance(self) -> int: ...
+    def perform(self, action: str, before: dict, plan, balance) -> dict: ...
+
+
+def intent(game, facts, assume_points=True):
+    """Propose one daily action, including the optional, free WuWa fallback."""
+    if facts.get("game") != game or facts.get("scene") != "daily":
+        return "inspect_daily"
+    for error in ("pending", "network_error", "bag_full"):
+        if facts.get(error):
+            return error
+    step = CONTROLLERS[game].decide(facts, assume_points=assume_points)
+    if facts.get("complete") is True and step != "finish":
+        return "conflicting_completion"
+    if step == "finish" and facts.get("claimable") is True:
+        return "conflicting_completion"
+    return step
+
+
+def planned_action(game, facts, assume_points, *, farm=False):
+    """Sweep-only farming uses observed counters, never invents reward eligibility."""
+    step = intent(game, facts, assume_points)
+    if not farm or step not in ("inspect_activity", "inspect_commissions"):
+        return step
+    if (
+        facts.get("complete")
+        or facts.get("claimable") is not None
+        or facts.get("task_ready")
+        or facts.get("bonus_claimed") is not None
+    ):
+        return step
+    if CONTROLLERS[game].farm_fallback(facts, assume_points=assume_points):
+        return "challenge"
+    return step
+
+
+CLAIMS = {
+    "claim_tiers": ("claimed_tiers", 5),
+    "claim_activity": ("activity", None),
+    "claim_commissions": ("commission_rewards", 4),
+    "claim_bonus": ("bonus_claimed", True),
+    "obtain_echo": ("echo_obtained", True),
+}
+PASS_FIELDS = ("battle_pass", "pass_rewards")
+
+
+def advanced(key, old, new):
+    field_name, limit = CLAIMS[key]
+    a, b = old.get(field_name), new.get(field_name)
+    if limit is True:
+        return a is False and b is True
+    return type(a) is int and type(b) is int and a < b and (limit is None or b <= limit)
+
+
+def progress(game, old, new):
+    key = "resin_progress" if game == "genshin" else "waveplate_task_remaining"
+    a, b = old.get(key), new.get(key)
+    if game == "wuthering":
+        a, b = b, a
+        if advanced("claim_activity", old, new) or new.get("task_ready") is True:
+            return True
+    return type(a) is int and type(b) is int and 0 <= a < b
+
+
+@dataclass
+class Routine:
+    ctx: dict
+    mode: str
+    external: dict | None = None
+    history: tuple = ()
+    assume_points: bool = True
+    save: object = None
+    farm: bool = False
+    report: dict = field(init=False)
+
+    def __post_init__(self):
+        g = self.ctx["game"]
+        if (
+            self.mode not in ("simulation", "replay", "production")
+            or self.ctx["version"] != GAMES[g].VERSION
+            or not self.ctx.get("account")
+            or type(self.ctx["budget"]) is not int
+            or not 0 <= self.ctx["budget"] <= 240
+        ):
+            raise ValueError("Invalid daily context")
+        self.report = {k: self.ctx[k] for k in ("game", "day", "account", "version", "budget")}
+        self.report.update(
+            mode=self.mode,
+            spent=0,
+            daily=False,
+            signin="unchecked",
+            battle_pass="unchecked",
+            pass_rewards="unchecked",
+            pending=None,
+            events=[],
+            review=[],
+            stop="running",
+            selection=None,
+        )
+        self.plan = None
+        self.batches = set()
+        self.echo_attempted = False
+        self.free_actions = set()
+
+    def checkpoint(self):
+        if self.save:
+            self.save(self.report)
+
+    def run(self, port: Port):
+        report = self.report
+        try:
+            self._loop(port)
+            report["stop"] = "needs_review" if report["review"] else "finish"
+        except Exception as exc:  # noqa: BLE001 - persist unresolved inputs on any adapter failure
+            if isinstance(exc, NotSent):
+                report["pending"] = None
+            reason = (
+                str(exc) if isinstance(exc, Review) else getattr(exc, "code", type(exc).__name__)
+            )
+            report["stop"] = reason
+            if report["pending"] or getattr(exc, "code", None):
+                report["failure"] = {
+                    "action": report["pending"],
+                    "reason": reason,
+                    "detail": str(exc)[:180],
+                    "next": "verify_before_retry" if report["pending"] else "reobserve",
+                }
+            report["review"].append(reason)
+        report["handoff"] = "codex" if report["review"] else None
+        self.checkpoint()
+        return report
+
+    def _loop(self, port):
+        r = self.report
+        game = r["game"]
+        stalls = 0
+        prior = self.ctx.get("progress_guard") if game == "wuthering" else None
+        s = port.start()
+        for _ in range(36):
+            if s.get("game") != game or any(
+                s.get(k, r[k]) != r[k] for k in ("day", "account", "version")
+            ):
+                raise Review("context_changed")
+            for err in ("network_error", "bag_full", "pending"):
+                if s.get(err):
+                    raise Review(err)
+            scene = s.get("scene")
+            r["last"] = s
+            balance = challenge = None
+            if scene == "world" and r["signin"] == "unchecked":
+                action = "open_signin"
+            elif scene == "signin" and not r["daily"]:
+                status = s.get("signin")
+                if status == "claimable":
+                    action = "claim_signin"
+                elif status in ("claimed", "absent"):
+                    r["signin"] = status
+                    action = "return_world"
+                else:
+                    raise Review("inspect_signin")
+            elif scene == "world" and not r["daily"]:
+                action = "open_daily"
+            elif scene == "daily" and not r["daily"]:
+                if r["signin"] == "unchecked":
+                    # Already on the book page, e.g. a partial replay. Do not invent a login.
+                    r["signin"] = "unverified"
+                    r["review"].append("signin_unverified")
+                action = planned_action(game, s, self.assume_points, farm=self.farm)
+                if action == "finish":
+                    r["daily"] = True
+                    action = "open_pass"
+                elif action == "challenge":
+                    if not self.plan:
+                        self.plan = select(self.ctx, external=self.external, history=self.history)
+                        if not self.plan:
+                            raise Review("no_valid_plan")
+                        r["selection"] = asdict(self.plan)
+                    cost = self.plan.cost
+                    if prior:
+                        if not progress(game, prior["view"], s):
+                            stalls = prior["units"]
+                        prior = None
+                    if stalls >= 2:
+                        raise Review("no_progress")
+                    if cost + r["spent"] > r["budget"]:
+                        raise Review("budget")
+                    if game == "genshin" and cost > 120 - s["resin_progress"]:
+                        raise Review("smaller_payment_needed")
+                    if game == "genshin" and s.get("long_term_points") is None:
+                        r["points_assumed"] = True
+                    balance = port.balance()
+                    if type(balance) is not int or balance < cost:
+                        raise Review("inspect_balance")
+                    multiplier = 1
+                    if (
+                        game == "wuthering"
+                        and self.ctx.get("double_claim") is True
+                        and self.plan.stage == GAMES[game].DEFAULT
+                        and cost == 40
+                    ):
+                        multiplier = reward_multiplier(
+                            s.get("waveplate_task_remaining"),
+                            balance,
+                            r["budget"] - r["spent"],
+                            farm=self.farm,
+                            stalled=stalls,
+                        )
+                    challenge = Challenge(self.plan.stage, cost, multiplier)
+                    if challenge.payment > min(balance, r["budget"] - r["spent"]):
+                        raise Review("budget")
+                elif game == "wuthering" and action in ("scan_tasks", "free_clear"):
+                    if action in self.free_actions:
+                        raise Review("free_task_stalled")
+                    self.free_actions.add(action)
+                elif action == "obtain_echo":
+                    if self.echo_attempted:
+                        raise Review("echo_already_attempted")
+                    self.echo_attempted = True
+                elif action not in CLAIMS:
+                    raise Review(action)
+            elif scene == "pass" and r["daily"]:
+                # Check task XP before the newly unlocked level rewards.
+                action = None
+                for key in PASS_FIELDS:
+                    status = s.get(key)
+                    if status == "claimable":
+                        action = "claim_" + key
+                        break
+                    if status not in ("claimed", "unavailable", "incomplete"):
+                        raise Review("inspect_" + key)
+                    r[key] = status
+                    if status == "incomplete":
+                        if key not in r["review"]:
+                            r["review"].append(key)
+                        if key == "battle_pass" and s.get("free_task_ready") is True:
+                            action = "complete_pass_task"
+                            break
+                if action is None:
+                    return
+                if action == "complete_pass_task" and any(
+                    e["action"] == action for e in r["events"]
+                ):
+                    raise Review("pass_task_did_not_finish")
+            else:
+                raise Review("unexpected_scene")
+            event = {"action": action}
+            r["events"].append(event)
+            if action == "challenge":
+                event.update(balance=balance, stage=challenge.stage, cost=challenge.payment)
+                if game == "wuthering":
+                    event.update(multiplier=challenge.multiplier, unit_cost=challenge.cost)
+            # A failed or interrupted action remains pending across process restarts.
+            r["pending"] = action
+            self.checkpoint()
+            result = port.perform(action, s, challenge or self.plan, balance)
+            if result.get("ack") != action:
+                raise Review("unverified_action")
+            t = result["view"]
+            if (
+                t.get("game") != game
+                or any(t.get(k, r[k]) != r[k] for k in ("account", "day", "version"))
+                or any(t.get(k) for k in ("pending", "bag_full", "network_error"))
+            ):
+                raise Review("unverified_context")
+            if action == "challenge":
+                batch = result.get("batch")
+                end_balance = result.get("balance_after")
+                paid_from = result.get("payment_balance", balance)
+                if (
+                    not isinstance(batch, str)
+                    or not batch
+                    or batch in self.batches
+                    or result.get("game") != game
+                    or result.get("stage") != self.plan.stage
+                    or result.get("clear") is not True
+                    or result.get("settled") is not True
+                    or result.get("rewards") is not True
+                    or t.get("scene") != "daily"
+                    or result.get("currency") != ("resin" if game == "genshin" else "waveplate")
+                    or type(result.get("cost")) is not int
+                    or result.get("cost") != challenge.payment
+                    or type(result.get("multiplier", 1)) is not int
+                    or result.get("multiplier", 1) != challenge.multiplier
+                    or result.get("balance_before") != balance
+                    or type(end_balance) is not int
+                    or type(paid_from) is not int
+                    or (
+                        paid_from != balance
+                        and not (
+                            game == "wuthering" and activity.payment_matches(balance, paid_from)
+                        )
+                    )
+                    or paid_from - end_balance != challenge.payment
+                ):
+                    raise Review("unverified_settlement")
+                if paid_from != balance:
+                    event["payment_balance"] = paid_from
+                self.batches.add(batch)
+                r["spent"] += challenge.payment
+                event.update(batch=batch, balance_after=end_balance, combo=result.get("combo"))
+                metric = "resin_progress" if game == "genshin" else "activity"
+                if type(t.get(metric)) is int and t[metric] < s[metric]:
+                    raise Review("progress_regressed")
+                # A double claim uses both 40-waveplate shares of the no-progress allowance.
+                stalls = 0 if progress(game, s, t) else stalls + challenge.multiplier
+                if game == "wuthering":
+                    r["progress_guard"] = {"units": stalls, "view": t} if stalls else None
+                if self.plan.kind == "artifact":
+                    # No automatic marks until the live detector has isolated this batch.
+                    event["artifacts"] = "preserved_for_review"
+                elif self.plan.kind == "echo":
+                    event["echo"] = "game_managed"
+            elif game == "wuthering" and action in ("scan_tasks", "free_clear"):
+                if t.get("scene") != "daily" or t.get("activity") != s["activity"]:
+                    raise Review("unverified_" + action)
+                if action == "free_clear":
+                    if result.get("clear") is not True or t.get("task_ready") is not True:
+                        raise Review("unverified_free_clear")
+                    event.update(cost=0, combo=result.get("combo"))
+                elif t.get("label") != "kill_gap":
+                    raise Review("unverified_task_list")
+            elif action in CLAIMS:
+                if t.get("scene") != "daily" or not advanced(action, s, t):
+                    raise Review("unverified_" + action)
+            elif action.startswith("claim_"):
+                key = action[6:]
+                if t.get(key) != "claimed" or t.get("scene") != scene:
+                    raise Review("unverified_" + action)
+            elif action == "complete_pass_task":
+                if t.get("scene") != "pass" or t.get("battle_pass") != "claimable":
+                    raise Review("unverified_pass_task")
+                r["review"].remove("battle_pass")
+            elif (
+                action == "open_signin" and result.get("unavailable") and t.get("scene") == "world"
+            ):
+                r["signin"] = "unverified"
+                r["review"].append("signin_unverified")
+            elif t.get("scene") != {
+                "open_signin": "signin",
+                "return_world": "world",
+                "open_daily": "daily",
+                "open_pass": "pass",
+            }.get(action):
+                raise Review("unverified_" + action)
+            event["verified"] = not result.get("unavailable", False)
+            r["pending"] = None
+            self.checkpoint()
+            s = t
+        raise Review("step_limit")

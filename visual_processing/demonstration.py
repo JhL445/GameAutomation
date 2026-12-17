@@ -10,11 +10,11 @@ import time
 from ext_intf.launch import LaunchError
 from ext_intf.frame_capture import _identity
 from ext_intf.feedback import validate_after
+from visual_processing.inspection import emit
 
 
 class Trace:
-    def __init__(self, directory, game, *, source, version=None, images=False):
-        self.images = images
+    def __init__(self, directory, game, *, source, version=None):
         self.directory = Path(directory)
         self.directory.mkdir(exist_ok=False, parents=True)
         self.game = game
@@ -37,6 +37,14 @@ class Trace:
                 ),
                 file=stream,
             )
+        emit(
+            "trace",
+            getattr(self, "previous", None),
+            segment=self.directory,
+            game=self.game,
+            event=kind,
+            data=data,
+        )
 
     def record(self, frame):
         import cv2
@@ -53,15 +61,13 @@ class Trace:
         if self.receipt:
             validate_after(self.receipt, self.basis, frame)
         self.count += 1
-        if not self.images:
-            self.previous = frame
-            return
         name = f"{self.count:04d}.jpg"
         ok, jpeg = cv2.imencode(".jpg", frame.pixels[:, :, :3], [cv2.IMWRITE_JPEG_QUALITY, 94])
         if not ok:
             raise LaunchError("ENCODE_FAILED", "图像编码失败。")
         with (self.directory / name).open("xb") as output:
             output.write(jpeg)
+        self.previous = frame
         self.append(
             "frame",
             file=name,
@@ -71,7 +77,6 @@ class Trace:
             dpi=frame.window.dpi,
             display_epoch=frame.window.display_epoch,
         )
-        self.previous = frame
 
     def send(self, controller, command, intent):
         if self.basis is not None or self.previous is None:
@@ -85,3 +90,31 @@ class Trace:
             raise
         self.append("receipt", **asdict(self.receipt))
         return self.receipt
+
+
+def events(path):
+    return [
+        json.loads(line)
+        for line in (Path(path) / "events.jsonl").read_text(encoding="utf8").splitlines()
+    ]
+
+
+def load_image(path, item):
+    import cv2
+    import numpy as np
+
+    file = Path(item["file"])
+    if file.name != item["file"] or file.suffix != ".jpg":
+        raise ValueError("非法训练图片路径")
+    data = (Path(path) / file).read_bytes()
+    if hashlib.sha256(data).hexdigest() != item["sha256"]:
+        raise ValueError("示范样本校验失败")
+    im = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    frame = item["frame"]
+    if "image_size" in frame and (
+        frame["client_size"] != [3840, 2160] or frame["image_size"] != [1920, 1080]
+    ):
+        raise ValueError("不支持的参考图像尺寸")
+    if im is None or list(im.shape[1::-1]) != frame.get("image_size", frame["client_size"]):
+        raise ValueError("示范样本尺寸不符")
+    return im

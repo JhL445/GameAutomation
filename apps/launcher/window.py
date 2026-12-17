@@ -15,6 +15,7 @@ from ext_intf.launch import profile_ids, save_profile
 from .art import Banner, icon, rounded_icon
 from .editor import MODES, ProfileDialog
 from .starrail import DAILY_TIP, StarRailJob, StarRailMonitor
+from .sweep import SweepJob, SweepPanel, lineup_selector
 from .theme import Combo, button, display_options, label
 
 STATES = {
@@ -124,7 +125,7 @@ class GameRow(W.QFrame):
             else f"Steam App ID  {profile.steam_app_id}"
         )
         self.display = Combo()
-        self.display.setAccessibleName(f"{self.title} · 目标显示器")
+        self.display.setAccessibleName(f"{self.title} · 自动化屏幕")
         display_options(self.display, owner.screens, profile.monitor)
         self.display.currentIndexChanged.connect(self.change_screen)
         controls = W.QWidget()
@@ -150,11 +151,11 @@ class GameRow(W.QFrame):
             W.QMessageBox.warning(self, "保存失败", str(exc))
             return
         self.p = p
-        self.owner.note(f"{self.title}  ·  已保存目标显示器：{self.display.currentText()}")
+        self.owner.note(f"{self.title}  ·  已保存自动化屏幕：{self.display.currentText()}")
         self.owner.scan()
 
     def clicked(self):
-        if self.p.game == "starrail" and self.owner.daily_job.busy:
+        if self.owner.sweep.busy or (self.p.game == "starrail" and self.owner.daily_job.busy):
             return
         if self.busy:
             self.owner.cancel(self.p.game)
@@ -180,6 +181,10 @@ class GameRow(W.QFrame):
         self.snapshot = snapshot
         state, pid = self.busy or snapshot["state"], snapshot.get("pid")
         caption, color = STATES.get(state, ("检查失败", "#ff9ea5"))
+        if state == "WRONG_DISPLAY" and any(
+            d.primary and d.device == snapshot.get("actual") for d in self.owner.screens
+        ):
+            caption, color = "主屏运行", STATES["ON_TARGET"][1]
         self.status.setText("●  " + caption)
         self.status.setStyleSheet(f"color:{color}; font-size:13px;")
         tip = status_tip(snapshot, caption)
@@ -195,16 +200,16 @@ class GameRow(W.QFrame):
                 stamp = ""
             tip += f"\n上次检查    {version['message']}    {stamp}"
         self.status.setToolTip(tip)
-        daily = self.p.game == "starrail" and self.owner.daily_job.busy
+        daily = self.owner.sweep.busy or (self.p.game == "starrail" and self.owner.daily_job.busy)
         self.edit.setEnabled(not self.busy and not daily)
         self.display.setEnabled(not self.busy and not daily)
-        self.display.setToolTip("选择下次启动使用的屏幕，保存到当前游戏配置")
+        self.display.setToolTip("仅用于自动化任务。手动启动游戏使用主屏")
         if state == "STARTING":
             title, glyph, kind = "停止等待", "", "quiet"
         elif pid:
             title, glyph, kind = "关闭", "stop", "stop"
         else:
-            title, glyph, kind = "启动", "play", "launch"
+            title, glyph, kind = "主屏启动", "play", "launch"
         self.action.setEnabled(
             bool(pid or state == "NOT_RUNNING" or state == "STARTING")
             and state != "STOPPING"
@@ -241,6 +246,10 @@ class Launcher(W.QMainWindow):
         self.pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="launcher")
         self.jobs, self.rows, self.messages = {}, {}, []
         self.daily_job = StarRailJob(self)
+        self.sweep = SweepJob(self)
+        self.sweep.changed.connect(self.daily_changed)
+        self.sweep.note.connect(self.note)
+        self.close_after_sweep = False
         self.daily_view = None
         self.close_after_daily = False
         self.daily_job.changed.connect(self.daily_changed)
@@ -260,7 +269,7 @@ class Launcher(W.QMainWindow):
         hero.setFixedHeight(140)
         main.addWidget(hero)
         intro = W.QVBoxLayout(hero)
-        intro.setContentsMargins(31, 18, 0, 20)
+        intro.setContentsMargins(31, 18, 29, 20)
         intro.setSpacing(6)
         brand = W.QHBoxLayout()
         brand.setSpacing(10)
@@ -271,6 +280,10 @@ class Launcher(W.QMainWindow):
         brand.addSpacing(4)
         brand.addWidget(label("LAUNCHER", "tag"))
         brand.addStretch()
+        self.sweep_button = button("  DEMO  一键扫荡", "play", "primary")
+        self.sweep_button.setFixedSize(184, 42)
+        self.sweep_button.clicked.connect(self.toggle_sweep)
+        brand.addWidget(self.sweep_button)
         intro.addLayout(brand)
         metrics = W.QHBoxLayout()
         metrics.setSpacing(9)
@@ -280,6 +293,8 @@ class Launcher(W.QMainWindow):
         self.screen_info = label("", "metric")
         metrics.addWidget(self.screen_info)
         metrics.addStretch()
+        self.sweep_lineup = lineup_selector(self.sweep)
+        metrics.addWidget(self.sweep_lineup, 0, Qt.AlignVCenter)
         intro.addLayout(metrics)
 
         body = W.QVBoxLayout()
@@ -308,13 +323,16 @@ class Launcher(W.QMainWindow):
         self.daily_button.clicked.connect(lambda: self.start_daily(False))
         daily = button("  任务监控", "monitor", "quiet", "查看星铁每日进度、过去七天与培养档案")
         daily.clicked.connect(self.starrail_details)
-        add = button("  添加游戏", "add", "primary")
+        add = self.add_button = button("  添加游戏", "add", "quiet")
         add.clicked.connect(lambda: self.edit())
         for b in (self.daily_button, daily, refresh, log, add):
             toolbar.addWidget(b)
         body.addSpacing(18)
         body.addLayout(toolbar)
-        body.addSpacing(17)
+        self.sweep_panel = SweepPanel()
+        body.addSpacing(10)
+        body.addWidget(self.sweep_panel)
+        body.addSpacing(7)
         table = W.QFrame()
         table.setObjectName("box")
         grid = W.QVBoxLayout(table)
@@ -327,7 +345,7 @@ class Launcher(W.QMainWindow):
             titles,
             [
                 label(t, "caption")
-                for t in ("游戏名称", "运行状态", "启动方式", "目标显示器", "           操作")
+                for t in ("游戏名称", "运行状态", "启动方式", "自动化屏幕", "           操作")
             ],
         )
         grid.addWidget(titles)
@@ -380,8 +398,21 @@ class Launcher(W.QMainWindow):
         self.daily_view.showNormal()
         self.daily_view.raise_()
 
+    def toggle_sweep(self):
+        if self.sweep.busy:
+            self.sweep.stop()
+            return
+        self.daily_job.sync_external()
+        if not self.jobs and not self.daily_job.busy:
+            self.sweep.start()
+
     def can_start_daily(self):
-        return "starrail" in self.rows and "starrail" not in self.jobs and not self.daily_job.busy
+        return (
+            not self.sweep.busy
+            and "starrail" in self.rows
+            and "starrail" not in self.jobs
+            and not self.daily_job.busy
+        )
 
     def start_daily(self, refresh_only):
         if not self.can_start_daily():
@@ -393,9 +424,16 @@ class Launcher(W.QMainWindow):
     def daily_changed(self):
         self.daily_button.setText("  任务执行中" if self.daily_job.busy else "  星铁每日")
         self.daily_button.setEnabled(self.can_start_daily())
-        row = self.rows.get("starrail")
-        if row:
+        self.sweep_lineup.setEnabled(not self.sweep.busy)
+        self.sweep_panel.render(self.sweep, self.sweep_button)
+        available = not self.jobs and not self.daily_job.busy
+        self.sweep_button.setEnabled(not self.sweep.stopping and (self.sweep.busy or available))
+        self.add_button.setEnabled(not self.sweep.busy)
+        for row in self.rows.values():
             row.update_state(row.snapshot)
+        if self.close_after_sweep and not self.sweep.busy:
+            self.close()
+            return
         if self.daily_view and self.daily_view.isVisible():
             self.daily_view.refresh()
         if self.close_after_daily and not self.daily_job.active:
@@ -427,11 +465,11 @@ class Launcher(W.QMainWindow):
             info.append(f"{'主屏' if d.primary else '副屏'}   {r - x} × {b - y}")
         self.screen_info.setText("      /      ".join(info) or "找不到显示器")
         profiles, errors = [], []
-        for game in profile_ids():
+        for game_id in profile_ids():
             try:
-                profiles.append(load_profile(game))
+                profiles.append(load_profile(game_id))
             except (OSError, LaunchError) as exc:
-                errors.append(f"{game}.yaml  {exc}")
+                errors.append(f"{game_id}.yaml  {exc}")
         while self.listing.count():
             old = self.listing.takeAt(0).widget()
             old.hide()
@@ -494,13 +532,12 @@ class Launcher(W.QMainWindow):
         game = row.p.game
         if game == "starrail":
             self.daily_job.sync_external()
-        if game in self.jobs or (game == "starrail" and self.daily_job.busy):
+        if self.sweep.busy or game in self.jobs or (game == "starrail" and self.daily_job.busy):
             return
-        manager, cancel = Manager(row.p), Event()
+        manager, cancel = Manager.for_display(row.p), Event()
         row.busy = "STOPPING" if pid else "STARTING"
         self.jobs[game] = cancel, row.busy
-        if game == "starrail":
-            self.daily_changed()
+        self.daily_changed()
         row.update_state(row.snapshot)
         self.filter_rows()
         if pid:
@@ -540,8 +577,7 @@ class Launcher(W.QMainWindow):
         if row:
             row.busy = None
             row.update_state(result if state == "ON_TARGET" else dict(state="SCANNING"))
-        if key == "starrail":
-            self.daily_changed()
+        self.daily_changed()
         text = {
             "ON_TARGET": f"游戏已运行  ·  {result.get('actual')}  ·  PID {result.get('pid')}",
             "CLOSED": "游戏进程已关闭",
@@ -558,6 +594,11 @@ class Launcher(W.QMainWindow):
         self.scan()
 
     def closeEvent(self, event):
+        if self.sweep.process:
+            self.close_after_sweep = True
+            self.sweep.stop()
+            event.ignore()
+            return
         if self.daily_job.active:
             self.close_after_daily = True
             self.daily_job.stop()

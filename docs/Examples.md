@@ -1,5 +1,22 @@
 # 四款游戏的离线示例
 
+## 从 VP 观测到 IA 控制模式
+
+在装有项目依赖的 Python 上运行 `python -B -m examples.nodes`。[示例](../examples/nodes.py)直接构造合成观测，调用真实的游戏级策略与节点定位器。没有截图、历史数据集、账号或窗口依赖。
+
+| 游戏与观测 | 进入的节点 | 控制模式 | 下一次读图 |
+|---|---|---|---|
+| 星铁 `BATTLE` | `C4.auto` | 周期 | L1 · 2 FPS |
+| 鸣潮 `FIGHT` | `C4.fight` | 连续 | L1 · 24 FPS |
+| 鸣潮 `CLEAR` 且存在宝箱方向 | `C4.seek` | 连续 | L1 · 10 FPS |
+| 鸣潮 `CLEAR` 且已有交互提示 | `C4.interact` | 事件 | L2 · 3 FPS |
+| 绝区零 `WORLD` | `daily.WORLD` | 事件 | L2 · 3 FPS |
+| 绝区零 `DONE` 且四档已领 | `daily.DONE` | 事件 | L3 · 2 FPS |
+
+同样的 `CLEAR` 在出现领取提示前后进入两个不同的节点。示例给出下次观测要求，未提交按键或支付操作。查阅[节点表](IA-Nodes.md)与[状态图](IA-States.md)可以看到对应的转移条件。
+
+## 日常与连招
+
 [返回首页](../README.md) · [实测阵容与养成决策](Teams.md) · [可运行源码](../examples/demo.py) · [接入新游戏](../CONTRIBUTING.md)
 
 在仓库根目录运行。以下命令使用合成事实和随附策略，不启动游戏、不需要账号，也不写正式 Monitor。每段示例可以单独运行。

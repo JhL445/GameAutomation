@@ -1,5 +1,7 @@
 # 原神 · 日常与养成决策
 
+[本轮验证与待测项](Development.md#genshin) · [本地控制系统](Local-Control.md) · [分级视觉处理](Visual-Levels.md)
+
 [可编辑 draw.io](Genshin-Control-Flow.drawio) · [矢量图](Genshin-Control-Flow.svg) · [游戏模块](../apps/genshin/) · [运行模拟](Field-Policy.md)
 
 ![原神本地 Agent 决策流程](Genshin-Control-Flow.png)

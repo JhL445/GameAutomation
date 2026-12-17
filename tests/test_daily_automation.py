@@ -49,6 +49,39 @@ class Planning(TestCase):
             ],
         )
 
+    def test_demo_checks_daily_first_with_frozen_default(self):
+        self.save()
+        provider = Mock()
+        args = SimpleNamespace(
+            strategy=None,
+            account="test",
+            local_only=False,
+            refresh_build=False,
+            trial=False,
+            resume_battle=None,
+            max_runs=5,
+        )
+        args.demo_default = True
+        quick = worker.prepare(args, self.root, lambda: NOW, provider)
+        args.demo_default = False
+        provider.assert_not_called()
+        self.assertEqual(quick.snapshot["selection"]["source"], "local_default")
+        self.assertEqual(
+            quick.step(obs("DAILY_TRAINING", daily(0), "build_tab")).intent, "CLOSE_DAILY"
+        )
+        self.assertNotIn("build_verified_at", quick.snapshot)
+        normal = worker.prepare(args, self.root, lambda: NOW)
+        self.assertEqual(
+            normal.step(obs("DAILY_TRAINING", daily(0), "build_tab")).intent, "OPEN_BUILD"
+        )
+
+    def test_missing_farm_file_still_has_a_reviewed_cavern(self):
+        plan, meta = planning.choose(self.root, NOW, "test", fallback=self.root / "absent.json")
+        self.assertEqual(meta["source"], "local_default")
+        self.assertEqual((plan["stage"], plan["difficulty"]), ("密伶之径·侵蚀隧洞", "VI"))
+        self.assertEqual(plan["relic_rules"], {})
+        self.assertFalse(plan["target_sets_complete"])
+
     def save(self, status="COMPLETE", **updates):
         monitor.publish(dict(self.snapshot, **updates), status, "", self.root)
         return monitor.load(self.root / "history.json")
@@ -321,6 +354,53 @@ class Interruptions(TestCase):
                     action.intent, "NETWORK_FAILURE" if scene == "NETWORK_ERROR" else "REVIEW"
                 )
                 self.assertIsNone(action.command)
+
+    def test_demo_three_fresh_pairs_before_review_no_extra_input(self):
+        task = route()
+        task.phase = "daily"
+        pairs = [obs("DAILY_TRAINING", daily(99), n=i) for i in range(1, 7)]
+        camera, processor, control = Mock(), Mock(), Mock()
+        camera.capture.side_effect = [o.frame for o in pairs]
+        processor.process = AsyncMock(side_effect=pairs)
+        listener = Mock()
+        with worker.inspection.observe_with(listener):
+            result = asyncio.run(run_task(task, camera, processor, control))
+        self.assertEqual(result.intent, "REVIEW")
+        self.assertEqual(
+            [c.kwargs["attempt"] for c in listener.call_args_list if c.args[0] == "recheck"],
+            [1, 2, 3],
+        )
+        self.assertEqual(camera.capture.call_count, 6)
+        control.perform.assert_not_called()
+
+    def test_demo_read_recovers_before_review(self):
+        task = route()
+        task.phase = "daily"
+        task.pending = ("task", 100)
+        frames = [obs("DAILY_TRAINING", daily(99 if i < 5 else 100), n=i) for i in range(1, 7)]
+        camera, processor, control = Mock(), Mock(), Mock()
+        camera.capture.side_effect = [o.frame for o in frames]
+        processor.process = AsyncMock(side_effect=frames)
+        with worker.inspection.observe_with(Mock()):
+            asyncio.run(run_task(task, camera, processor, control, max_steps=1))
+        self.assertEqual(task.snapshot["claims"], [["task", 100]])
+        control.perform.assert_called_once()
+        self.assertEqual(control.perform.call_args.args[0].frame_id, 6)
+
+    def test_milestone_animation_must_settle_before_decision(self):
+        frames = [obs("DAILY_TRAINING", daily(100, claimed=[]), n=i) for i in range(1, 6)]
+        for i, f in enumerate(frames):
+            if i < 3:
+                f.issues.append("uncertain_milestone")
+            else:
+                f.facts["milestones_claimable"] = [100]
+        camera, processor, control, task = Mock(), Mock(), Mock(), Mock()
+        camera.capture.side_effect = [o.frame for o in frames]
+        processor.process = AsyncMock(side_effect=frames)
+        task.step.return_value = Step("COMPLETE")
+        asyncio.run(run_task(task, camera, processor, control))
+        task.step.assert_called_once_with(frames[-1])
+        control.perform.assert_not_called()
 
     def test_persistent_error_after_ack_is_not_clicked_twice(self):
         frames = [

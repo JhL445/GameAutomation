@@ -1,0 +1,128 @@
+"""V2 observations use in-memory frames only. No capture, OS input or private fixtures."""
+
+import asyncio
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase, skipIf
+from unittest.mock import AsyncMock, Mock, patch
+
+from ext_intf import LaunchError
+from tests.test_visual_control import cv2, frame, np
+from visual_processing import VisualProcessor
+from visual_processing.levels import History, Perception, plan
+from visual_processing.trace import load_sample, replay
+
+
+class Requests(TestCase):
+    def test_level_selection(self):
+        fields = {"scene": 1, "mark": 1, "relic": 3}
+        self.assertEqual(plan(fields, None, ["mark", "mark"]), (1, ("mark",)))
+        self.assertEqual(plan(fields, None, ["mark", "relic"])[0], 3)
+        self.assertEqual(plan(fields, "L1", None), (1, ()))
+        for level, names in [
+            ("L0", None),
+            ("L1", ["relic"]),
+            ("L3", ["waveplate"]),
+            (None, "scene"),
+        ]:
+            with self.assertRaises(ValueError):
+                plan(fields, level, names)
+
+
+@skipIf(cv2 is None, "needs visual dependencies")
+class VisualLevels(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.frame = replace(frame(), pixels=np.zeros((1080, 1920, 4), dtype=np.uint8))
+        self.p = VisualProcessor(assets=self.root)
+
+    def test_l1_no_ocr_unknown_and_strict_projection(self):
+        with patch("visual_processing.processor.WindowsOCR", side_effect=AssertionError):
+            m = asyncio.run(self.p.metadata(self.frame, requested=["mark"]))
+        self.assertEqual(m["schema"], "gameautomation.observation.v2")
+        self.assertEqual(m["level"], "L1")
+        self.assertEqual(m["facts"], {"mark": None})
+        self.assertIn("unknown:mark", m["quality"]["issues"])
+        self.assertNotIn("temporal", m)
+        self.assertNotIn("evidence", m)
+
+    def test_history_resets_and_keeps_no_image(self):
+        h = History()
+
+        def sample(number, n, session="session"):
+            f = replace(
+                self.frame,
+                frame_id=number,
+                captured_ns=number * 1000000,
+                session_id=session,
+            )
+            return h.update(Perception(f, scene="DAILY", facts={"activity": n}))
+
+        self.assertIsNone(sample(1, 30)["scene_changed"])
+        second = sample(2, 50)
+        self.assertEqual(second["changed_fields"], ["activity"])
+        self.assertEqual(second["stable_scene_frames"], 2)
+        self.assertEqual(second["scene_duration_ms"], 1)
+        self.assertIsNone(sample(4, 50)["scene_changed"])
+        self.assertIsNone(sample(5, 50, "other")["scene_changed"])
+        self.assertLess(h.last["starrail"][5].size, 20000)
+
+    def test_other_games_stay_on_existing_paths(self):
+        other = replace(self.frame, window=replace(self.frame.window, game="genshin"))
+        with self.assertRaises(LaunchError) as ctx:
+            asyncio.run(self.p.process(other, level="L1"))
+        self.assertEqual(ctx.exception.code, "UNSUPPORTED_GAME")
+
+    def test_relic_types_and_inactive_line(self):
+        from visual_processing.levels.starrail import relic
+
+        attrs = relic(dict(main="攻击力56", active_lines=1, substats=["生命值38", "生命值4.3%"]))
+        self.assertEqual(attrs["main_stat"]["type"], "atk_flat")
+        self.assertEqual(attrs["substats"][0]["type"], "hp_flat")
+        self.assertEqual(attrs["substats"][1], dict(type="hp_pct", value=4.3, active=False))
+
+    def test_trace_roundtrip_replay_cannot_become_live(self):
+        with patch("visual_processing.levels.starrail.SceneIndex.load", return_value=None):
+            # A fixed unknown scene independent of any user model bundle.
+            with patch("visual_processing.levels.starrail.Adapter.extract", new=AsyncMock()):
+                saved = asyncio.run(
+                    self.p.metadata(self.frame, level="L1", trace_root=self.root, temporal=True)
+                )
+                path = Path(saved["trace_path"])
+                self.assertEqual(load_sample(path)[1].origin, "REPLAY")
+                self.assertTrue(asyncio.run(replay(path))["matched"])
+                with self.assertRaises(LaunchError):
+                    asyncio.run(
+                        self.p.metadata(load_sample(path)[1], level="L1", trace_root=self.root)
+                    )
+
+    def test_wuthering_observation_keeps_geometry_without_commands(self):
+        w = replace(self.frame, window=replace(self.frame.window, game="wuthering"))
+        model = Mock()
+        model.read.return_value = ("CLEAR", None)
+        model.match.return_value = False
+        with (
+            patch("visual_processing.levels.wuthering.Wuthering", return_value=model),
+            patch("visual_processing.levels.wuthering.FieldTasks"),
+            patch("visual_processing.levels.wuthering.Steps"),
+            patch(
+                "visual_processing.levels.wuthering.marker_position",
+                return_value=(425, 420),
+            ),
+        ):
+            result = asyncio.run(self.p.metadata(w, requested=["objects", "battle_state"]))
+        self.assertEqual(result["facts"], {"battle_state": "clear"})
+        self.assertEqual(result["objects"][0]["center_client"], [850, 840])
+        self.assertNotIn("command", result)
+        self.assertNotIn("intent", result)
+        self.assertFalse(result["elements"])
+
+    def test_v1_default_preserved(self):
+        proc = VisualProcessor(ocr=Mock())
+        with patch("visual_processing.processor.observe", new=AsyncMock()) as legacy:
+            asyncio.run(proc.process(self.frame, brief=True))
+            legacy.assert_awaited_once()
+            self.assertTrue(legacy.await_args.kwargs["brief"])

@@ -2,6 +2,8 @@
 
 [框架图](Framework.svg) · [接口契约](Ext-Intf.md) · [视觉处理](Visual-Processing.md) · [扩展步骤](../CONTRIBUTING.md)
 
+[开发进度](Development.md) · [状态机图集](IA-States.md) · [逐节点配置](IA-Nodes.md) · [持续观测实测](Visual-Live.md)
+
 顶层有七个并列职责。启动、版本、窗口、状态、外部接口、视觉处理和智能决策分别演进。编号用于追踪接口，03 与 04 共同构成 Ext. Intf.。反馈、安全、流和用户入口支持多个模块。阶段完成只说明已验收当前范围。
 
 | 编号 | 组件 | 阶段 | 责任边界 | 主要使用方 | 当前能力与验证 | 下一项验收 |
@@ -12,14 +14,14 @@
 | 03 | Visual Interface | 阶段完成 | 窗口帧 | VP、08 | [FrameCapture](../ext_intf/frame_capture.py)校验目标身份和尺寸 | 更多分辨率 |
 | 04 | Control Interface | 部分实现 | 单帧动作与回执 | AGENT | [受限动作](../ext_intf/control.py)与[原生助手](../ext_intf/native/InputOnce.cs) | 新按键的失焦保护 |
 | 05 | State Monitor | 部分实现 | 汇总运行与任务结果 | GUI、用户 | [星铁状态](../apps/starrail/monitor.py)、近期历史与培养快照 | 跨游戏摘要 |
-| VP | Visual Processing | 部分实现 | 将图像转为可核查的事实 | AGENT | [分游戏识别器](../visual_processing/games/)与[模型](../models/README.md) | 新版本独立样本 |
-| AGENT | Intelligent Agent | 部分实现 | 选择动作、策略与停止条件 | GUI、CLI | [星铁路线](../apps/starrail/route.py)、[绝区零](../apps/zzz/agent.py)、[动作游戏连招](Combat-Routines.md) | 陌生队伍校准 |
+| VP | Visual Processing | 部分实现 | 将图像转为可核查的事实 | AGENT | [分级 VP](Visual-Levels.md)、[未知场景与字段质量](Visual-Quality.md)、[适配器](../visual_processing/levels/)、[公开模型](../models/README.md) | 新版本独立样本 |
+| AGENT | Intelligent Agent | 部分实现 | 选择动作、策略与停止条件 | GUI、CLI | [任务与画面状态机](../apps/node_control.py)、[五款本地控制器](Local-Control.md)、[连招库](Combat-Routines.md) | 陌生队伍校准 |
 | 06 | Feedback System | 部分实现 | 核对动作后的新观测 | AGENT | [校验器](../ext_intf/feedback.py)检查时序与目标窗口 | 更多延迟场景 |
 | 07 | Safety Controller | 部分实现 | 检查显示变化与输入条件 | 03、04 | [显示状态](../ext_intf/safety.py)与焦点保护 | 热插拔和恢复 |
-| 08 | Stream Processor | 部分实现 | 限制排队与旧帧 | AGENT | [最新帧流](../ext_intf/stream.py)和[预备动作](../ext_intf/reflex.py) | 新设备延迟 |
+| 08 | Stream Processor | 部分实现 | 限制排队与旧帧 | AGENT | [持续观测](../visual_processing/stream.py)、[最新帧流](../ext_intf/stream.py)和[预备动作](../ext_intf/reflex.py) | 新设备延迟 |
 | GUI | GameAutomation Launcher | 阶段完成 | 用户配置、显示和操作入口 | 用户 | [桌面应用](../apps/launcher/window.py)与[任务面板测试](../tests/test_launcher_daily.py) | 更多游戏的任务页 |
 | CLI | 命令行与启动脚本 | 阶段完成 | 运行命令和离线示例 | 用户、脚本 | [命令行](../ext_intf/__main__.py)与[演示](Examples.md) | 更多免游戏示例 |
 
 ## 任务入口
 
-[星铁](StarRail-Control-Flow.md) · [绝区零](ZZZ-Control-Flow.md) · [原神](Genshin-Control-Flow.md) · [鸣潮](Wuthering-Control-Flow.md)。各图同时展示目标设计和已实现路径。判断实机范围时请看图下说明。
+[星铁](StarRail-Control-Flow.md) · [绝区零](ZZZ-Control-Flow.md) · [原神](Genshin-Control-Flow.md) · [鸣潮](Wuthering-Control-Flow.md) · [异环](NTE-Control-Flow.md)。各图同时展示目标设计和已实现路径。判断实机范围时请看图下说明。

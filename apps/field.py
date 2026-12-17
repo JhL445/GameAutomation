@@ -11,6 +11,7 @@ from ext_intf.feedback import validate_after
 from ext_intf.reflex import PreparedGesture
 from ext_intf.stream import LatestStream
 from visual_processing.demonstration import Trace
+from visual_processing.inspection import emit
 
 
 def sequence(combo, start=True):
@@ -29,7 +30,9 @@ def decision(step, state, game, last, now, correction=None):
     return None
 
 
-def play(profile, owner, vision, combo, folder, *, start=False, timeout=50, correction=None):
+def play(
+    profile, owner, vision, combo, folder, *, start=False, timeout=50, correction=None, extend=None
+):
     import cv2
 
     from apps.combo_library import select
@@ -50,6 +53,7 @@ def play(profile, owner, vision, combo, folder, *, start=False, timeout=50, corr
         "combo": combo.metadata(),
         "observations": [],
         "actions": [],
+        "extensions": 0,
         "verified": False,
     }
 
@@ -94,6 +98,8 @@ def play(profile, owner, vision, combo, folder, *, start=False, timeout=50, corr
                     now = f.captured_ns
                     trace.record(f)
                     trace.append("prediction", frame_id=f.frame_id, scene=state[0], slot=state[1])
+                    if state[0]:
+                        emit("field", f, model=vision, scene=state[0], slot=state[1])
                     if state[0] == "CLEAR":
                         if not receipt:
                             raise LaunchError("UNVERIFIED", "开战前已显示结算")
@@ -102,6 +108,28 @@ def play(profile, owner, vision, combo, folder, *, start=False, timeout=50, corr
                             return report
                         previous = state, now
                         continue
+                    if (
+                        scene == "END"
+                        and extend
+                        and receipt
+                        and previous
+                        and (previous[0] == state and 0 < now - previous[1] < 150_000_000)
+                    ):
+                        tail = extend(combo, state, report["extensions"])
+                        if tail:
+                            report["extensions"] += 1
+                            trace.append("extend", round=report["extensions"], steps=len(tail))
+                            emit(
+                                "recovery",
+                                f,
+                                reason="rotation_exhausted",
+                                scene=scene,
+                                attempt=report["extensions"],
+                                action="敌人仍在场，按当前槽位补招",
+                            )
+                            plan[:0] = tail
+                            scene, role, op, delay = plan[0]
+                            previous = None
                     next_input = decision(
                         plan[0],
                         state,
@@ -111,7 +139,7 @@ def play(profile, owner, vision, combo, folder, *, start=False, timeout=50, corr
                         correction,
                     )
                     if not next_input:
-                        previous = None
+                        previous = (state, now) if scene == "END" else None
                         continue
                     chosen, recover, delay = next_input
                     if prepared != chosen:

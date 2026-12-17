@@ -8,6 +8,7 @@ import math
 import re
 
 from ext_intf.control import Command
+from .honor import confirmed_gain
 from .agent import FriendSupport, ReviewDrops, Step, Task
 from .policy import ECHO, ECHO_COST, FUEL_POWER, game_day, power_step, weekly_step
 from . import FEEDBACK, _with_feedback
@@ -52,21 +53,35 @@ def plan_runs(daily, honor):
     return math.ceil(need / 40)
 
 
-def check_stage(strategy, obs, origin="侵蚀隧洞"):
+def completed_runs(battles):
+    """Count waves, including legacy journals where every settlement was one wave."""
+    return sum(b.get("runs", 1) for b in battles)
+
+
+def stage_matches(strategy, obs, origin, runs):
     f = obs.facts
-    cost = ECHO_COST if origin == ECHO else 40
-    if (
-        obs.scene != "STAGE"
-        or obs.status != "ok"
-        or f.get("origin") != origin
-        or not strategy.get("stage")
-        or f.get("stage") != strategy["stage"]
-        or not strategy.get("difficulty")
-        or f.get("difficulty") != strategy["difficulty"]
-        or f.get("runs") != 1
-        or f.get("cost") != cost
-    ):
+    return (
+        obs.scene == "STAGE"
+        and obs.status == "ok"
+        and f.get("origin") == origin
+        and bool(strategy.get("stage"))
+        and f.get("stage") == strategy["stage"]
+        and bool(strategy.get("difficulty"))
+        and f.get("difficulty") == strategy["difficulty"]
+        and type(runs) is int
+        and 1 <= runs <= (1 if origin == ECHO else 6)
+        and type(f.get("runs")) is int
+        and f["runs"] == runs
+        and type(f.get("cost")) is int
+        and f["cost"] == (ECHO_COST if origin == ECHO else 40 * runs)
+    )
+
+
+def check_stage(strategy, obs, origin="侵蚀隧洞", *, runs=1):
+    f = obs.facts
+    if not stage_matches(strategy, obs, origin, runs):
         return None
+    cost = f["cost"]
     power = f.get("power") or {}
     if not all(type(power.get(k)) is int and power[k] >= 0 for k in ("current", "cap", "reserve")):
         return None
@@ -122,6 +137,7 @@ class DailyRoute(Task):
         now=None,
         feedback_dir=FEEDBACK,
         build_first=False,
+        batch_cavern=True,
     ):
         super().__init__()
         if type(max_runs) is not int or not 0 <= max_runs <= 5 or trial and max_runs != 1:
@@ -129,6 +145,8 @@ class DailyRoute(Task):
         self.strategy = deepcopy(strategy)
         self.build_first = build_first and not trial and not refresh_only
         self.inspect_build = self.build_first or refresh_only
+        self.batch_cavern = batch_cavern and not trial and not refresh_only
+        self.expected_count = None
         self.runs = 0
         self.last_progress = None
         self.progress_after = -1
@@ -173,20 +191,32 @@ class DailyRoute(Task):
                 phase=self.phase,
                 at=self.clock().isoformat(),
                 restarts=self.snapshot["restarts"],
-                remaining_runs=self.limit - len(self.snapshot["battles"]),
+                remaining_runs=self.limit - completed_runs(self.snapshot["battles"]),
                 last_receipt=self.snapshot.get("last_receipt"),
             )
         )
 
+    def preview_review(self, obs):
+        """Evaluate a fresh observation without mutating progress or writing feedback."""
+        probe = deepcopy(self)
+        probe.feedback_dir = None
+        if probe.drops is not None:
+            probe.drops.feedback_dir = None
+        step = probe.step(obs)
+        return step.reason if step.intent == "REVIEW" else None
+
     def reenter(self):
         """Recovery never replays a click. Re-read the reward pages with the existing budget."""
         self.phase, self.pending = "entry", None
+        self.expected_count = None
         self.network_retry = True
         self.claims.clear()
         self.friend = self.drops = self.member_check = None
         self.snapshot.pop("pending_battle", None)
         self.inspect_build = self.refresh_only or (
-            self.build_first and not self.snapshot.get("build")
+            self.build_first
+            and not self.snapshot.get("build")
+            and not self.snapshot.get("build_skipped")
         )
         if self.snapshot["battles"]:
             self.final = True
@@ -258,36 +288,55 @@ class DailyRoute(Task):
             return self._click(obs, self.phase, "CLOSE_HONOR_REWARD", "dismiss")
         if obs.scene != "NAMELESS_HONOR" or obs.status != "ok":
             return self.stop("勋礼页或等级经验不明")
-        tab = f["tab"]
+        tab = f.get("tab")
+        if tab not in ("任务", "奖励"):
+            return self.stop("未确认勋礼分页")
+        key = "battle_pass" if tab == "任务" else "pass_rewards"
+        extra = self.snapshot.get("rewards")
         if self.phase == "honor" and tab == "奖励":
             return self._click(obs, "missions", "OPEN_MISSIONS", "missions_tab")
         if (self.phase == "rewards") != (tab == "奖励"):
             return self.stop("勋礼分页不匹配")
         badge = f.get("missions_badge" if tab == "任务" else "rewards_badge")
+        if type(f.get("claim_all")) is not bool or f.get("claim_active") is not f["claim_all"]:
+            return self.stop("勋礼领取按钮与状态不符")
         if self.pending:
             if self.pending[1] != tab or badge is not False or f["claim_all"]:
                 return self.stop("未确认一键领取结束")
             if tab == "任务":
                 old = self.snapshot["missions"]
-                if (
-                    f["weekly_xp"] == old["weekly_xp"]
-                    and f["xp"] == old["xp"]
-                    and f["level"] == old["level"]
-                ):
-                    return self.stop("领取后经验未变化")
+                try:
+                    gain = confirmed_gain(old, f)
+                except (KeyError, ValueError, TypeError):
+                    return self.stop("勋礼周经验与等级经验增量不符，暂停复核")
+                if extra is not None:
+                    extra["mission_xp"] = extra.get("mission_xp", 0) + gain
             elif self.pending[0] != "dismissed":
                 return self.stop("未看到勋礼奖励弹窗")
             self.snapshot["claims"].append(["honor", tab])
+            if extra is not None:
+                extra["claims"].append("claim_" + key)
+                extra["pending"] = None
             self.pending = None
         self.snapshot["missions" if tab == "任务" else "honor"] = f
         if f["claim_all"] or badge is not False:
-            if not f.get("claim_active") or badge is not True or (self.final, tab) in self.claims:
+            if (
+                f.get("claim_all") is not True
+                or f.get("claim_active") is not True
+                or badge is not True
+                or (self.final, tab) in self.claims
+            ):
                 return self.stop("勋礼可领取状态不一致，保留待复核")
+            if extra is not None:
+                extra[key] = "claimable"
+                extra["pending"] = "claim_" + key
             self.pending = ("honor", tab)
             self.claims.add((self.final, tab))
             return self._click(
                 obs, "missions" if tab == "任务" else "rewards", "CLAIM_HONOR", "claim_all"
             )
+        if extra is not None:
+            extra[key] = "claimed" if "claim_" + key in extra["claims"] else "checked"
         if tab == "任务":
             return self._click(obs, "rewards", "OPEN_REWARDS", "rewards_tab")
         if self.final or self.build_first:
@@ -296,7 +345,7 @@ class DailyRoute(Task):
                 return self.done()
             if self.trial or self.snapshot.get("resume_only"):
                 return self.stop("本轮结束，实训尚未全部核实，禁止重复挑战")
-            count = len(self.snapshot["battles"])
+            count = completed_runs(self.snapshot["battles"])
             if count >= self.limit and self.echo_expected is None:
                 return self.stop("本轮预算已用尽，每日尚未完成")
             # Only monotone counters are progress. Animated text and rollovers are not.
@@ -316,7 +365,12 @@ class DailyRoute(Task):
                     else self.no_progress + 1
                 )
                 if self.no_progress >= 2:
-                    return self.stop("连续两场无可核实进展，停止消耗")
+                    unit = (
+                        "批"
+                        if any(b.get("runs", 1) > 1 for b in self.snapshot["battles"][-2:])
+                        else "场"
+                    )
+                    return self.stop(f"连续两{unit}无可核实进展，停止消耗")
             self.last_progress = progress
             self.progress_after = count
             missions = dict(self.snapshot["missions"])
@@ -487,7 +541,7 @@ class DailyRoute(Task):
                 self.echo_expected = None
                 if complete(self.snapshot["daily"]):
                     return self.done()
-                if len(self.snapshot["battles"]) >= self.runs:
+                if completed_runs(self.snapshot["battles"]) >= self.runs:
                     return self.stop("周本次数已核实，本轮无剩余挑战预算")
             self.echo_remaining = remaining
             view = dict(
@@ -535,22 +589,50 @@ class DailyRoute(Task):
                 )
                 if type(f.get("remaining")) is not int or f["remaining"] != self.echo_remaining:
                     return self.stop("周本预览与列表的剩余次数不符")
-            payment = check_stage(expected, obs, self.origin)
-            if not payment or len(self.snapshot["battles"]) >= self.runs:
-                return self.stop("副本、难度、预算或补充来源未通过检查")
-            self.snapshot["decisions"].append(
-                dict(
-                    index=len(self.snapshot["battles"]) + 1,
-                    stage=f["stage"],
-                    difficulty=f["difficulty"],
-                    cost=f["cost"],
-                    reason="周一历战余响" if self.origin == ECHO else "补足实训或勋礼任务缺口",
+            done = completed_runs(self.snapshot["battles"])
+            remaining = min(self.runs, self.limit) - done
+            if remaining <= 0:
+                return self.stop("已无剩余挑战预算")
+            target = remaining if self.batch_cavern and self.origin == "侵蚀隧洞" else 1
+            selected = f.get("runs")
+            if not stage_matches(expected, obs, self.origin, selected):
+                return self.stop("副本、难度、挑战次数或总费用未通过检查")
+            if self.expected_count is not None and selected != self.expected_count:
+                return self.stop("挑战次数未按预期变化，未重复点击")
+            if selected != target and self.batch_cavern and self.origin == "侵蚀隧洞":
+                # Use a single verified +/- per step. Require an exact delta and total on the next frame pair.
+                delta = 1 if selected < target else -1
+                self.expected_count = selected + delta
+                self.snapshot["run_selector"] = {
+                    "current": selected,
+                    "target": target,
+                    "expected": self.expected_count,
+                }
+                return self.click(
+                    obs,
+                    "INCREASE_RUNS" if delta > 0 else "DECREASE_RUNS",
+                    "runs_more" if delta > 0 else "runs_less",
                 )
+            payment = check_stage(expected, obs, self.origin, runs=target)
+            if not payment:
+                return self.stop("副本、难度、预算或补充来源未通过检查")
+            self.expected_count = None
+            self.snapshot.pop("run_selector", None)
+            self.snapshot["decisions"].append(
+                {
+                    "index": done + 1,
+                    "runs": target,
+                    "stage": f["stage"],
+                    "difficulty": f["difficulty"],
+                    "cost": f["cost"],
+                    "reason": "周一历战余响" if self.origin == ECHO else "补足实训或勋礼任务缺口",
+                }
             )
             self.snapshot["pending_battle"] = dict(
                 stage=f["stage"],
                 difficulty=f["difficulty"],
                 origin=self.origin,
+                runs=target,
                 cost=f["cost"],
                 echo_before=self.echo_remaining,
                 before=f["power"],
@@ -587,7 +669,8 @@ class DailyRoute(Task):
             if (
                 obs.scene != "BATTLE_RESULT"
                 or not f.get("success")
-                or f.get("runs") != 1
+                or type(f.get("runs")) is not int
+                or f["runs"] != battle.get("runs", 1)
                 or not verified_cost(
                     battle["before"],
                     f.get("power") or {},

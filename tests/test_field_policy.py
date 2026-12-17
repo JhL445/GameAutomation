@@ -1,18 +1,21 @@
+from pathlib import Path
 from unittest import TestCase
 
 from apps.field_daily import run
 from apps.field_policy import GAMES, evaluate, handoff, recommendation, select
 from scripts.simulate_field import fixture
 
+ROOT = Path(__file__).resolve().parents[1] / "traces"
+
 
 class SelectionTests(TestCase):
     def test_sources(self):
         for game, p in GAMES.items():
             for scenario, source in (
-                ("local", "local_target"),
+                ("local", "daily_only"),
                 ("external", "external"),
                 ("history", "history"),
-                ("expired", "local_target"),
+                ("expired", "daily_only"),
                 ("unknown", "daily_only"),
             ):
                 with self.subTest(game=game, scenario=scenario):
@@ -23,7 +26,7 @@ class SelectionTests(TestCase):
                     self.assertTrue(r["last_daily"]["complete"])
                     self.assertEqual(
                         r["selection"]["stage"],
-                        p.DEFAULT if scenario in ("history", "unknown") else p.FARM,
+                        p.FARM if scenario == "external" else p.DEFAULT,
                     )
                     self.assertEqual(
                         [e["action"] for e in r["events"][-2:]],
@@ -48,9 +51,7 @@ class SelectionTests(TestCase):
                 ("cost", 80),
                 ("mode", "simulation"),
             ):
-                self.assertEqual(
-                    select(ctx, history=[dict(row, **{k: v})]).source, "local_target", k
-                )
+                self.assertEqual(select(ctx, history=[dict(row, **{k: v})]).source, "daily_only", k)
             self.assertEqual(select(ctx, history=[dict(row, day="2026-12-08")]).source, "history")
             ext = handoff(select(ctx))
             self.assertEqual(select(ctx, external=ext, history=[row]).source, "external")
@@ -59,12 +60,25 @@ class SelectionTests(TestCase):
             self.assertIsNone(select(dict(ctx, version="wrong")))
             self.assertIsNone(select(dict(ctx, available={row["stage"]: 80})))
 
+    def test_history_overrides_fixed_route_only_while_usable(self):
+        for game, policy in GAMES.items():
+            data = fixture(game, "external")
+            ctx = data["ctx"]
+            row = dict(data["external"], mode="production", pending=False, settled=True)
+            self.assertEqual(select(ctx, history=[row]).stage, policy.FARM)
+            self.assertEqual(select(ctx).stage, policy.DEFAULT)
+            limited = dict(ctx, available={policy.DEFAULT: 40})
+            self.assertEqual(select(limited, history=[row]).stage, policy.DEFAULT)
+            generic = dict(row, stage=policy.DEFAULT, cost=40, target=None)
+            self.assertEqual(select(dict(limited, target={}), history=[generic]).source, "history")
+            self.assertIsNone(select(dict(ctx, available={policy.FARM: row["cost"]})))
+
     def test_evidence(self):
         ctx = fixture("wuthering")["ctx"]
         t = ctx["target"]
         self.assertEqual(recommendation("wuthering", t)["stage"], "沉心域无音区")
         self.assertEqual(
-            recommendation("wuthering", dict(t, domain="余烬终课", gold=[2, 8], fillable=False))[
+            recommendation("wuthering", dict(t, domain="余烬终课", gold=[3, 46], fillable=False))[
                 "stage"
             ],
             "余烬终课",
@@ -84,9 +98,11 @@ class SelectionTests(TestCase):
 
 class DropTests(TestCase):
     def grade(self, game, changes, n=0):
-        data = fixture(game)
+        data = fixture(game, "external")
         drop = data["observations"][1]["drops"][n]
-        return evaluate(select(data["ctx"]), dict(drop, **changes), batch="sim-1")[0]
+        return evaluate(
+            select(data["ctx"], external=data["external"]), dict(drop, **changes), batch="sim-1"
+        )[0]
 
     def test_protected(self):
         g = "genshin"
@@ -110,12 +126,13 @@ class DropTests(TestCase):
         )
 
     def test_echo(self):
-        data = fixture("wuthering")
+        data = fixture("wuthering", "external")
         self.assertNotIn("drops", data["observations"][1])
         self.assertEqual(run(**data)["stop"], "finish")
         data["observations"][1]["drops"] = [{"mark": "locked"}, {"mark": "discard"}, {}]
         self.assertEqual(
-            evaluate(select(data["ctx"]), {}, batch="sim-1"), ("skip", "game_managed_echo")
+            evaluate(select(data["ctx"], external=data["external"]), {}, batch="sim-1"),
+            ("skip", "game_managed_echo"),
         )
         result = run(**data)
         self.assertEqual(result["stop"], "finish")

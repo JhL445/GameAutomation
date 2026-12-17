@@ -160,6 +160,8 @@ def run(
     mode="experiment",
     ledger=STATE / "farming",
     realtime=False,
+    check=None,
+    before_start=None,
 ):
     import cv2
     from visual_processing.weights import MODELS
@@ -191,7 +193,7 @@ def run(
         "realtime": realtime,
     }
     try:
-        play(profile, owner, folder, vision, policy, report)
+        play(profile, owner, folder, vision, policy, report, check=check, before_start=before_start)
     except Exception as exc:
         report["stop"] = getattr(exc, "code", type(exc).__name__)
         raise
@@ -203,7 +205,7 @@ def run(
     return report
 
 
-def play(profile, owner, folder, vision, policy, report):
+def play(profile, owner, folder, vision, policy, report, *, check=None, before_start=None):
     before = receipt = trace = prior = None
     last_rewards = None
     reward_attempts = 0
@@ -242,6 +244,8 @@ def play(profile, owner, folder, vision, policy, report):
         else:
             cam = stack.enter_context(FrameCapture(profile, fps=5 if policy.rotation else 4))
         while time.monotonic() < deadline:
+            if check:
+                check()
             if realtime:
                 frame, (scene, q) = cam.take(receipt.completed_ns if receipt else 0)
             else:
@@ -299,6 +303,7 @@ def play(profile, owner, folder, vision, policy, report):
                 continue
             if policy.phase == "EXIT" and scene in ("EXP_4", "CHECK_POWER"):
                 report["returned"] = True
+                report["next_ready"] = scene == "EXP_4"
                 return
             if scene == "CHECK_POWER" and policy.phase != "EXIT":
                 raise LaunchError("CHECK_POWER", "电量不足或未识别，停止且不补充")
@@ -328,6 +333,8 @@ def play(profile, owner, folder, vision, policy, report):
                 continue
             if warmed and not warmed.ready:
                 continue
+            if scene == "YIXUAN_TEAM" and before_start:
+                before_start()
             receipt = trace.send(warmed or ctrl, command, scene)
             row = {"scene": scene, "operation": op, "completed_ns": receipt.completed_ns}
             if warmed:

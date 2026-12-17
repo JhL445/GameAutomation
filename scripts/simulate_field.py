@@ -33,7 +33,7 @@ def fixture(game, scenario="local", target=None):
         if wu:
             target.update(fillable=True, echo={"domain": p.FARM, "set": p.TARGET_SET})
         else:
-            target.update(count=1, materials=[[30, 15], [12, 6], [8, 3]])
+            target.update(count=1, materials=[[20, 12], [10, 9], [4, 2]])
     base = {"game": game, "account": "example", "day": "2026-12-15"}
     ctx = dict(
         **base,
@@ -44,7 +44,7 @@ def fixture(game, scenario="local", target=None):
     )
     if scenario == "unknown":
         ctx["target"] = {}
-    stage = p.DEFAULT if scenario in ("history", "unknown", "material") else p.FARM
+    stage = p.FARM if scenario == "external" else p.DEFAULT
     kind, cost = p.STAGES[stage]
     context = dict(**base, version=p.VERSION, rules=RULES, target=p.TARGET, stage=stage, cost=cost)
     data = {"ctx": ctx, "observations": []}

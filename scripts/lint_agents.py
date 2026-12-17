@@ -64,7 +64,12 @@ def lint(root=ROOT):
                 if not target.exists():
                     errors.append(f"{name}:{number} 本地链接失效 {link}")
                 elif anchor and target.suffix == ".md" and target.is_file():
-                    if f'id="{anchor}"' not in target.read_text(encoding="utf-8-sig"):
+                    content = target.read_text(encoding="utf-8-sig")
+                    headings = {
+                        re.sub(r"\s+", "-", h.strip().lower())
+                        for h in re.findall(r"^#{1,6} +(.+)$", content, re.MULTILINE)
+                    }
+                    if f'id="{anchor}"' not in content and anchor not in headings:
                         errors.append(f"{name}:{number} 找不到显式锚点 {link}")
     if DESIGN not in docs or REGISTER not in docs:
         return errors

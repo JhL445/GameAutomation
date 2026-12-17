@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from ext_intf.launch import LaunchError
+from ext_intf.reference import is_scaled
 from ..observation import Reader, compact
 from ..visual import Region
 from .starrail_daily import daily_training, has_spinner, loading_guide
@@ -18,7 +19,7 @@ GAME_SCHEMA = "starrail.observation.v1"
 
 def check_layout(frame):
     if (
-        frame.window.client_size != (1920, 1080)
+        (frame.window.client_size != (1920, 1080) and not is_scaled(frame))
         or frame.window.window_mode != "fullscreen_like"
         or frame.pixels.shape[:2] != (1080, 1920)
     ):

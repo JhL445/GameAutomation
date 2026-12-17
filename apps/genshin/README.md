@@ -1,5 +1,7 @@
 # 原神
 
+[开发状态](../../docs/Development.md#genshin) · [任务控制](../../docs/Local-Control.md)
+
 已验证特定队伍的两档秘境难度。每日状态机使用合成观测，圣遗物筛选只给建议。
 
 [路线与战斗](agent.py) · [策略](strategy.py) · [秘境识别](../../visual_processing/games/genshin.py) · [培养页](../../visual_processing/games/training.py)

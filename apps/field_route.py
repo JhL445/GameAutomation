@@ -4,11 +4,13 @@ import time
 from dataclasses import asdict
 
 from apps import field_match
+from apps.wuthering.controller import wait_seconds as wu_wait
 from apps.combo_library import Unavailable
 from ext_intf import FrameCapture, LaunchError
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
 from visual_processing.demonstration import Trace
+from visual_processing.inspection import emit
 
 
 def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
@@ -20,7 +22,7 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
     with FrameCapture(p, fps=5) as cam, InputController(p, allow_elevation=True) as ctrl:
         for i, (scene, action) in enumerate(route):
             trace = Trace(folder / f"{i:02}", p.game, source="local", version=model.version)
-            until = time.monotonic() + 24
+            until = time.monotonic() + (wu_wait(scene) if p.game == "wuthering" else 24)
             ready = False
             last_value = None
             previous_ns = None
@@ -73,7 +75,11 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
                 if previous_ns is not None and f.captured_ns - previous_ns > 800_000_000:
                     ready = False
                 previous_ns = f.captured_ns
-                if scene == "WORLD" and action == "field_guide" and p.game == "genshin":
+                if (
+                    scene == "WORLD"
+                    and action == "field_guide"
+                    and p.game in ("genshin", "wuthering")
+                ):
                     if not ok:
                         world_since = None
                     elif world_since is None:
@@ -83,9 +89,27 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
                     ready = False
                 last_value = value
                 trace.append("prediction", expected=scene, matched=ok, value=value)
+                if ok:
+                    emit("field", f, model=model, scene=scene)
                 if not (ok and ready):
                     ready = ok
                     continue
+                if (
+                    scene == "CHEST"
+                    and p.game == "wuthering"
+                    and action in ("field_left", "field_right")
+                ):
+                    marker = model.chest(f.pixels)
+                    side = "左" if action == "field_left" else "右"
+                    details = dict(
+                        reason="chest_bearing",
+                        scene=scene,
+                        attempt=i + 1,
+                        action=f"根据宝箱方向向{side}转",
+                        marker=marker,
+                    )
+                    trace.append("recovery", **details)
+                    emit("recovery", f, **details)
                 if combat:
                     if (p.game, scene) in field_match.STAGES:
                         level = value
@@ -114,6 +138,7 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
                     time.sleep(0.65)
                 break
             else:
+                trace.append("route_timeout", scene=scene, index=i)
                 raise LaunchError("UNVERIFIED", scene)
     if decide:
         raise LaunchError("UNVERIFIED", "场景导航超过动作上限")

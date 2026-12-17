@@ -225,19 +225,25 @@ static class InputOnce {
             && a[6]=="UnityWndClass";
         bool wu = a[5].EndsWith(@"\Wuthering Waves Game\Client\Binaries\Win64\Client-Win64-Shipping.exe",StringComparison.OrdinalIgnoreCase)
             && a[6]=="UnrealWindow";
-        bool field = gen || wu;
+        bool nte = a[5].EndsWith(@"\Neverness To Everness\Client\WindowsNoEditor\HT\Binaries\Win64\HTGame.exe",StringComparison.OrdinalIgnoreCase)
+            && a[6]=="UnrealWindow";
+        bool field = gen || wu || nte;
         bool place = a[0]=="place_field", retire = a[0]=="close_field";
         bool battle = (wu && a[0]=="field_echo") || a[0]=="field_heavy" || a[0]=="field_attack" || a[0]=="field_skill" || a[0]=="field_burst"
-                || a[0]=="field_1" || a[0]=="field_2" || a[0]=="field_3" || (gen && a[0]=="field_4");
-        bool fine = gen && (a[0]=="field_fine_left" || a[0]=="field_fine_right");
+                || a[0]=="field_1" || a[0]=="field_2" || a[0]=="field_3" || ((gen || nte) && a[0]=="field_4");
+        bool fine = (gen || nte) && (a[0]=="field_fine_left" || a[0]=="field_fine_right");
         bool turn = fine || (field && (a[0]=="field_left" || a[0]=="field_right"));
-        bool local = turn || battle || a[0]=="field_guide" || a[0]=="field_map" || a[0]=="field_interact" || a[0]=="field_walk" || (gen && a[0]=="field_back");
+        bool local = turn || battle || (nte && a[0]=="nte_guide") || a[0]=="field_guide" || a[0]=="field_map" || a[0]=="field_interact" || a[0]=="field_walk" || ((gen || nte) && a[0]=="field_back");
         if (!field && (local || place || retire)) return 20;
-        if (field && !place && !retire && !local && a[0]!="focus" && a[0]!="escape" && a[0]!="reviewed_click") return 20;
+        bool railEntry = a[0]=="rail_entry_focus" && a[6]=="UnityWndClass"
+            && a[5].EndsWith(@"\Star Rail Game\StarRail.exe", StringComparison.OrdinalIgnoreCase);
+        bool entryFocus = railEntry || (nte && a[0]=="nte_entry_focus") || (wu && a[0]=="wu_entry_focus");
+        bool eventsDown = wu && a[0] == "wu_events_down";
+        if (field && !eventsDown && !entryFocus && !place && !retire && !local && a[0]!="focus" && a[0]!="escape" && a[0]!="reviewed_click") return 20;
         if (a.Length == 17 && !battle && !a[0].StartsWith("zzz_", StringComparison.Ordinal)) return 10;
-        int wheel = a[0] == "guide_down" ? -360 : a[0] == "guide_up" ? 360 : 0;
+        int wheel = eventsDown || a[0] == "guide_down" ? -360 : a[0] == "guide_up" ? 360 : 0;
         bool reviewed = a[0] == "reviewed_click" || wheel != 0;
-        bool focus = a[0] == "focus";
+        bool focus = entryFocus || a[0] == "focus";
         bool move = place || a[0] == "place_zzz", close = retire || a[0] == "close_zzz";
         bool attack = a[0] == "zzz_hold_attack";
         bool dodge = a[0] == "zzz_hold_dodge";
@@ -251,6 +257,7 @@ static class InputOnce {
         if (local) {
             switch (a[0]) {
                 case "field_left": case "field_right": case "field_fine_left": case "field_fine_right": break;
+                case "nte_guide": if (!nte) return 20; scan = 0x3B; break;
                 case "field_guide": scan = (ushort)(gen ? 0x3B : 0x3C); break;
                 case "field_map": scan = 0x32; break;
                 case "field_interact": scan = 0x21; break;
@@ -259,7 +266,7 @@ static class InputOnce {
                 case "field_3": scan = 0x04; break;
                 case "field_4": scan = 0x05; break;
                 case "field_skill": scan = 0x12; break;
-                case "field_burst": scan = (ushort)(gen ? 0x10 : 0x13); break;
+                case "field_burst": scan = (ushort)((gen || nte) ? 0x10 : 0x13); break;
                 case "field_walk": scan = 0x11; break;
                 case "field_back": scan = 0x1F; break;
                 case "field_attack": tap = true; break;
@@ -277,7 +284,12 @@ static class InputOnce {
         deadlineMs = long.Parse(a[12]);
         layout = a[13];
         int x = int.Parse(a[14]), y = int.Parse(a[15]);
-        if (wheel != 0 && (x != 448 || y != 675)) return 20;
+        if (railEntry && (width != 1920 || height != 1080)) return 20;
+        bool railUhd = width == 3840 && height == 2160 && windowClass == "UnityWndClass"
+            && String.Equals(Path.GetFileName(path), "StarRail.exe", StringComparison.OrdinalIgnoreCase);
+        int guideScale = railUhd ? 2 : 1;
+        if (wheel != 0 && (eventsDown ? (x != 260 || y != 678)
+                                     : (x != 448 * guideScale || y != 675 * guideScale))) return 20;
         if (width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height) return 10;
         if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero) return 12;
         IntPtr process = OpenProcess(close ? 0x101001u : 0x1000u, false, pid);
@@ -305,7 +317,10 @@ static class InputOnce {
             if (field) {
                 if (width!=1920 || height!=1080) return 20;
             } else if (zkey || focus || reviewed || principal.IsInRole(WindowsBuiltInRole.Administrator)) {
-                if (path.EndsWith(@"\Wuthering Waves\3.1.0.1\launcher_main.exe",StringComparison.OrdinalIgnoreCase)) {
+                if (path.EndsWith(@"\Neverness To Everness\NTELauncher\NTEGame.exe",StringComparison.OrdinalIgnoreCase)) {
+                    if (windowClass!="Qt51517QWindowOwnDC" || !((width==2240 && height==1260) || (width==1280 && height==720))) return 20;
+                    if (!focus && (a[0]!="click" || x<width*.855 || x>width*.91 || y<height*.865 || y>height*.90)) return 20;
+                } else if (path.EndsWith(@"\Wuthering Waves\3.1.0.1\launcher_main.exe",StringComparison.OrdinalIgnoreCase)) {
                     if (a[0]!="click" || !windowClass.StartsWith("HwndWrapper[launcher_main;;",StringComparison.Ordinal)
                         || width!=2289 || height!=1372 || x<1900 || x>2040 || y<1200 || y>1235) return 20;
                 } else if (path.EndsWith(@"\Zenless Zone Zero\HYP.exe", StringComparison.OrdinalIgnoreCase)) {
@@ -319,7 +334,7 @@ static class InputOnce {
                     if (zzz) {
                         if (!zkey && !focus && a[0] != "escape" && a[0] != "click" && a[0] != "reviewed_click") return 20;
                     } else if (zkey || !String.Equals(Path.GetFileName(path), "StarRail.exe", StringComparison.OrdinalIgnoreCase)) return 20;
-                    if ((zzz || focus || reviewed) && (width != 1920 || height != 1080)) return 20;
+                    if ((zzz || focus || reviewed) && !railUhd && (width != 1920 || height != 1080)) return 20;
                     if (mouse && !reviewed && (x < width*0.35 || x > width*0.65 || y < height*0.82)) return 20;
                 }
             }
@@ -328,13 +343,13 @@ static class InputOnce {
                 if (status != 13) return status;
                 if (!SetForegroundWindow(hwnd)) {
                     if (Check() != 13) return 13;
-                    if (windowClass != "Qt51517QWindowIcon") return 13;
-                    if (!SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,3)) return 13;
+                    if (!entryFocus && windowClass != "Qt51517QWindowIcon") return 13;
+                    if (!entryFocus && !SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,3)) return 13;
                     try {
-                        BringWindowToTop(hwnd);
+                        if (!entryFocus) BringWindowToTop(hwnd);
                         Thread.Sleep(200);
-                        // Only the verified HYP window's empty top strip can be used
-                        // to activate it. Never click the game or a covered window here.
+                        // Fixed empty strip on HYP or a confirmed game entry page.
+                        // Never move a game window or activate a covered point.
                         Point old, pos;
                         var title = new Point{x=left+width/2,y=top+height/80};
                         if (Check()==13 && GetAncestor(WindowFromPoint(title),2)==hwnd &&
@@ -351,7 +366,7 @@ static class InputOnce {
                                 if (GetCursorPos(out pos) && pos.x==title.x && pos.y==title.y) SetCursorPos(old.x,old.y);
                             }
                         }
-                    } finally { SetWindowPos(hwnd,new IntPtr(-2),0,0,0,0,3); }
+                    } finally { if (!entryFocus) SetWindowPos(hwnd,new IntPtr(-2),0,0,0,0,3); }
                 }
                 Thread.Sleep(100);
                 return Check();

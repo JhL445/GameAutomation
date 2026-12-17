@@ -21,6 +21,7 @@ from win32com.shell import shell, shellcon
 from .frame_capture import Frame, _geometry, _identity
 from .launch import LaunchError, Profile
 from .window_manager import WindowInfo, WindowManager
+from .reference import client_point, is_scaled
 
 
 def integrity(pid: int) -> int:
@@ -52,7 +53,7 @@ def permissions(pid: int) -> dict:
     )
 
 
-FIELD_GAMES = ("genshin", "wuthering")
+FIELD_GAMES = ("genshin", "wuthering", "nte")
 FIELD_COMBAT = (
     "field_heavy",
     "field_echo",
@@ -66,6 +67,7 @@ FIELD_COMBAT = (
 )
 FIELD_KEYS = (
     *FIELD_COMBAT,
+    "nte_guide",
     "field_left",
     "field_right",
     "field_guide",
@@ -121,7 +123,8 @@ class Command:
         ):
             raise LaunchError("STALE_FRAME", "指令与依据帧不匹配。")
         if (
-            self.operation in ("escape", "f4", "guide_down", "guide_up", *_ZZZ_KEYS, *FIELD_KEYS)
+            self.operation
+            in ("escape", "f4", "guide_down", "guide_up", "wu_events_down", *_ZZZ_KEYS, *FIELD_KEYS)
             and self.box_client is None
         ):
             return None
@@ -135,7 +138,7 @@ class Command:
         ):
             raise LaunchError("INVALID_ACTION", "指令或元素区域无效。")
         l, t, r, b = box
-        w, h = frame.window.client_size
+        w, h = getattr(frame, "reference_size", None) or frame.window.client_size
         if not (0 <= l < r <= w and 0 <= t < b <= h):
             raise LaunchError("INVALID_ACTION", "元素区域超出客户区。")
         return (l + r) // 2, (t + b) // 2
@@ -245,6 +248,9 @@ class InputController:
     def escape(self, frame: Frame) -> Receipt:
         return self._send(frame, "escape", 0, 0)
 
+    def _scaled_rail(self, frame: Frame) -> bool:
+        return self._profile.game == frame.window.game == "starrail" and is_scaled(frame)
+
     def perform(self, frame: Frame, command: Command) -> Receipt:
         """Translate one bounded decision. Existing foreground/age checks still apply."""
         point = command.point(frame)
@@ -254,12 +260,13 @@ class InputController:
             if (
                 self._profile.game not in FIELD_GAMES
                 or self._profile.game != frame.window.game
+                or (command.operation == "nte_guide" and self._profile.game != "nte")
                 or (
                     self._profile.game == "wuthering"
                     and command.operation
                     in ("field_4", "field_back", "field_fine_left", "field_fine_right")
                 )
-                or (self._profile.game == "genshin" and command.operation == "field_echo")
+                or (self._profile.game in ("genshin", "nte") and command.operation == "field_echo")
                 or frame.window.window_mode != "fullscreen_like"
                 or frame.window.client_size != (1920, 1080)
             ):
@@ -273,14 +280,23 @@ class InputController:
             ):
                 raise LaunchError("ACTION_DENIED", "仅限绝区零全屏快捷键。")
             return self._send(frame, command.operation, 0, 0)
+        if command.operation == "wu_events_down":
+            if (
+                self._profile.game != "wuthering"
+                or frame.window.game != "wuthering"
+                or frame.window.window_mode != "fullscreen_like"
+                or frame.window.client_size != (1920, 1080)
+            ):
+                raise LaunchError("ACTION_DENIED", "仅支持鸣潮全屏活动列表滚动。")
+            return self._send(frame, command.operation, 260, 678)
         if command.operation in ("guide_down", "guide_up"):
             if (
                 self._profile.game != "starrail"
                 or frame.window.window_mode != "fullscreen_like"
-                or frame.window.client_size != (1920, 1080)
+                or (frame.window.client_size != (1920, 1080) and not self._scaled_rail(frame))
             ):
                 raise LaunchError("ACTION_DENIED", "仅支持星铁全屏指南分类滚动。")
-            return self._send(frame, command.operation, 448, 675)
+            return self._send(frame, command.operation, *client_point(frame, 448, 675))
         return self.escape(frame) if command.operation == "escape" else self.f4(frame)
 
     def f4(self, frame: Frame) -> Receipt:
@@ -290,21 +306,19 @@ class InputController:
     def click(self, frame: Frame, x: int, y: int) -> Receipt:
         if type(x) is not int or type(y) is not int:
             raise ValueError("点击坐标须为客户区整数像素。")
-        frame.window.client_to_screen(x, y)
-        return self._send(frame, "click", x, y)
+        return self._send(frame, "click", *client_point(frame, x, y))
 
     def reviewed_click(self, frame: Frame, x: int, y: int) -> Receipt:
         """Single reviewed click on an approved fullscreen game layout."""
         if (
             self._profile.game not in ("starrail", "zzz", *FIELD_GAMES)
             or frame.window.window_mode != "fullscreen_like"
-            or frame.window.client_size != (1920, 1080)
+            or (frame.window.client_size != (1920, 1080) and not self._scaled_rail(frame))
         ):
             raise LaunchError("ACTION_DENIED", "示范点击只适用于已核对的全屏布局。")
         if type(x) is not int or type(y) is not int:
             raise ValueError("点击坐标须为客户区整数像素。")
-        frame.window.client_to_screen(x, y)
-        return self._send(frame, "reviewed_click", x, y)
+        return self._send(frame, "reviewed_click", *client_point(frame, x, y))
 
     def _check_target(self, frame: Frame, *, for_input: bool) -> WindowInfo:
         if frame.origin != "WGC":
@@ -352,13 +366,13 @@ class InputController:
             return target
         try:
             if via_helper:
-                is_hyp = self._profile.game == "zzz_launcher" and target.client_size in (
-                    (1280, 720),
-                    (2240, 1260),
-                )
+                is_hyp = self._profile.game in (
+                    "zzz_launcher",
+                    "nte_launcher",
+                ) and target.client_size in ((1280, 720), (2240, 1260))
                 if not is_hyp and (
                     self._profile.game not in ("starrail", "zzz", *FIELD_GAMES)
-                    or target.client_size != (1920, 1080)
+                    or (target.client_size != (1920, 1080) and not self._scaled_rail(frame))
                     or target.window_mode != "fullscreen_like"
                 ):
                     raise LaunchError("ACTION_DENIED", "焦点助手仅适用于已验证的全屏实例。")
@@ -380,8 +394,57 @@ class InputController:
             self._focus_changed_ns = time.perf_counter_ns()
 
     def _send(self, frame, action, x, y):
+        if getattr(frame, "reference_size", None) is not None and not self._scaled_rail(frame):
+            raise LaunchError("ACTION_DENIED", "此游戏尚未校准缩放后的操作。")
         current = self._check_target(frame, for_input=True)
         return self._invoke_target(frame, current, action, x, y)
+
+    def activate_nte_entry(self, frame):
+        """Activate only the uncovered fixed top strip of the NTE login screen."""
+        target = self._check_target(frame, for_input=False)
+        if (
+            self._profile.game != "nte"
+            or target.client_size != (1920, 1080)
+            or target.window_mode != "fullscreen_like"
+        ):
+            raise LaunchError("ACTION_DENIED", "异环登录页窗口不匹配")
+        if not target.is_foreground:
+            try:
+                self._invoke_target(frame, target, "nte_entry_focus", 0, 0)
+            finally:
+                self._focus_changed_ns = time.perf_counter_ns()
+
+    def activate_rail_entry(self, frame):
+        """Only after confirming the game's entry prompt on two fresh frames."""
+        target = self._check_target(frame, for_input=False)
+        if (
+            self._profile.game != "starrail"
+            or target.client_size != (1920, 1080)
+            or target.window_mode != "fullscreen_like"
+            or target.monitor != "DISPLAY2"
+        ):
+            raise LaunchError("ACTION_DENIED", "星铁登录页窗口不匹配")
+        if not target.is_foreground:
+            try:
+                return self._invoke_target(frame, target, "rail_entry_focus", 0, 0)
+            finally:
+                self._focus_changed_ns = time.perf_counter_ns()
+
+    def activate_wu_entry(self, frame):
+        """Use only after confirming the WuWa entry page on fresh frames."""
+        target = self._check_target(frame, for_input=False)
+        if (
+            self._profile.game != "wuthering"
+            or target.client_size != (1920, 1080)
+            or target.window_mode != "fullscreen_like"
+            or target.monitor != "DISPLAY2"
+        ):
+            raise LaunchError("ACTION_DENIED", "鸣潮登录页窗口不匹配")
+        if not target.is_foreground:
+            try:
+                return self._invoke_target(frame, target, "wu_entry_focus", 0, 0)
+            finally:
+                self._focus_changed_ns = time.perf_counter_ns()
 
     def manage_window(self, expected, action):
         """One narrowly scoped lifecycle operation, also checked inside the helper."""
@@ -437,6 +500,20 @@ class InputController:
                 and 1900 <= x <= 2040
                 and 1200 <= y <= 1235
             )
+            launcher = launcher or (
+                game == "nte_launcher"
+                and exe == "ntegame.exe"
+                and current.window_class == "Qt51517QWindowOwnDC"
+                and (width, height) in ((2240, 1260), (1280, 720))
+                and (
+                    action == "focus"
+                    or (
+                        action == "click"
+                        and 0.855 <= x / width <= 0.91
+                        and 0.865 <= y / height <= 0.90
+                    )
+                )
+            )
             rail = game == "starrail" and exe == "starrail.exe"
             zzz = (
                 game == "zzz"
@@ -454,6 +531,12 @@ class InputController:
                 game in FIELD_GAMES
                 and (
                     (
+                        game == "nte"
+                        and exe == "htgame.exe"
+                        and current.window_class == "UnrealWindow"
+                        and action != "field_echo"
+                    )
+                    or (
                         game == "genshin"
                         and exe == "yuanshen.exe"
                         and current.window_class == "UnityWndClass"
@@ -470,7 +553,14 @@ class InputController:
                     or (
                         current.client_size == (1920, 1080)
                         and current.window_mode == "fullscreen_like"
-                        and action in ("escape", "focus", "reviewed_click", *FIELD_KEYS)
+                        and (
+                            action in ("escape", "focus", "reviewed_click", *FIELD_KEYS)
+                            or (game == "nte" and action == "nte_entry_focus")
+                            or (
+                                game == "wuthering"
+                                and action in ("wu_entry_focus", "wu_events_down")
+                            )
+                        )
                     )
                 )
             )

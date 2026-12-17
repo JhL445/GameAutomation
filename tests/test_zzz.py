@@ -13,12 +13,12 @@ from ext_intf.control import InputController, Command
 from ext_intf.launch import Display, Window
 from ext_intf.zzz_launch import start_button
 from tests.test_visual_control import frame
-from visual_processing.demonstration import Trace
+from visual_processing.demonstration import Trace, events, load_image
 from visual_processing.games.zzz import CUES, Reading, Vision
 
 try:
     import numpy as np
-    import cv2  # noqa: F401
+    import cv2  # noqa: F401 - optional replay dependency probe
 except ImportError:
     np = None
 
@@ -38,8 +38,8 @@ class LaunchTest(unittest.TestCase):
         self.os.launch_lock.return_value = nullcontext()
         self.os.steam_executable.return_value = self.launcher
         self.os.find_pid.return_value = None
-        self.main = Display("DISPLAY1", True, (0, 0, 2560, 1440), 1)
-        self.side = Display("DISPLAY2", False, (-1920, 180, 0, 1260), 2)
+        self.main = Display("DISPLAY1", True, (0, 0, 3840, 2160), 1)
+        self.side = Display("DISPLAY2", False, (-1920, 600, 0, 1680), 2)
         self.os.displays.return_value = [self.main, self.side]
         self.manager = Manager(self.profile, self.os)
 
@@ -63,6 +63,32 @@ class LaunchTest(unittest.TestCase):
         self.os.start.assert_called_once_with(self.launcher, ["-applaunch", "4162040"])
         advance.assert_called_once()
         manage.assert_called_once_with(self.profile, 55, "place_zzz")
+
+    @patch("ext_intf.zzz_launch.advance")
+    def test_tray_launcher_wakes_once_and_waits_for_unique_window(self, advance):
+        from ext_intf.zzz_launch import launcher_profile
+
+        hyp = launcher_profile(self.profile)
+        observations = iter((88, None, 88, 88, 88, 88))
+
+        def find(path):
+            if path == hyp.executable:
+                pid = next(observations)
+                if pid is None:
+                    raise LaunchError("MULTIPLE_INSTANCES", "tray handoff")
+                return pid
+            return 55 if advance.called else None
+
+        self.os.find_pid.side_effect = find
+        self.os.find_window.side_effect = lambda pid, cls: (
+            Window(pid, self.side.bounds) if self.os.start.called else None
+        )
+        with patch("ext_intf.launch.time") as clock:
+            clock.monotonic.side_effect = range(80)
+            status = self.manager.launch()
+        self.assertEqual(status["state"], "ON_TARGET")
+        self.os.start.assert_called_once_with(hyp.executable, [])
+        advance.assert_called_once()
 
     @patch("ext_intf.zzz_launch.manage")
     def test_close_requires_matching_pid(self, manage):
@@ -144,6 +170,10 @@ class AgentTest(unittest.TestCase):
                 with self.assertRaises(LaunchError):
                     capture.record(bad)
             capture.record(f)
-            self.assertFalse(list(root.glob("*.jpg")))
+            item = events(root)[1]
+            self.assertEqual(load_image(root, item).shape[:2], (1080, 1920))
             with self.assertRaises(LaunchError):
                 capture.record(f)
+            (root / item["file"]).write_bytes(b"test")
+            with self.assertRaises(ValueError):
+                load_image(root, item)

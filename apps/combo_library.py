@@ -22,8 +22,10 @@ class Combo:
     battle: Battle
     steps: tuple
     evidence: str
-    # Experimental variants are retained for diagnostics, never for automatic selection.
+    # Experimental variants are retained for negative replay, never for automatic selection.
     approved: bool = True
+    # Optional bounded extension, gated by live combat state at every step.
+    finisher: tuple = ()
 
     def metadata(self):
         return {"id": self.id, "battle": asdict(self.battle), "evidence": self.evidence}
@@ -34,7 +36,28 @@ ASH_TEAM = ("心", "锁暝", "莉莉")
 PATROL_TEAM = ("蕾米埃尔", "菲欧妮", "维琳娜")
 HIA_TEAM = ("仪玄", "橘福福", "卢西娅")
 
+# Ordered portrait references from the reviewed NTE demo, not character names.
+NTE_TEAM = tuple(f"houdini-v1-slot-{i}" for i in range(1, 5))
+
 CATALOG = (
+    Combo(
+        "nte.clock.vi.v1",
+        Battle("nte", "1.5.14", "钟表把戏", "VI", NTE_TEAM, 1),
+        moves.HOUDINI * 2,
+        "live-verified",
+    ),
+    Combo(
+        "nte.dove.vii.v1",
+        Battle("nte", "1.5.14", "小心鸽子", "VII", NTE_TEAM, 1),
+        moves.DOVE,
+        "live-verified",
+    ),
+    Combo(
+        "nte.houdini.vi.v1",
+        Battle("nte", "1.5.14", "硬币记", "VI", NTE_TEAM, 1),
+        moves.HOUDINI,
+        "live-verified",
+    ),
     Combo(
         "genshin.ice.i.v1",
         Battle("genshin", "7.2.0", "逆悬的冰河", "冰蚀 I", ICE_TEAM, 1),
@@ -52,6 +75,7 @@ CATALOG = (
         Battle("wuthering", "3.8.0", "余烬终课", "VI/90", ASH_TEAM, 3),
         moves.ASH_VI,
         "live-verified",
+        finisher=moves.ASH_VI[-8:],
     ),
     Combo(
         "zzz.patrol.v1",

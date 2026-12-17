@@ -9,8 +9,8 @@ import time
 from .control import Receipt
 from .frame_capture import Frame, FrameCapture, _geometry, _identity
 from .launch import LaunchError
-from visual_processing.observation import Observation, observe
-from visual_processing.visual import Region, WindowsOCR
+from .observation import Observation, observe
+from .visual import Region, WindowsOCR
 
 
 def validate_after(receipt: Receipt, a: Frame, b: Frame) -> None:

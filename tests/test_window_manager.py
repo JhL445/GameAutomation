@@ -9,8 +9,8 @@ from ext_intf import LaunchError, Manager, Profile, WindowManager, windows
 from ext_intf.launch import Display, Window
 from ext_intf.window_manager import WindowSample
 
-MAIN = Display("DISPLAY1", True, (0, 0, 2560, 1440), 1)
-SIDE = Display("DISPLAY2", False, (-1920, 180, 0, 1260), 2)
+MAIN = Display("DISPLAY1", True, (0, 0, 3840, 2160), 1)
+SIDE = Display("DISPLAY2", False, (-1920, 600, 0, 1680), 2)
 GAME = Profile("starrail", Path("StarRail.exe"), "UnityWndClass", "secondary", "auto", 90)
 SAMPLE = WindowSample(
     pid=42,
@@ -44,18 +44,18 @@ class WindowManagerTest(TestCase):
         self.assertEqual(info.window_mode, "fullscreen_like")
         self.assertEqual(info.monitor, "DISPLAY2")
         self.assertEqual(info.client_size, (1920, 1080))
-        self.assertEqual(info.normalized_to_screen(0.5, 0.5), (-960, 720))
-        self.assertEqual(info.screen_to_client(-960, 720), (960, 540))
-        self.assertEqual(info.client_to_screen(960, 540), (-960, 720))
+        self.assertEqual(info.normalized_to_screen(0.5, 0.5), (-960, 1140))
+        self.assertEqual(info.screen_to_client(-960, 1140), (960, 540))
+        self.assertEqual(info.client_to_screen(960, 540), (-960, 1140))
 
     def test_edges_are_exclusive(self):
         info = self.wm.get_info()
-        self.assertEqual(info.normalized_to_screen(0, 0), (-1920, 180))
-        self.assertEqual(info.normalized_to_screen(1, 1), (-1, 1259))
+        self.assertEqual(info.normalized_to_screen(0, 0), (-1920, 600))
+        self.assertEqual(info.normalized_to_screen(1, 1), (-1, 1679))
         for method, xy in [
             (info.client_to_screen, (1920, 0)),
-            (info.screen_to_client, (-1, 1260)),
-            (info.screen_to_client, (0, 180)),
+            (info.screen_to_client, (-1, 1680)),
+            (info.screen_to_client, (0, 600)),
             (info.client_to_screen, (-1, 10)),
             (info.normalized_to_screen, (1.1, 0)),
             (info.normalized_to_screen, (0, float("nan"))),
@@ -94,7 +94,7 @@ class WindowManagerTest(TestCase):
         for area, maximized, expected in [
             ((0, 0, 0, 0), False, "unknown"),
             ((0, 0, 900, 700), False, "borderless_windowed"),
-            ((0, 0, 2560, 1400), True, "maximized"),
+            ((0, 0, 3840, 2076), True, "maximized"),
         ]:
             self.os.read_window.return_value = replace(
                 SAMPLE, client_rect=area, is_maximized=maximized

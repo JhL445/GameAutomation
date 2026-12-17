@@ -10,9 +10,9 @@ from ext_intf import LaunchError, Manager, load_profile
 from ext_intf.launch import Display, Profile, Window, select_display, window_display
 
 
-MAIN = Display("DISPLAY1", True, (0, 0, 2560, 1440), 1)
-LEFT = Display("DISPLAY2", False, (-1920, 180, 0, 1260), 2)
-THIRD = Display("DISPLAY3", False, (2560, 0, 4480, 1080), 3)
+MAIN = Display("DISPLAY1", True, (0, 0, 3840, 2160), 1)
+LEFT = Display("DISPLAY2", False, (-1920, 600, 0, 1680), 2)
+THIRD = Display("DISPLAY3", False, (3840, 0, 5760, 1080), 3)
 PROFILE = Profile("test", Path(__file__).resolve(), "UnityWndClass", "secondary", "auto", 30)
 
 
@@ -79,6 +79,36 @@ class ManagerTest(unittest.TestCase):
         m = Manager(replace(PROFILE, monitor="primary"), self.backend)
         self.assertEqual(m.launch(dry_run=True)["args"], ["-monitor", "1"])
         self.backend.start.assert_not_called()
+
+    def test_manual_has_own_primary_plan_without_mutating_automation(self):
+        p = replace(PROFILE, restore_primary_on_exit=True, unity_monitor=2)
+        self.backend.find_window.return_value = Window(123, MAIN.bounds)
+        self.assertEqual(
+            Manager.for_display(p, backend=self.backend).launch()["state"], "ON_TARGET"
+        )
+        self.backend.start.assert_called_once_with(p.executable, [])
+        self.assertEqual(Manager(p, self.backend).launch(dry_run=True)["args"], ["-monitor", "2"])
+        self.backend.watch_display_exit.assert_not_called()
+
+    def test_launch_screen_is_scoped(self):
+        profile = replace(PROFILE, monitor="primary")
+        side = Manager.for_display(profile, "secondary", self.backend)
+        self.assertEqual(side.launch(dry_run=True)["args"], ["-monitor", "2"])
+        self.assertEqual(
+            Manager.for_display(profile, backend=self.backend).launch(dry_run=True)["args"], []
+        )
+        self.assertEqual(profile.monitor, "primary")
+        self.backend.start.assert_not_called()
+
+    def test_restore_only_armed_for_owned_secondary_game(self):
+        p = replace(PROFILE, restore_primary_on_exit=True)
+        manager = Manager(p, self.backend)
+        manager.launch()
+        self.backend.watch_display_exit.assert_called_once_with(p, 42, LEFT)
+        self.backend.find_pid.return_value = 42
+        manager.launch()
+        manager.attach()
+        self.backend.watch_display_exit.assert_called_once_with(p, 42, LEFT)
 
     def test_launch_and_stability(self):
         result = self.manager.launch()

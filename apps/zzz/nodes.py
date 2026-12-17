@@ -1,4 +1,4 @@
-"""Three ZZZ submachines sharing one locator. No implicit paid route after daily."""
+"""Full ZZZ task and bounded child workflows share a visual node vocabulary."""
 
 import itertools
 
@@ -150,15 +150,26 @@ DISC = {
 
 TASKS = {
     "A1": task(
-        "选择本次任务，默认仅免费日常",
+        "完整任务入口，或独立调用子状态机",
+        full="routine",
         daily="daily",
         materials="material",
         patrol="disc",
     ),
+    "routine": task(
+        "启动并行规划，日常四档复核", STANDARD, daily_verified="select", recovery=VERIFY
+    ),
+    "select": task(
+        "冻结养成方案，核对电量", DETAIL, material="hia", disc="patrol", insufficient="refresh"
+    ),
+    "hia": task("实战模拟，核对素材与电量", STANDARD, settled="balance", recovery=VERIFY),
+    "patrol": task("区域巡防，核对新盘与电量", STANDARD, settled="balance", recovery=VERIFY),
+    "balance": task("核算剩余预算", material="hia", finished="refresh"),
+    "refresh": task("训练页双帧更新目标与状态", DETAIL, saved="A7", recovery=VERIFY),
     "daily": task("核对活跃与四档奖励", STANDARD, verified="A7", recovery=VERIFY),
     "material": task("已授权的单场素材本", STANDARD, verified="A7", recovery=VERIFY),
     "disc": task("已授权的区域巡防和新盘复核", STANDARD, verified="A7", recovery=VERIFY),
-    "A7": task("结果已复核"),
+    "A7": task("当前任务已复核"),
     "D1": task("暂停输入，检查异常", STANDARD, recheck="D2", failed="D6"),
     "D2": task(
         "只读复核，不补发动作",

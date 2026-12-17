@@ -43,7 +43,7 @@ def strip(parent, margin=0, gap=8):
 
 def columns(frame, entries):
     row = strip(frame, 22, 12)
-    for item, width in zip(entries, (0, 114, 114, 126, 150)):
+    for item, width in zip(entries, (0, 114, 114, 126, 190)):
         if width:
             item.setFixedWidth(width)
         row.addWidget(item, 0 if width else 1)
@@ -138,6 +138,11 @@ class GameRow(W.QFrame):
         self.edit.clicked.connect(lambda: owner.edit(self.p))
         actions.addStretch()
         actions.addWidget(self.action)
+        self.details = button("", "monitor", "quiet", f"查看 {self.title} 任务监控")
+        self.details.setAccessibleName(f"{self.title} 任务监控")
+        self.details.setFixedWidth(32)
+        self.details.clicked.connect(lambda: owner.game_details(self.p.game, self.title))
+        actions.addWidget(self.details)
         actions.addWidget(self.edit)
         columns(self, [name, self.status, mode, self.display, controls])
         self.update_state(dict(state="SCANNING"))
@@ -250,6 +255,7 @@ class Launcher(W.QMainWindow):
         self.sweep.changed.connect(self.daily_changed)
         self.sweep.note.connect(self.note)
         self.close_after_sweep = False
+        self.monitors = {}
         self.daily_view = None
         self.close_after_daily = False
         self.daily_job.changed.connect(self.daily_changed)
@@ -391,6 +397,16 @@ class Launcher(W.QMainWindow):
         self.message.setToolTip(message)
         self.messages.append(f"{datetime.now():%H:%M:%S}    {message}")
         self.messages = self.messages[-150:]
+
+    def game_details(self, game, title):
+        if game == "starrail":
+            return self.starrail_details()
+        from .monitor import GameMonitor
+
+        if game not in self.monitors:
+            self.monitors[game] = GameMonitor(self, game, title)
+        self.monitors[game].showNormal()
+        self.monitors[game].raise_()
 
     def starrail_details(self):
         if self.daily_view is None:

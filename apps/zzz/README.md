@@ -2,7 +2,7 @@
 
 [开发状态](../../docs/Development.md#zzz) · [任务控制](../../docs/Local-Control.md) · [画面状态机](../../docs/IA-States.md#绝区零) · [节点配置](nodes.py) · [读图策略](vision_policy.py)
 
-非战斗每日与需要电量的战斗分开调用。模拟器在已校准的预设页开始。
+[完整任务](../../docs/ZZZ-Campaign.md)由[主状态机](campaign.py)串联日常和清电量。启动时异步请求一次方案，日常后按实际电量分派素材本或巡防，退出前更新[本地培养档案](monitor.py)。仅日常和独立实验保留原有入口。
 
 [每日任务](daily.py) · [动作决策](agent.py) · [实战模拟](simulator.py) · [区域巡防](patrol.py) · [养成建议](strategy.py)
 

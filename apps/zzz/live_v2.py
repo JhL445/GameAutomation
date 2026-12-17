@@ -1,4 +1,4 @@
-"""ZZZ VP v2 -> local IA -> single-frame input. Opt-in experiment only."""
+"""ZZZ local IA, explicit full daily + farming runs and isolated experiments."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from uuid import uuid4
 
-from dataset_paths import DATASET
 from apps.menu_rewards import MenuRewards, review, rewards
 from apps.vision_events import VisionEvents
 from apps.vision_triage import Assessment, step
+from dataset_paths import DATASET
 from ext_intf import LaunchError, Manager, WindowManager, load_profile, windows
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
@@ -185,6 +185,7 @@ class Live:
             folder,
             status,
         )
+        self.campaign = None
         self.stop_at = time.monotonic() + 600
         self.after = 0
         self.focused = False
@@ -211,23 +212,24 @@ class Live:
         )
 
     def check(self):
+        if self.campaign:
+            self.campaign.check_day()
         if (self.folder / "stop").exists() or time.monotonic() >= self.stop_at:
             raise LaunchError("STOPPED", "人工停止或联测达到时限")
 
-    def run(self, vp, route, ctrl):
-        # Farming is never inferred from daily completion. The caller chooses
-        # one separate experiment, at most one paid stage per invocation.
-        agent = LocalAgent(BASE, route, budget=60 if route == "disc" else None)
-        stats = self.status.setdefault("runs", {}).setdefault(route, {"actions": []})
-        self.status["active"] = route
+    def run(self, vp, route, ctrl, *, batch=1, index=1):
+        key = route if index == 1 else f"{route}-{index}"
+        agent = LocalAgent(BASE, route, budget=60 * batch if route == "disc" else None)
+        stats = self.status.setdefault("runs", {}).setdefault(key, {"actions": []})
+        self.status["active"] = key
         self.persist()
         with (
             ThreadPoolExecutor(max_workers=1) as pool,
             ObservationStream(self.profile, vision_policy, processor=vp) as stream,
         ):
-            log = Evidence(self.folder / route, pool)
+            log = Evidence(self.folder / key, pool)
             try:
-                with (self.folder / route / "prepared.jsonl").open("xb", buffering=0) as journal:
+                with (self.folder / key / "prepared.jsonl").open("xb", buffering=0) as journal:
                     self.journal = journal
                     self.drive(agent, stats, stream, ctrl, log)
                 stats["verified"] = True
@@ -235,13 +237,42 @@ class Live:
                 self.journal = None
                 stats.update(log.finish(), replaced=stream.replaced)
                 self.persist()
+        return stats
+
+    def terminal_power(self, stream, last, stats):
+        """Read-only retries for a fading terminal screen. Never repeat the last input."""
+        from visual_processing.games.zzz_energy import pair_energy
+
+        from .submachines import stable
+
+        stream.request(vision_policy.DETAIL)
+        cutoff = last.frame.captured_ns
+        for _ in range(2):
+            self.check()
+            pair = []
+            for _ in range(2):
+                item = stream.take(after_ns=cutoff, timeout=6, max_age_ms=700)
+                o = item.observation
+                f = o.frame
+                check_window(self.owner, f)
+                if not f.input_ready or not f.window.is_foreground:
+                    raise LaunchError("NOT_FOREGROUND", "复核电量时失去焦点")
+                cutoff = f.captured_ns
+                if item.decision.kind == "accept" and o.scene == last.scene and not o.issues:
+                    pair.append(o)
+            if len(pair) == 2 and stable(*pair, "meter"):
+                power = pair_energy(*pair)
+                if power is not None:
+                    stats["meter_frames"] = [o.frame.frame_id for o in pair]
+                    return power
+        raise LaunchError("POWER_UNKNOWN", "无法确认结算后电量，停止清电")
 
     def drive(self, agent, stats, stream, ctrl, log):
         route = agent.route
         actions = stats["actions"]
         locator = agent.workflow.locator
         before = receipt = None
-        stale = 0
+        stale = meter_misses = 0
         last = None
         deadline = time.monotonic() + 130
 
@@ -327,6 +358,8 @@ class Live:
             prior = agent.previous
             proposal = agent.observe(o, loc)
             done = agent.workflow.current == "A7"
+            if self.campaign and route == "disc":
+                self.campaign.observe_patrol(agent.controller.rounds, agent.controller.history)
             handling = {"proposal": asdict(proposal) if proposal else None}
             if prior is not None and (proposal or done):
                 handling["basis"] = prior.frame.frame_id
@@ -336,6 +369,37 @@ class Live:
             if not (proposal or done):
                 log.record(item, loc, **handling)
                 continue
+            if self.campaign and route != "disc" and (done or o.scene in ("EXP_4", "YIXUAN_TEAM")):
+                from visual_processing.games.zzz_energy import pair_energy
+
+                from .disc_sweep import verify_power
+
+                value = pair_energy(prior, o)
+                if value is None and done:
+                    if route == "daily":
+                        self.campaign.run["daily"] = True
+                    value = self.terminal_power(stream, o, stats)
+                    handling["meter_frames"] = stats["meter_frames"]
+                if value is None:
+                    meter_misses += 1
+                    log.record(item, loc, error="meter_unconfirmed", **handling)
+                    if meter_misses >= 3:
+                        raise LaunchError("POWER_UNKNOWN", "出战电量无法确认")
+                    agent.previous = None
+                    continue
+                meter_misses = 0
+                if route == "material" and not done:
+                    verify_power(self.campaign.run["power"], value, 0)
+                    if value < self.campaign.run["cost"]:
+                        raise LaunchError("POWER_LOW", "素材本出战前电量不足")
+                    stats["power_before"] = value
+                else:
+                    stats["power_after"] = value
+                handling["energy"] = value
+            if self.campaign and route == "disc" and proposal and proposal.intent == "DISC_STAGE":
+                from .disc_sweep import verify_power
+
+                verify_power(self.campaign.run["power"], o.facts["power"], 0)
             # Reaching a subsequent admitted proposal requires two fresh
             # matching observations. A receipt alone is never completion.
             if receipt:
@@ -354,7 +418,8 @@ class Live:
                         menu.report["signin"] = "unverified"
                         review(menu.report, "signin_not_observed")
                     self.persist()
-                    menu.city_fund(f)
+                    if not self.campaign:
+                        menu.city_fund(f)
                     if self.status.get("probe_menus"):
                         from .menu_probe import probe
 
@@ -367,10 +432,12 @@ class Live:
                     )
                 else:
                     stats["materials"] = agent.controller.rewards
-                self.status["farm_pending"] = False
+                if not self.campaign or route == "daily":
+                    self.status["farm_pending"] = False
                 self.persist()
                 return
-            if len(actions) >= LIMIT[route]:
+            cap = LIMIT[route] * (self.campaign.limit if self.campaign and route == "disc" else 1)
+            if len(actions) >= cap:
                 raise LaunchError("ACTION_LIMIT", "动作超过联测上限")
             if route == "disc" and proposal.intent == "DISC_TRAINING":
                 from .build import SUNBRINGER
@@ -442,7 +509,63 @@ class Live:
         raise LaunchError("NO_PROGRESS", "未看到核准的下一步，未重发")
 
 
-def experiment(extra=None, *, probe_menus=False, monitor=None):
+def full_task(live, vp, ctrl, campaign):
+    from apps.sweep_routes import training
+
+    from .closing import close_tasks
+
+    live.campaign = campaign
+    status = live.status
+    daily = live.run(vp, "daily", ctrl)
+    campaign.authorize(
+        daily=status.get("daily_verified"),
+        pending=bool(status.get("pending") or rewards(status)["pending"]),
+        power=daily.get("power_after"),
+    )
+    status["plan"] = asdict(campaign.selection)
+    status["campaign"] = campaign.run
+    live.persist()
+    while campaign.workflow.current in ("hia", "patrol"):
+        live.check()
+        if campaign.workflow.current == "hia":
+            if campaign.run["rounds"] == 0:
+                w = live.owner
+                training(
+                    live.profile, (w.pid, w.hwnd, w.process_started), BASE, VERSION, live.check
+                )
+            stats = live.run(vp, "material", ctrl, index=campaign.run["rounds"] + 1)
+            campaign.settle(
+                [(stats["power_before"], stats["power_after"])], rewards=stats["materials"]
+            )
+        else:
+            stats = live.run(vp, "disc", ctrl, batch=campaign.limit)
+            campaign.settle(
+                stats["settlements"],
+                rewards=stats["marks"],
+                marks=stats["marks"],
+                review=stats["review"],
+            )
+        status["farm_pending"] = False
+        live.persist()
+    snapshot = close_tasks(live, vp, ctrl, campaign, check_window)
+    campaign.run["rewards"] = {
+        k: rewards(status)[k] for k in ("signin", "battle_pass", "pass_rewards")
+    }
+    campaign.finish(snapshot)
+
+
+def experiment(
+    extra=None,
+    *,
+    probe_menus=False,
+    monitor=None,
+    full=False,
+    account="default",
+    budget=300,
+    provider=None,
+):
+    if full and (extra or probe_menus):
+        raise ValueError("full task and standalone experiment are mutually exclusive")
     if probe_menus and extra:
         raise ValueError("menu calibration cannot farm")
     import cv2
@@ -464,7 +587,7 @@ def experiment(extra=None, *, probe_menus=False, monitor=None):
         "run_id": run_id,
         "game": "zzz",
         "version": VERSION,
-        "mode": "experiment",
+        "mode": "production" if full else "experiment",
         "extra": extra,
         "probe_menus": probe_menus,
         "executable": str(p.executable),
@@ -473,10 +596,17 @@ def experiment(extra=None, *, probe_menus=False, monitor=None):
     print("run", run_id, flush=True)
     # Build the scoped helper before the game starts loading its assets.
     with InputController(p, allow_elevation=True) as ctrl:
+        if full:
+            from .campaign import Campaign
+            from .monitor import Monitor
+
+            campaign = Campaign(Monitor(STATE, account, VERSION), budget=budget, production=True)
+            campaign.start(provider)
+            return _run_owned(manager, vp, ctrl, folder, status, campaign)
         return _run_owned(manager, vp, ctrl, folder, status)
 
 
-def _run_owned(manager, vp, ctrl, folder, status):
+def _run_owned(manager, vp, ctrl, folder, status, campaign=None):
     from datetime import datetime, timedelta, timezone
 
     from . import strategy
@@ -509,7 +639,10 @@ def _run_owned(manager, vp, ctrl, folder, status):
             dpi=w.dpi,
         )
         live = Live(p, w, folder, status)
-        live.run(vp, "daily", ctrl)
+        if campaign:
+            full_task(live, vp, ctrl, campaign)
+        else:
+            live.run(vp, "daily", ctrl)
         if extra:
             if rewards(status)["pending"]:
                 raise LaunchError("PENDING", "有未决奖励")
@@ -539,6 +672,8 @@ def _run_owned(manager, vp, ctrl, folder, status):
             code=getattr(exc, "code", type(exc).__name__),
             message=str(exc),
         )
+        if campaign:
+            campaign.stop(status["code"])
         print("review", status["code"], str(exc), flush=True)
         if not isinstance(exc, LaunchError):
             import traceback
@@ -571,7 +706,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true", required=True)
     parser.add_argument("--monitor", choices=("primary", "secondary"))
+    parser.add_argument("--account", default="default", help="Local profile alias, never a UID")
+    parser.add_argument("--budget", type=int, default=300, help="Local energy ceiling for --full")
     options = parser.add_mutually_exclusive_group()
+    options.add_argument(
+        "--full", action="store_true", help="Daily, planned farming and F2 refresh"
+    )
     options.add_argument(
         "--probe-menus",
         action="store_true",
@@ -584,4 +724,13 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     with windows.launch_lock("zzz.daily"):
-        raise SystemExit(experiment(args.extra, probe_menus=args.probe_menus, monitor=args.monitor))
+        raise SystemExit(
+            experiment(
+                args.extra,
+                probe_menus=args.probe_menus,
+                monitor=args.monitor,
+                full=args.full,
+                account=args.account,
+                budget=args.budget,
+            )
+        )

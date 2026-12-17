@@ -6,7 +6,7 @@
 
 **读图约定**　主图按任务划分。子图把任务转移和可观测画面分开，重复的 ID 代表同一状态。箭头展示主要路径，完整事件、目标、超时和重试上限见[节点表](IA-Nodes.md)。画面定位只触发控制器评估，任务切换需要核实结果。L1 / 24 表示请求 VP 以 L1 档每秒观测 24 帧。输入和存盘各有独立条件。
 
-**实现范围**　这些图按[各游戏配置](../apps/node_control.py)组织现有 Workflow 和 Locator。星铁、鸣潮的编号分组用于评审，同一画面任务可以跨组，代码仍由现有执行器调度。绝区零有三个独立的[路线控制器](../apps/zzz/submachines.py)。图中的节点覆盖不代表所有转移都经过实机验收。
+**实现范围**　这些图按[各游戏配置](../apps/node_control.py)组织现有 Workflow 和 Locator。星铁、鸣潮的编号分组用于评审，同一画面任务可以跨组，代码仍由现有执行器调度。绝区零由[主状态机](../apps/zzz/campaign.py)调度[日常与两种副本控制器](../apps/zzz/submachines.py)。图中的节点覆盖不代表所有转移都经过实机验收。
 
 ## 星铁
 
@@ -134,7 +134,7 @@
 
 ## 绝区零
 
-前三条路线是同级选项。每个 Workflow 从 A1 选择一条，经 verified 到 A7。实验入口先跑日常，仅当指定额外任务且没有未决奖励时，才新建另一个 Workflow。画面允许从 daily.DONE 进入 disc.training，不授予消耗电量的权限。04 是共用异常处理。
+[完整任务](ZZZ-Campaign.md)先执行 01 日常，同时从 Monitor 读取上次培养档案并请求一次外部决策。四档已领且没有未决奖励时核对电量，第二阶段按冻结的方案分派 02 素材或 03 驱动盘。预算不足、结算完成时转向 F2 档案更新。04 处理异常。仅日常入口不清电。
 
 [放大 SVG](hsm/ZZZ-00.svg) · [PNG](hsm/ZZZ-00.png) · [编辑 draw.io](hsm/ZZZ-00.drawio) · [节点表](IA-Nodes.md#绝区零) · [原任务流程](ZZZ-Control-Flow.md)
 
@@ -150,7 +150,7 @@
 </details>
 
 <details>
-<summary>02　素材本</summary>
+<summary>02　清电量 · 素材本</summary>
 
 [放大 SVG](hsm/ZZZ-02.svg) · [PNG](hsm/ZZZ-02.png) · [编辑 draw.io](hsm/ZZZ-02.drawio)
 
@@ -159,7 +159,7 @@
 </details>
 
 <details>
-<summary>03　驱动盘本</summary>
+<summary>03　清电量 · 驱动盘本</summary>
 
 [放大 SVG](hsm/ZZZ-03.svg) · [PNG](hsm/ZZZ-03.png) · [编辑 draw.io](hsm/ZZZ-03.drawio)
 

@@ -15,9 +15,9 @@
 | 02 | Window Manager | 阶段完成 | 客户区、DPI、模式、焦点与坐标 | 03、04、05 | [窗口快照](../ext_intf/window_manager.py)与[单元测试](../tests/test_window_manager.py) | 混合缩放新布局 |
 | 03 | Visual Interface | 阶段完成 | 窗口帧 | VP、08 | [FrameCapture](../ext_intf/frame_capture.py)校验目标身份和尺寸 | 更多分辨率 |
 | 04 | Control Interface | 部分实现 | 单帧动作与回执 | AGENT | [受限动作](../ext_intf/control.py)与[原生助手](../ext_intf/native/InputOnce.cs) | 新按键的失焦保护 |
-| 05 | State Monitor | 部分实现 | 汇总运行与任务结果 | GUI、用户 | [星铁状态](../apps/starrail/monitor.py)、近期历史与培养快照 | 跨游戏摘要 |
-| VP | Visual Processing | 部分实现 | 将图像转为可核查的事实 | AGENT | [分级 VP](Visual-Levels.md)、[未知场景与字段质量](Visual-Quality.md)、[适配器](../visual_processing/levels/)、[公开模型](../models/README.md) | 新版本独立样本 |
-| AGENT | Intelligent Agent | 部分实现 | 选择动作、策略与停止条件 | GUI、CLI | [任务与画面状态机](../apps/node_control.py)、[五款本地控制器](Local-Control.md)、[连招库](Combat-Routines.md) | 陌生队伍校准 |
+| 05 | State Monitor | 部分实现 | 汇总运行与任务结果 | GUI、用户 | [绝区零监控](../apps/zzz/monitor.py)按本地档案保存 F2 快照、计划来源和结算证据。[Launcher 详情](../apps/launcher/monitor.py)只读展示。 [星铁状态](../apps/starrail/monitor.py)、近期历史与培养快照 | 跨游戏摘要 |
+| VP | Visual Processing | 部分实现 | 将图像转为可核查的事实 | AGENT | [绝区零电量](../visual_processing/games/zzz_energy.py)核对 F2 普通电量和实战模拟单价。 [分级 VP](Visual-Levels.md)、[未知场景与字段质量](Visual-Quality.md)、[适配器](../visual_processing/levels/)、[公开模型](../models/README.md) | 新版本独立样本 |
+| AGENT | Intelligent Agent | 部分实现 | 选择动作、策略与停止条件 | GUI、CLI | [绝区零主状态机](ZZZ-Campaign.md)并行规划，日常后按预算分派副本。历史回放到达末件复核，完整实机待验。 [任务与画面状态机](../apps/node_control.py)、[五款本地控制器](Local-Control.md)、[连招库](Combat-Routines.md) | 陌生队伍校准 |
 | 06 | Feedback System | 部分实现 | 核对动作后的新观测 | AGENT | [校验器](../ext_intf/feedback.py)检查时序与目标窗口 | 更多延迟场景 |
 | 07 | Safety Controller | 部分实现 | 检查显示变化与输入条件 | 03、04 | [显示状态](../ext_intf/safety.py)与焦点保护 | 热插拔和恢复 |
 | 08 | Stream Processor | 部分实现 | 限制排队与旧帧 | AGENT | [持续观测](../visual_processing/stream.py)、[最新帧流](../ext_intf/stream.py)和[预备动作](../ext_intf/reflex.py) | 新设备延迟 |

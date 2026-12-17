@@ -115,5 +115,5 @@
   <polyline points="649.0,725.0 751.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="751.0,725.0 738.0,731.0 738.0,719.0" fill="#48647A" />
   <text x="700.0" y="714.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">再战</text>
-  <text x="44" y="832" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    disc → A7  结算、电量及本场标记全部复核后结束。仅在预算允许且明确请求时再战。</text>
+  <text x="44" y="832" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    每场回读电量与标记，预算内再战。批次结束回主状态机更新培养档案。</text>
 </svg>

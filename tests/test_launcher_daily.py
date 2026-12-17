@@ -61,6 +61,25 @@ class LauncherTest(TestCase):
             self.w.daily_job.process.waitForFinished(6000)
         self.app.processEvents()
 
+    def test_row_monitor_is_read_only_and_escapes_plan_text(self):
+        from apps.launcher.monitor import GameMonitor, zzz_html
+
+        row = self.w.rows["zzz"]
+        with patch("apps.launcher.monitor.summary", return_value="已核实") as summary:
+            row.details.click()
+            self.app.processEvents()
+            dialog = self.w.monitors["zzz"]
+            self.assertIsInstance(dialog, GameMonitor)
+            self.assertTrue(dialog.timer.isActive())
+            self.assertEqual(dialog.content.toPlainText(), "已核实")
+            self.assertEqual(summary.call_args.args[1:], ("zzz", "default"))
+            self.assertFalse(self.w.jobs)
+            dialog.hide()
+            self.assertFalse(dialog.timer.isActive())
+        html = zzz_html({"current": {"analysis": "<img src=bad>", "daily": True}})
+        self.assertNotIn("<img", html)
+        self.assertIn("已核实", html)
+
     def test_worker_can_import_numerical_dlls_before_stdin_closes(self):
         from apps.launcher import sweep
         from PyQt5.QtCore import QProcess

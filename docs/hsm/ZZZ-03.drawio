@@ -146,8 +146,8 @@
         <mxCell id="tag-48" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="再战">
           <mxGeometry x="675" y="693.0" width="50" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="tag-49" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    disc → A7  结算、电量及本场标记全部复核后结束。仅在预算允许且明确请求时再战。">
-          <mxGeometry x="44" y="810" width="828" height="27" as="geometry" />
+        <mxCell id="tag-49" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    每场回读电量与标记，预算内再战。批次结束回主状态机更新培养档案。">
+          <mxGeometry x="44" y="810" width="675" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

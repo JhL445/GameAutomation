@@ -338,8 +338,8 @@
         <mxCell id="edge-112" edge="1" parent="1" source="daily.DAILY_REWARD@3-2" target="daily.DONE@3-3" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-113" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    daily → A7  免费日常结束。日常完成不代表可自动消耗电量。">
-          <mxGeometry x="44" y="2138" width="642" height="27" as="geometry" />
+        <mxCell id="tag-113" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    完整任务向主状态机提交日常与电量证据。仅日常入口到此结束。">
+          <mxGeometry x="44" y="2138" width="621" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

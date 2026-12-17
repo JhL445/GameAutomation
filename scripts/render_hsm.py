@@ -331,7 +331,7 @@ def master(game):
         game,
         0,
         "本地 IA 主状态机",
-        "每次任务只选一条路线。默认完成免费日常即结束。清电需要另行指定素材本或驱动盘本。"
+        "一张主状态机，先清日常再按电量养成。启动时并行规划，选本、筛选与执行共用本轮方案。"
         if z
         else "先核对今天的完成证据。每批结算都返回每日复核，只有奖励和进度都确认后才结束。",
     )
@@ -343,21 +343,44 @@ def master(game):
 
     arrow = diagram.arrow
     if z:
-        box("A1", 0, 323, "A1   选择任务", "默认 daily  ·  额外任务需授权", "event")
-        box("01", 1, 148, "01   免费日常", "daily   /   400 活跃与四档奖励")
-        box("02", 1, 323, "02   素材本", "material   /   实战模拟与材料数量")
-        box("03", 1, 498, "03   驱动盘本", "disc   /   区域巡防与新盘标记")
-        box("A7", 2, 323, "A7   本次任务结束", "仅当前路线已核实", "continuous")
-        for i, ev, out in [
-            (0, "默认", "四档已领"),
-            (1, "授权素材", "材料核实"),
-            (2, "授权巡防", "掉落核实"),
-        ]:
-            y = 203 + 175 * i
-            key = f"0{i + 1}"
-            arrow("A1", key, ev, [(220, y)] if i != 1 else [], caption=(459, y - 12))
-            arrow(key, "A7", out, [(1180, y)] if i != 1 else [], caption=(939, y - 12))
-        foot = "实机实验先运行日常。有额外任务且没有未决奖励时，才新建一次任务。三条路线不会按编号依次执行。"
+        # Startup fans out. Only the local energy gate can enter either paid child.
+        box("A1", 0, 210, "启动完整任务", "读取同一档案的上次培养快照", "event")
+        box("01", 1, 137, "01   日常任务", "签到 · 400 活跃 · 四档奖励")
+        box("plan", 1, 282, "Ext Agent   /   一次规划", "养成分析 · 副本 · 筛选规则", "periodic")
+        box("select", 2, 210, "冻结本轮方案", "外部方案 → 成功历史 → 默认素材")
+        arrow("A1", "01", "启动游戏", [(220, 192)], caption=(458, 180))
+        arrow("A1", "plan", "异步请求", [(220, 337)], caption=(458, 325))
+        arrow("01", "select", "日常已核实", [(1180, 192)], caption=(940, 180))
+        arrow("plan", "select", "到期取结果", [(1100, 337)], caption=(935, 325), ports=(0, -80))
+        diagram.rect(26, 424, 1348, 405, "#F5F8FC")
+        diagram.label(56, 463, "清电量养成", 23, INK, True)
+        diagram.label(
+            1100, 463, "按冻结方案二选一。每场都核对实际扣电和产出。", 18, LINE, False, "end"
+        )
+        box("budget", 2, 567, "电量与预算", "余额、单价、上限 → 场次", "event")
+        box("02", 1, 492, "02   素材本", "实战模拟 · 材料数量")
+        box("03", 1, 642, "03   驱动盘本", "区域巡防 · 新盘逐件复核")
+        box("balance", 0, 567, "结算复核", "核对扣电 · 标记 · 剩余场次", "event")
+        box("refresh", 0, 875, "退出前刷新", "F2 特训目标与状态 · 城募复核")
+        box("archive", 1, 875, "State Monitor", "保存目标、策略来源和结果", "event")
+        box("A7", 2, 875, "结束本轮", "下次启动读取新快照", "continuous")
+        arrow("select", "budget", ports=(58, 58))
+        for key, y, label in (("02", 547, "素材"), ("03", 697, "驱动盘")):
+            arrow("budget", key, label, [(1100, y)], caption=(940, y - 12), ports=(-80, 0))
+            arrow(key, "balance", "核实产出", [(300, y)], caption=(460, y - 12), ports=(0, 80))
+        arrow("balance", "budget", "还有可用场次", [(220, 790), (1180, 790)], caption=(700, 780))
+        arrow("balance", "refresh", "批次结束", ports=(-80, -80))
+        arrow(
+            "budget",
+            "refresh",
+            "不足一场",
+            [(1260, 851), (300, 851)],
+            ports=(80, 80),
+            caption=(700, 843),
+        )
+        arrow("refresh", "archive", "新证据")
+        arrow("archive", "A7", "归档")
+        foot = "仅日常入口核实奖励后结束。完整任务不自动补电。新目标留给下轮，迟到的外部方案不改变本轮副本。"
     else:
         box("01", 0, 203, "01   入场与养成方案", "A1–A9   /   查记录、登录、冻结策略")
         box(
@@ -406,23 +429,24 @@ def master(game):
             else "战斗和寻箱同属 C4，按画面切换采样率。无音区仍需验证，声骸由游戏管理。"
         )
     # A shared handler keeps cross-cutting edges out of the normal path.
-    diagram.rect(26, 651, 1348, 215, "#FFF6F4")
-    diagram.label(56, 689, "异常处理", 23, "#A43E42", True)
+    offset = 370 if z else 0
+    diagram.rect(26, offset + 651, 1348, 215, "#FFF6F4")
+    diagram.label(56, offset + 689, "异常处理", 23, "#A43E42", True)
     diagram.label(
         1340,
-        689,
+        offset + 689,
         "所有执行中的任务都可中断。存在未决输入时禁止重发或继续消耗。",
         18,
         LINE,
         False,
         "end",
     )
-    box("interrupt", 0, 715, "中断或阻塞", "interrupted → D1    /    blocked → D4", "stop")
+    box("interrupt", 0, offset + 715, "中断或阻塞", "interrupted → D1    /    blocked → D4", "stop")
     k = "04" if z else "06"
     box(
         k,
         1,
-        715,
+        offset + 715,
         k + "   本地复核",
         "只读检查 · 至多 3 次" if z else "恢复并核对成功后返回 02",
         "stop",
@@ -430,14 +454,14 @@ def master(game):
     box(
         "D6",
         2,
-        715,
+        offset + 715,
         "停止并保留证据",
         "D6   /   等待复核" if z else "D6 → D8 → D9   /   异常归档",
         "stop",
     )
     arrow("interrupt", k, "分类处理", color="#A43E42")
     arrow(k, "D6", "无法确认", color="#A43E42")
-    diagram.save(foot, 932)
+    diagram.save(foot, offset + 932)
 
 
 def planning(g):
@@ -776,7 +800,7 @@ def zzz():
             row += ["-"] * (4 - len(row))
             rows.append(" ".join(row[::-1] if j % 8 else row))
         m.section(name, tip, rows, [" ".join(chain)], visual=True, prefix="daily.")
-    m.save("出口    daily → A7  免费日常结束。日常完成不代表可自动消耗电量。")
+    m.save("出口    完整任务向主状态机提交日常与电量证据。仅日常入口到此结束。")
     m = Map(
         "zzz",
         2,
@@ -791,9 +815,7 @@ def zzz():
         visual=True,
         prefix="material.",
     )
-    m.save(
-        "出口    material → A7  单场核实后结束。电量不足或未确认时暂停，等待新证据，不自动付费补充。"
-    )
+    m.save("出口    单场结算后回到主状态机核算预算。双帧余额或素材数量缺失时暂停。")
     m = Map(
         "zzz",
         3,
@@ -820,7 +842,7 @@ def zzz():
         visual=True,
         prefix="disc.",
     )
-    m.save("出口    disc → A7  结算、电量及本场标记全部复核后结束。仅在预算允许且明确请求时再战。")
+    m.save("出口    每场回读电量与标记，预算内再战。批次结束回主状态机更新培养档案。")
     recover("zzz")
 
 

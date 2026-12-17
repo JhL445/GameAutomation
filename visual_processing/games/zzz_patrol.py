@@ -94,7 +94,12 @@ class PatrolVision:
 
     def training(self, im):
         """Only reuse the reviewed plan when all three F2 cues still agree."""
-        if all(self.matches(im, key) for key in ("target", "complete", "stage")):
+        if not all(self.matches(im, key) for key in ("target", "complete")):
+            return None
+        # The double-drop badge moves the whole title by 34 reference pixels.
+        # Match the full name only at those two calibrated offsets.
+        title = self.templates["stage"][:, 70:224, :]
+        if self.matches(im, "stage") or score(im, (268, 264, 345, 293), title) >= 0.93:
             return {"target": "挽昼", "completed": True, "stage": "扈从与私兵"}
         return None
 

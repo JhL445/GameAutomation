@@ -12,7 +12,7 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 |---|---|---|---|
 | [星穹铁道](docs/Development.md#starrail) | [实训、勋礼与养成](docs/StarRail-Control-Flow.md) | [状态机](docs/IA-States.md#星铁) · [节点](docs/IA-Nodes.md#星铁) | 自动战斗与遗器复核已分段实测，新版节点已回放 |
 | [鸣潮](docs/Development.md#wuthering) | [日常和波片](docs/Wuthering-Control-Flow.md) | [状态机](docs/IA-States.md#鸣潮) · [节点](docs/IA-Nodes.md#鸣潮) | 覆盖材料本、宝箱方向、交互和费用确认 |
-| [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [三条路线与异常复核](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 4K 下已复核日常与菜单，素材、驱动盘分开回放 |
+| [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [状态机](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 已回放日常到巡防的分派与扣电，最后一件待复核 |
 | [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [控制器](apps/genshin/controller.py) · [读图](visual_processing/games/genshin.py) | 指定秘境实测，完整每日模拟，待迁移 |
 | [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [任务控制](apps/nte/agent.py) · [读图](visual_processing/games/nte.py) | 已实测战斗、纪念品与领取，待迁移 |
 
@@ -22,7 +22,9 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 ### 分层状态机
 
-每款游戏都有一张主图，展开子图可以查看节点、识别档位、采样率和恢复条件。星铁和鸣潮每批结算后回到每日复核。绝区零默认只做免费日常，素材本与驱动盘本需要另行选择。三款游戏共 [3 张主图和 16 张子图](docs/IA-States.md)，提供 SVG、PNG 与 draw.io 源文件。
+每款游戏都有一张主图，展开子图可以查看节点、识别档位、采样率和恢复条件。星铁和鸣潮每批结算后回到每日复核。三款游戏共 [3 张主图和 16 张子图](docs/IA-States.md)，提供 SVG、PNG 与 draw.io 源文件。
+
+绝区零由[一张主状态机](docs/IA-States.md#绝区零)串起日常与清电量两个阶段。外部 Agent 在启动时读取上次培养快照，一次给出养成分析、目标副本和筛选规则。日常完成后本地 Agent 核实电量、冻结方案并分派素材本或驱动盘本。退出前复核 F2 特训目标。Launcher 每行的监控按钮可查本地记录，详见[完整任务与 Monitor](docs/ZZZ-Campaign.md)。
 
 [星铁主图](docs/hsm/StarRail-00.svg) · [鸣潮主图](docs/hsm/Wuthering-00.svg) · [绝区零主图](docs/hsm/ZZZ-00.svg) · [102 个画面节点](docs/IA-Nodes.md) · [关键帧留存](docs/Trace-Curation.md#新实验怎样留帧)
 

@@ -318,5 +318,5 @@
   <polygon points="751.0,2053.0 738.0,2059.0 738.0,2047.0" fill="#48647A" />
   <polyline points="1001.0,2053.0 1103.0,2053.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1103.0,2053.0 1090.0,2059.0 1090.0,2047.0" fill="#48647A" />
-  <text x="44" y="2160" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    daily → A7  免费日常结束。日常完成不代表可自动消耗电量。</text>
+  <text x="44" y="2160" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    完整任务向主状态机提交日常与电量证据。仅日常入口到此结束。</text>
 </svg>

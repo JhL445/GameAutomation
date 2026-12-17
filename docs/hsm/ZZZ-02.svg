@@ -66,5 +66,5 @@
   <polygon points="297.0,385.0 310.0,379.0 310.0,391.0" fill="#48647A" />
   <polyline points="649.0,385.0 751.0,385.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="751.0,385.0 738.0,391.0 738.0,379.0" fill="#48647A" />
-  <text x="44" y="492" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    material → A7  单场核实后结束。电量不足或未确认时暂停，等待新证据，不自动付费补充。</text>
+  <text x="44" y="492" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    单场结算后回到主状态机核算预算。双帧余额或素材数量缺失时暂停。</text>
 </svg>

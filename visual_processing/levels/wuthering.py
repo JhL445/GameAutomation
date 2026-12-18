@@ -380,7 +380,7 @@ class Adapter:
         out = reader.result
         im = out.frame.pixels
         model = self.model
-        state, slot = model.read(im)
+        state, slot = reader.once("combat_state", model.read, im)
         if state:
             out.scene = state
             out.facts.update(active_slot=slot, battle_state=state.lower())
@@ -429,7 +429,7 @@ class Adapter:
         label = None
         if out.scene in ("UNKNOWN", "DAILY") and depth >= 2:
             try:
-                label = self.steps.identify(im)
+                label = reader.once("menu_label", self.steps.identify, im)
             except ValueError:
                 out.issues.append("conflicting_page_templates")
                 return

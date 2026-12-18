@@ -20,6 +20,7 @@ from visual_processing.games.zzz import POINTS
 
 from . import vision_policy as policy
 from .vision_policy import COMBAT, DETAIL, STANDARD
+from visual_processing.levels.zzz import ROLES
 
 # Names are stable IDs exposed by the existing v1 detector. Only the IA owns edges.
 DAILY = {
@@ -211,7 +212,12 @@ def classify(obs, facts, prior):
             return None
         return "daily." + scene
     if scene in policy.FAST and scene != "DISC_CHARGED":
-        return "material.fight" if facts.get("active_slot") in (1, 2, 3) else None
+        slot = facts.get("active_slot")
+        return (
+            "material.fight"
+            if type(slot) is int and 1 <= slot <= len(ROLES) and ROLES[slot - 1] == scene
+            else None
+        )
     if scene == "DISC_DETAIL":
         mark = (facts.get("disc") or {}).get("mark")
         if mark in ("discard", "lock"):

@@ -116,28 +116,40 @@
         <mxCell id="C6.leave" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;结算后关卡页&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C6.leave  ·  L2 / 3&lt;/span&gt;">
           <mxGeometry x="1103" y="528" width="250" height="86" as="geometry" />
         </mxCell>
+        <mxCell id="C7.item@next" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;本次遗器标记复核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C7.item  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="47" y="682" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="C5.marked@more" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;退出遗器详情后的结算页&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C5.marked  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="399" y="682" width="250" height="86" as="geometry" />
+        </mxCell>
         <mxCell id="B1.daily" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;实训与档位&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;B1.daily  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="682" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="C6.world" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;副本后返回世界&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C6.world  ·  L2 / 3&lt;/span&gt;">
           <mxGeometry x="1103" y="682" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="edge-41" edge="1" parent="1" source="C5.result" target="C7.item" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+        <mxCell id="edge-43" edge="1" parent="1" source="C5.result" target="C7.item" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="edge-42" edge="1" parent="1" source="C7.item" target="C5.marked" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+        <mxCell id="edge-44" edge="1" parent="1" source="C7.item" target="C5.marked" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="edge-43" edge="1" parent="1" source="C5.marked" target="C6.leave" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+        <mxCell id="edge-45" edge="1" parent="1" source="C5.marked" target="C6.leave" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="edge-44" edge="1" parent="1" source="C6.leave" target="C6.world" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.5;exitY=1.0;entryX=0.5;entryY=0.0;">
+        <mxCell id="edge-46" edge="1" parent="1" source="C6.leave" target="C6.world" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.5;exitY=1.0;entryX=0.5;entryY=0.0;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="edge-45" edge="1" parent="1" source="C6.world" target="B1.daily" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.0;exitY=0.5;entryX=1.0;entryY=0.5;">
+        <mxCell id="edge-47" edge="1" parent="1" source="C6.world" target="B1.daily" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.0;exitY=0.5;entryX=1.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-46" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    C6 → B1  回到 02。按实际结算数量扣预算，未核实动作绝不重复发送。">
+        <mxCell id="edge-48" edge="1" parent="1" source="C5.marked@more" target="C7.item@next" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.0;exitY=0.5;entryX=1.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-49" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="下一件">
+          <mxGeometry x="314" y="693.0" width="67" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-50" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    C6 → B1  回到 02。按实际结算数量扣预算，未核实动作绝不重复发送。">
           <mxGeometry x="44" y="810" width="714" height="27" as="geometry" />
         </mxCell>
       </root>

@@ -20,23 +20,25 @@ from . import vision_policy as policy
 TASKS = {
     "A1": task("同账号当日完成证据", completed="A7", needs_check="A2"),
     "A2": task(
-        "启动、复用及入场",
-        WAIT,
-        mode=PERIODIC,
-        recovery=LOAD,
-        ready="A3",
-        launch_failed="A8",
+        "并行启动游戏与养成规划", WAIT, mode=PERIODIC, recovery=LOAD, ready="B1", launch_failed="A8"
     ),
-    "A3": task("外部方案可用性", available="A4", missing="A5"),
-    "A4": task("目标副本和筛选标准", specified="A6", unavailable="A5"),
-    "A5": task("同目标成功历史或本地默认", selected="A6"),
-    "A6": task("冻结本轮策略，更新面板装备", DETAIL, snapshot="B1", target_changed="A9"),
+    "A3": task("首次选本时取本轮答复", available="A4", missing="A5", invalid="D6"),
+    "A4": task("核实目标、副本和规则", specified="A6", invalid="D6"),
+    "A5": task("匹配历史或本地保底", selected="A6", unavailable="D6"),
+    "A6": task("冻结本轮方案", frozen="B4"),
     "A7": task("无需启动", skipped="D7"),
     "A8": task("记录启动错误", recovery=STOP, logged="D6"),
-    "A9": task("新目标仅供下次使用", deferred="B1"),
+    "A9": task("新目标仅供下轮", deferred="D7"),
     "B1": task("核对实训、勋礼、签到和已领状态", DETAIL, recovery=VERIFY, checked="B2"),
-    "B2": task("核实活跃、五档和勋礼", all_verified="B3", incomplete="B4"),
-    "B3": task("保存结果", saved="D7"),
+    "B2": task("核实实训与勋礼", all_verified="B3", incomplete="A3", repeat="B4"),
+    "B3": task(
+        "核实目标、面板和六件装备",
+        DETAIL,
+        recovery=VERIFY,
+        saved="D7",
+        target_changed="A9",
+        unresolved="D6",
+    ),
     "B4": task("周一且确认剩余次数", MENU, monday_available="B5", ordinary="B6"),
     "B5": task("目标周本或已确认无需材料的首行", DETAIL, selected="B7"),
     "B6": task("按策略选普通副本", DETAIL, selected="B7"),
@@ -130,7 +132,7 @@ VIEWS = {
     "C4.auto": view("自动战斗", WAIT, "C5.result", mode=PERIODIC, recovery=WORLD),
     "C5.result": view("结算与掉落数量", DETAIL, "C7.item C5.marked C6.leave", recovery=VERIFY),
     "C7.item": view("本次遗器标记复核", DETAIL, "C5.marked", recovery=VERIFY),
-    "C5.marked": view("退出遗器详情后的结算页", DETAIL, "C6.leave", recovery=VERIFY),
+    "C5.marked": view("退出遗器详情后的结算页", DETAIL, "C7.item C6.leave", recovery=VERIFY),
     "C6.leave": view("结算后关卡页", MENU, "C6.world B1.daily", recovery=VERIFY),
     "C6.world": view("副本后返回世界", MENU, "A6.plan B1.daily B1.guide B1.phone"),
     "D1.network": view("网络错误", MENU, "A2.entry A2.world", recovery=RETRY),
@@ -182,6 +184,7 @@ def classify(obs, f, prior):
             and f.get("empty_slot") == 4
             and members[-1] is None
             and all(members[:3])
+            and len(set(members[:3])) == 3
         ):
             return "C3.vacant"
         if not all(members) or len(set(members)) != 4:

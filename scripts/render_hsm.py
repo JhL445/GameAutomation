@@ -333,7 +333,7 @@ def master(game):
         "本地 IA 主状态机",
         "一张主状态机，先清日常再按电量养成。启动时并行规划，选本、筛选与执行共用本轮方案。"
         if z
-        else "先核对今天的完成证据。每批结算都返回每日复核，只有奖励和进度都确认后才结束。",
+        else "用上轮培养快照并行规划。只在首次挑战前取答复，每批结算都回到日常复核。",
     )
 
     def box(key, col, y, title, detail, role="task"):
@@ -351,7 +351,7 @@ def master(game):
         arrow("A1", "01", "启动游戏", [(220, 192)], caption=(458, 180))
         arrow("A1", "plan", "异步请求", [(220, 337)], caption=(458, 325))
         arrow("01", "select", "日常已核实", [(1180, 192)], caption=(940, 180))
-        arrow("plan", "select", "到期取结果", [(1100, 337)], caption=(935, 325), ports=(0, -80))
+        arrow("plan", "select", "选本时取答复", [(1100, 337)], caption=(935, 325), ports=(0, -80))
         diagram.rect(26, 424, 1348, 405, "#F5F8FC")
         diagram.label(56, 463, "清电量养成", 23, INK, True)
         diagram.label(
@@ -362,14 +362,14 @@ def master(game):
         box("03", 1, 642, "03   驱动盘本", "区域巡防 · 新盘逐件复核")
         box("balance", 0, 567, "结算复核", "核对扣电 · 标记 · 剩余场次", "event")
         box("refresh", 0, 875, "退出前刷新", "F2 特训目标与状态 · 城募复核")
-        box("archive", 1, 875, "State Monitor", "保存目标、策略来源和结果", "event")
+        box("archive", 1, 875, "State Monitor", "分开保存本轮结果和下轮快照", "event")
         box("A7", 2, 875, "结束本轮", "下次启动读取新快照", "continuous")
         arrow("select", "budget", ports=(58, 58))
         for key, y, label in (("02", 547, "素材"), ("03", 697, "驱动盘")):
             arrow("budget", key, label, [(1100, y)], caption=(940, y - 12), ports=(-80, 0))
             arrow(key, "balance", "核实产出", [(300, y)], caption=(460, y - 12), ports=(0, 80))
-        arrow("balance", "budget", "还有可用场次", [(220, 790), (1180, 790)], caption=(700, 780))
-        arrow("balance", "refresh", "批次结束", ports=(-80, -80))
+        arrow("balance", "budget", "素材本还有场次", [(220, 790), (1180, 790)], caption=(700, 780))
+        arrow("balance", "refresh", "批次结束", ports=(-80, -80), caption=(80, 831))
         arrow(
             "budget",
             "refresh",
@@ -382,54 +382,96 @@ def master(game):
         arrow("archive", "A7", "归档")
         foot = "仅日常入口核实奖励后结束。完整任务不自动补电。新目标留给下轮，迟到的外部方案不改变本轮副本。"
     else:
-        box("01", 0, 203, "01   入场与养成方案", "A1–A9   /   查记录、登录、冻结策略")
+        box("start", 0, 190, "当日记录核对", "核实账号档案、游戏日和未决动作", "event")
+        box("skip", 0, 370, "跳过启动", "保留已核实的完成记录", "exit")
+        box("01", 1, 190, "01   启动与入场", "本地登录 · 核实日赠与大世界")
+        box(
+            "plan",
+            1,
+            370,
+            "Ext Agent   /   一次规划",
+            "上轮快照 → 选本与遗器规则" if rail else "上轮快照 → 材料需求与副本",
+            "periodic",
+        )
         box(
             "02",
-            1,
-            203,
+            2,
+            190,
             "02   每日与奖励复核",
-            "B1–B3   /   " + ("实训、勋礼与签到" if rail else "行迹、电台与签到"),
+            "签到 · 每日实训 · 无名勋礼" if rail else "签到 · 活跃行迹 · 先补免费任务",
         )
-        box("D7", 2, 203, "正常结束", "D7 → D9   /   归档本轮结果", "continuous")
+        arrow("start", "skip", "已核实", ports=(-80, -80))
+        arrow("start", "01", "需要执行")
+        arrow(
+            "start", "plan", "并行请求", [(300, 338), (700, 338)], caption=(492, 326), ports=(80, 0)
+        )
+        arrow("01", "02", "世界就绪")
+        diagram.rect(50, 531, 1305, 216, "#F5F8FC")
+        diagram.label(72, 571, "按任务缺口执行", 22, INK, True)
+        diagram.label(
+            915,
+            571,
+            "首次选本时冻结方案。没有及时答复就查成功历史和本地保底。",
+            18,
+            LINE,
+            False,
+            "end",
+        )
         box(
             "03",
-            0,
-            469,
+            2,
+            600,
             "03   选本与预算",
-            "B4–B8   /   " + ("周本或普通本 · 总价" if rail else "声骸或材料 · 波片"),
+            "周本优先级 · 次数 · 总价 · 来源" if rail else "已校准材料本 · 波片 · 奖励份数",
         )
         box(
             "04",
             1,
-            469,
+            600,
             "04   " + ("好友助战与自动战斗" if rail else "编队、连招与战斗"),
-            "C1–C4   /   等待结算" if rail else "team → C4   /   核对连招库",
+            "核对支援位 · 周期观察" if rail else "连招库匹配 · 战斗时连续控制",
             "event",
         )
         box(
             "05",
-            2,
-            469,
+            0,
+            600,
             "05   " + ("结算与遗器筛选" if rail else "寻找宝箱与领奖"),
-            "C5–C7   /   逐件复核、更新预算" if rail else "C4–C7   /   核费、结算或免费离场",
+            "实付次数 · 逐件复核标记" if rail else "通关提示 · 宝箱方向 · 费用复核",
             "event",
         )
-        arrow(
-            "01", "D7", "A7   当日已核实，跳过启动", [(220, 158), (1180, 158)], caption=(700, 145)
-        )
-        arrow("01", "02", "入场就绪")
-        arrow("02", "D7", "全部核实")
-        arrow("02", "03", "仍有缺口", [(630, 375), (220, 375)], caption=(460, 362), ports=(-70, 0))
+        arrow("02", "03", "仍有缺口", ports=(80, 80))
+        arrow("plan", "03", "仅取一次", [(1100, 425)], caption=(952, 412), ports=(0, -80))
         arrow("03", "04", "预算通过")
-        arrow("04", "05", "结算出现" if rail else "通关提示")
-        arrow("05", "02", "返回复核", [(1180, 412), (770, 412)], caption=(940, 398), ports=(0, 70))
+        arrow("04", "05", "结算" if rail else "通关")
+        arrow(
+            "05", "02", "返回复核剩余任务", [(26, 655), (26, 137), (1180, 137)], caption=(700, 160)
+        )
+        box(
+            "refresh",
+            2,
+            823,
+            "退出前刷新",
+            "目标 · 面板 · 六件已装备遗器" if rail else "电台复核后双帧确认目标与材料",
+        )
+        box("archive", 1, 823, "State Monitor", "分开保存本轮结果和下轮快照", "event")
+        box("D7", 0, 823, "正常结束", "新目标与状态从下次启动生效", "continuous")
+        arrow(
+            "02",
+            "refresh",
+            "日常达标",
+            [(1374, 245), (1374, 782), (1180, 782)],
+            caption=(1271, 770),
+        )
+        arrow("refresh", "archive", "已核实")
+        arrow("archive", "D7", "归档")
         foot = (
-            "网络故障仅允许重启本轮新开的实例。背包满或费用不明时停止消耗。"
+            "星铁   /   网络故障仅重启本轮自启实例。遗器标记只认逐件回读，目标变更不会带入旧装备。"
             if rail
-            else "战斗和寻箱同属 C4，按画面切换采样率。无音区仍需验证，声骸由游戏管理。"
+            else "鸣潮   /   波片与日常合并执行。声骸由游戏管理，无音区只保留规划分支。电台至培养页仍待连续实机验证。"
         )
     # A shared handler keeps cross-cutting edges out of the normal path.
-    offset = 370 if z else 0
+    offset = 370 if z else 325
     diagram.rect(26, offset + 651, 1348, 215, "#FFF6F4")
     diagram.label(56, offset + 689, "异常处理", 23, "#A43E42", True)
     diagram.label(
@@ -469,23 +511,14 @@ def planning(g):
     m = Map(
         g,
         1,
-        "01   入场与养成方案",
-        "同一游戏日有完整证据才跳过。外部方案缺席时优先查同目标成功历史，再用本地默认。",
+        "01   启动与并行规划",
+        "A2 读取上次 Monitor 快照并发起一次规划请求。登录和每日不等待答复，首次选本时再核实。",
     )
     m.section(
-        "任务分支",
-        "A6 冻结本轮方案。新目标只影响下一轮。",
-        ["A1 A2 A3 A4", "A7 A8 A5 A6", "D7@out D6@out B1@out A9"],
-        [
-            "A1 A2:需核对 A3:就绪 A4:有方案 A6:指定",
-            "A3 A5:缺席 A6:已选",
-            "A2 A8:失败 D6@out",
-            "A1 A7:已完成 D7@out",
-            "A6 A9:目标变更 B1@out",
-        ],
-    )
-    m.arrow(
-        "A6", "B1@out", "目标未变", [(1148, 462), (876, 462)], caption=(1012, 451), ports=(-80, 0)
+        "启动检查",
+        "已完成则保留归档。已知未决输入先转复核，禁止重发。",
+        ["A1 A2 B1@out", "A7 A8 D6@out", "D7@out"],
+        ["A1 A2:需核对 B1@out:已就绪", "A2 A8:失败 D6@out", "A1 A7:已完成 D7@out"],
     )
     m.section(
         "入场画面",
@@ -494,19 +527,8 @@ def planning(g):
         ["A2.entry " + ("A2.supply" if rail else "A2.monthly") + " A2.gift A2.world"],
         visual=True,
     )
-    m.section(
-        "培养目标",
-        "读到面板后，交给任务层核对目标和策略。",
-        ["A2.world@r A6.plan A6.character A6.equipped"]
-        if rail
-        else ["A2.world@r A6.target B1.daily"],
-        ["A2.world@r A6.plan A6.character A6.equipped"]
-        if rail
-        else ["A2.world@r A6.target B1.daily"],
-        visual=True,
-    )
     m.save(
-        "出口    B1 → 02  每日复核      /      D7 → 正常结束      /      D6 → 记录异常。A4 无法指定时也会转入 A5。"
+        "出口    B1 → 02  日常复核     /     A3 → 03  首次需要挑战时才取答复     /     D6  记录异常。"
     )
 
 
@@ -519,13 +541,23 @@ def daily(g):
         "每次返回都重新核实活动、任务和奖励。没有签到活动时跳过，未读清时保留未知。",
     )
     m.section(
-        "任务分支",
-        "保存后结束，未完成才转入选本。" if rail else "可补齐时先回 B1 复核，再决定是否消耗波片。",
-        ["B1 B2 B3 D7@out", "- B4@out"]
-        if rail
-        else ["B1 B2 B3 D7@out", "- B4@out B2@again B1@again"],
-        ["B1 B2:已查 B3:已完成 D7@out", "B2 B4@out:有缺口"]
-        + ([] if rail else ["B2@again B1@again:可补齐"]),
+        "任务与刷新",
+        "B2 首次有缺口进入 A3。已有冻结方案才可直接回到 B4。",
+        [
+            "B1 B2 B3 D7@out",
+            "B4@out A3@out A9 D7@new",
+            "- - D6@out B3@r" if rail else "B2@free B1@again D6@out B3@r",
+        ],
+        [
+            "B1 B2:已查 B3:达标 D7@out:已刷新",
+            "B2 A3@out:首次缺口",
+            "B3 A9:目标变化 D7@new:下轮生效",
+            "B3@r D6@out:无法核实",
+        ]
+        + ([] if rail else ["B2@free B1@again:免费补齐"]),
+    )
+    m.arrow(
+        "B2", "B4@out", "已有方案", [(426, 329), (172, 329)], caption=(300, 317), ports=(-98, 0)
     )
     if rail:
         m.section(
@@ -550,8 +582,30 @@ def daily(g):
             ["A2.world B1.guide B1.daily B1.pass B1.daily@back", "B1.daily B1.events B1.daily@r"],
             visual=True,
         )
+    if rail:
+        m.section(
+            "退出前 · 培养档案",
+            "六个槽位齐全且面板前后相符才写入完整快照。",
+            [
+                "B1.back@exit A6.plan A6.character A6.equipped",
+                "- A6.plan@check A6.character@check A6.equipped@last",
+            ],
+            [
+                "B1.back@exit A6.plan A6.character A6.equipped",
+                "A6.equipped@last A6.character@check A6.plan@check",
+            ],
+            visual=True,
+        )
+    else:
+        m.section(
+            "退出前 · 培养档案",
+            "复查电台后只返回一次，核实大世界再进指南。此段仍待连续实机验证。",
+            ["B1.pass@exit A2.world@exit B1.guide@exit A6.target"],
+            ["B1.pass@exit A2.world@exit B1.guide@exit A6.target"],
+            visual=True,
+        )
     m.save(
-        "出口    B4 → 03  选本与预算      /      D7 → 正常结束。领取动画期间等待结果，禁止重复提交。"
+        "出口    A3 / B4 → 03  选本与预算     /     D7  正常归档     /     D6  待复核。未决操作禁止重发。"
     )
 
 
@@ -564,6 +618,18 @@ def stage(g):
         "周一先核对周本剩余次数，普通本按缺口与预算计算挑战次数。"
         if rail
         else "根据目标缺口选择声骸或材料路线。任务层有无音区分支，当前画面定位只覆盖材料本入口。",
+    )
+    m.section(
+        "冻结本轮方案",
+        "只取一次答复。旧请求忽略，本轮答复不匹配则待复核。后续批次直接从 B4 开始。",
+        ["B2@in A3 A4 D6@bad", "B4@next A5 A6 B4@first", "- D6@none"],
+        [
+            "B2@in A3:首次缺口 A4:答复 A6:合法 B4@first:冻结",
+            "A3 A5:未收到 A6:可用",
+            "B2@in B4@next:已有方案",
+            "A4 D6@bad:无效",
+            "A5 D6@none:无保底",
+        ],
     )
     m.section(
         "任务分支",
@@ -679,8 +745,14 @@ def settlement(g):
         m.section(
             "结算画面",
             "完美胚子锁定，其余按已确认策略标弃。必须回读标记。",
-            ["C5.result C7.item C5.marked C6.leave", "- - B1.daily C6.world"],
-            ["C5.result C7.item C5.marked C6.leave C6.world B1.daily"],
+            [
+                "C5.result C7.item C5.marked C6.leave",
+                "C7.item@next C5.marked@more B1.daily C6.world",
+            ],
+            [
+                "C5.result C7.item C5.marked C6.leave C6.world B1.daily",
+                "C5.marked@more C7.item@next:下一件",
+            ],
             visual=True,
         )
         m.save("出口    C6 → B1  回到 02。按实际结算数量扣预算，未核实动作绝不重复发送。")
@@ -800,7 +872,19 @@ def zzz():
             row += ["-"] * (4 - len(row))
             rows.append(" ".join(row[::-1] if j % 8 else row))
         m.section(name, tip, rows, [" ".join(chain)], visual=True, prefix="daily.")
-    m.save("出口    完整任务向主状态机提交日常与电量证据。仅日常入口到此结束。")
+    m.section(
+        "完整任务 · 选本",
+        "A1 并行请求规划，日常已核实才取答复。无及时答复时查历史和本地保底。",
+        ["A1 routine select hia@out", "- - patrol@out"],
+        ["A1 routine:并行启动 select:四档已核实 hia@out:素材", "select patrol@out:驱动盘"],
+    )
+    m.section(
+        "完整任务 · 刷新",
+        "余额不足也要更新 F2 培养目标。两帧一致才更新特训信息，面板沿用原采集时间。",
+        ["select@low refresh A7", "balance refresh@r A7@r"],
+        ["select@low refresh:不足一场 A7:已归档", "balance refresh@r:批次结束 A7@r:已归档"],
+    )
+    m.save("出口    完整任务由主状态机分派副本后统一收尾。仅日常入口不消耗电量。")
     m = Map(
         "zzz",
         2,

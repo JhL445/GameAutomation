@@ -68,18 +68,25 @@ class Reader:
         self.model = model
         self.ocr = ocr
         self.record_evidence = evidence
-        self._lines = {}
+        self.probes = {}
+
+    def once(self, key, fn, *args):
+        """Only for deterministic pixel probes. Never cache decisions or observations."""
+        token = ("probe", key)
+        if token not in self.probes:
+            self.probes[token] = fn(*args)
+        return self.probes[token]
 
     def note(self, name, **data):
         if self.record_evidence:
             self.result.evidence[name] = data
 
     async def lines(self, name: str, rect: Rect, **options) -> list[TextLine]:
-        key = (rect, tuple(sorted(options.items())))
-        if key not in self._lines:
+        key = ("ocr", rect, tuple(sorted(options.items())))
+        if key not in self.probes:
             region = Region(self.result.frame, rect)
-            self._lines[key] = await self.ocr.read(region, **options)
-        lines = self._lines[key]
+            self.probes[key] = tuple(await self.ocr.read(region, **options))
+        lines = list(self.probes[key])
         if self.record_evidence:
             self.result.evidence[name] = dict(
                 method="Windows.Media.Ocr",

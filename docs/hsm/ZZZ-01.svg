@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2188" viewBox="0 0 1400 2188">
-  <rect width="1400" fill="white" height="2188" />
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2868" viewBox="0 0 1400 2868">
+  <rect width="1400" fill="white" height="2868" />
   <text x="44" y="49" fill="#1B3045" font-size="33" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">绝区零   /   01   免费日常</text>
   <text x="44" y="93" fill="#48647A" font-size="20" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">从世界进入手册，按当前活跃选择一条分支。每项结束都回到 WORLD 重新读数。</text>
   <rect x="783" y="32" width="24" height="21" rx="6" fill="#E3F1FC" stroke="#22587B" stroke-width="1.8" />
@@ -318,5 +318,90 @@
   <polygon points="751.0,2053.0 738.0,2059.0 738.0,2047.0" fill="#48647A" />
   <polyline points="1001.0,2053.0 1103.0,2053.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1103.0,2053.0 1090.0,2059.0 1090.0,2047.0" fill="#48647A" />
-  <text x="44" y="2160" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    完整任务向主状态机提交日常与电量证据。仅日常入口到此结束。</text>
+  <rect x="24" y="2126" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="2158" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">完整任务 · 选本</text>
+  <text x="1350" y="2157" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">A1 并行请求规划，日常已核实才取答复。无及时答复时查历史和本地保底。</text>
+  <g id="A1">
+    <rect x="47" y="2196" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="172.0" y="2234.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="14" fill="#1B3045">完整任务入口，或独立调用子状态机</text>
+    <text x="172.0" y="2263.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">A1  ·  事件</text>
+  </g>
+  <g id="routine">
+    <rect x="399" y="2196" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="524.0" y="2234.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="18" fill="#1B3045">启动并行规划，日常四档复核</text>
+    <text x="524.0" y="2263.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">routine  ·  L2 / 3</text>
+  </g>
+  <g id="select">
+    <rect x="751" y="2196" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="876.0" y="2234.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">冻结养成方案，核对电量</text>
+    <text x="876.0" y="2263.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">select  ·  L3 / 2</text>
+  </g>
+  <g id="hia@out">
+    <rect x="1103" y="2196" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
+    <text x="1228.0" y="2234.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="19" fill="#1B3045">实战模拟，核对素材与电量</text>
+    <text x="1228.0" y="2263.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">hia  ·  L2 / 3</text>
+  </g>
+  <g id="patrol@out">
+    <rect x="751" y="2350" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
+    <text x="876.0" y="2388.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="19" fill="#1B3045">区域巡防，核对新盘与电量</text>
+    <text x="876.0" y="2417.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">patrol  ·  L2 / 3</text>
+  </g>
+  <polyline points="297.0,2239.0 399.0,2239.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,2239.0 386.0,2245.0 386.0,2233.0" fill="#48647A" />
+  <text x="348.0" y="2228.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">并行启动</text>
+  <polyline points="649.0,2239.0 751.0,2239.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,2239.0 738.0,2245.0 738.0,2233.0" fill="#48647A" />
+  <text x="700.0" y="2228.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">四档已核实</text>
+  <polyline points="1001.0,2239.0 1103.0,2239.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,2239.0 1090.0,2245.0 1090.0,2233.0" fill="#48647A" />
+  <text x="1052.0" y="2228.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">素材</text>
+  <polyline points="876.0,2282.0 876.0,2350.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="876.0,2350.0 882.0,2337.0 870.0,2337.0" fill="#48647A" />
+  <text x="888.0" y="2322.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">驱动盘</text>
+  <rect x="24" y="2466" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="2498" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">完整任务 · 刷新</text>
+  <text x="1350" y="2497" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">余额不足也要更新 F2 培养目标。两帧一致才更新特训信息，面板沿用原采集时间。</text>
+  <g id="select@low">
+    <rect x="47" y="2536" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="172.0" y="2574.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">冻结养成方案，核对电量</text>
+    <text x="172.0" y="2603.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">select  ·  L3 / 2</text>
+  </g>
+  <g id="refresh">
+    <rect x="399" y="2536" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="524.0" y="2574.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="19" fill="#1B3045">训练页双帧更新目标与状态</text>
+    <text x="524.0" y="2603.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">refresh  ·  L3 / 2</text>
+  </g>
+  <g id="A7">
+    <rect x="751" y="2536" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
+    <text x="876.0" y="2574.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">当前任务已复核</text>
+    <text x="876.0" y="2603.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">A7  ·  事件</text>
+  </g>
+  <g id="balance">
+    <rect x="47" y="2690" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="172.0" y="2728.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核算剩余预算</text>
+    <text x="172.0" y="2757.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">balance  ·  事件</text>
+  </g>
+  <g id="refresh@r">
+    <rect x="399" y="2690" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="524.0" y="2728.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="19" fill="#1B3045">训练页双帧更新目标与状态</text>
+    <text x="524.0" y="2757.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">refresh  ·  L3 / 2</text>
+  </g>
+  <g id="A7@r">
+    <rect x="751" y="2690" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
+    <text x="876.0" y="2728.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">当前任务已复核</text>
+    <text x="876.0" y="2757.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">A7  ·  事件</text>
+  </g>
+  <polyline points="297.0,2579.0 399.0,2579.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,2579.0 386.0,2585.0 386.0,2573.0" fill="#48647A" />
+  <text x="348.0" y="2568.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">不足一场</text>
+  <polyline points="649.0,2579.0 751.0,2579.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,2579.0 738.0,2585.0 738.0,2573.0" fill="#48647A" />
+  <text x="700.0" y="2568.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已归档</text>
+  <polyline points="297.0,2733.0 399.0,2733.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,2733.0 386.0,2739.0 386.0,2727.0" fill="#48647A" />
+  <text x="348.0" y="2722.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">批次结束</text>
+  <polyline points="649.0,2733.0 751.0,2733.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,2733.0 738.0,2739.0 738.0,2727.0" fill="#48647A" />
+  <text x="700.0" y="2722.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已归档</text>
+  <text x="44" y="2840" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    完整任务由主状态机分派副本后统一收尾。仅日常入口不消耗电量。</text>
 </svg>

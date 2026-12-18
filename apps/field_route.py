@@ -14,7 +14,7 @@ from visual_processing.demonstration import Trace
 from visual_processing.inspection import emit
 
 
-def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
+def traverse(p, owner, model, route, folder, *, decide=None, combat=False, guard=None):
     level = combo = None
     if p.game != model.game:
         raise ValueError("game")
@@ -32,6 +32,8 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
             previous_ns = None
             world_since = None
             while time.monotonic() < until:
+                if guard:
+                    guard()
                 f = cam.read()
                 w = f.window
                 if (
@@ -136,6 +138,8 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False):
                     )
                 else:
                     cmd = Command.for_frame(f, action)
+                if guard:
+                    guard()
                 receipt = trace.send(ctrl, cmd, scene)
                 before = f
                 if decide:

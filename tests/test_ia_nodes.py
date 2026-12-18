@@ -47,11 +47,11 @@ class ChartTests(TestCase):
         for s in [
             "needs_check",
             "ready",
-            "missing",
-            "selected",
-            "snapshot",
             "checked",
             "incomplete",
+            "missing",
+            "selected",
+            "frozen",
             "material_needed",
             "selected",
             "authorized",
@@ -83,9 +83,16 @@ class ChartTests(TestCase):
                 if c.get("value") and re.fullmatch("[ABCD][0-9]+|team", c.get("id", ""))
             }
             self.assertEqual(set(nodes), ids)
-            for c in cells:
-                if c.get("source") in ids:
-                    self.assertIn(c.get("target"), nodes[c.get("source")].edges.values())
+            # The original business flow predates the single startup request.
+            # Pin its three superseded edges separately. test_ia_diagrams checks
+            # every current HSM transition against the executable profile.
+            historical = {("A2", "A3"), ("A6", "A9"), ("A6", "B1")}
+            old_edges = {
+                (c.get("source"), c.get("target")) for c in cells if c.get("source") in ids
+            }
+            self.assertEqual(
+                {(a, b) for a, b in old_edges if b not in nodes[a].edges.values()}, historical
+            )
             for n in (*nodes.values(), *profile(game).views.values()):
                 self.assertGreater(n.recovery.limit, 0)
                 self.assertGreater(n.recovery.timeout, n.recovery.grace)
@@ -100,12 +107,11 @@ class ChartTests(TestCase):
             for e in (
                 "needs_check",
                 "ready",
-                "missing",
-                "selected",
-                "target_changed",
-                "deferred",
                 "checked",
                 "incomplete",
+                "missing",
+                "selected",
+                "frozen",
             ):
                 a.signal(e)
             self.assertEqual(a.current, "B4")
@@ -134,13 +140,43 @@ class ChartTests(TestCase):
         ):
             a = Workflow(game)
             for s in (
-                "needs_check ready available specified snapshot checked incomplete " + steps
+                "needs_check ready checked incomplete available specified frozen " + steps
             ).split():
                 a.signal(s)
             self.assertEqual(a.current, "B1")
             for s in ["checked", "all_verified", "saved", "finished"]:
                 a.signal(s)
             self.assertEqual(a.current, "D9")
+
+    def test_plan_is_frozen_once_and_exit_never_reopens_a_stage(self):
+        for game in ("starrail", "wuthering"):
+            a = Workflow(game)
+            for event in "needs_check ready checked".split():
+                a.signal(event)
+            with self.assertRaises(ValueError):
+                a.signal("repeat")
+            for event in "incomplete available specified frozen".split():
+                a.signal(event)
+            self.assertEqual(a.current, "B4")
+            a.signal("interrupted")
+            for event in (
+                "network_verified" if game == "starrail" else "paused",
+                "recovered",
+                "reconciled",
+                "checked",
+                "incomplete",
+            ):
+                a.signal(event)
+            self.assertEqual(a.current, "B4")
+            b = Workflow(game)
+            for event in "needs_check ready checked all_verified".split():
+                b.signal(event)
+            self.assertEqual(b.current, "B3")
+            with self.assertRaises(ValueError):
+                b.signal("saved", pending=True)
+            b.signal("target_changed")
+            self.assertEqual(b.signal("deferred"), "D7")
+            self.assertFalse(b.plan_frozen)
 
     def test_recovery_limit_and_pending_control(self):
         a = Workflow("starrail")
@@ -201,6 +237,36 @@ class SensorTests(TestCase):
         self.assertEqual(see(a, "BATTLE_RESULT", 16).node, "C5.marked")
         self.assertEqual(see(a, "STAGE", 17).node, "C6.leave")
         self.assertEqual(see(a, "WORLD", 18).node, "C6.world")
+
+    def test_second_drop_keeps_the_same_batch_and_clock_has_a_deadline(self):
+        a = Locator("starrail")
+        for i, scene in enumerate(
+            ("BATTLE_RESULT", "RELIC", "BATTLE_RESULT", "RELIC", "BATTLE_RESULT"), 1
+        ):
+            self.assertIsNotNone(see(a, scene, i).node)
+        self.assertEqual(a.current, "C5.marked")
+        a = Locator("starrail")
+        for n, at, want in [(1, 1, "watch"), (2, 100, "watch"), (3, 152, "external_review")]:
+            o = obs("starrail", "UNKNOWN", n, at=at, transition_hint="battle_hud")
+            self.assertEqual(a.observe(o, Decision("wait", "battle_hud")).status, want)
+
+    def test_invalid_combat_evidence_never_schedules_an_input(self):
+        for slot in (True, 2, None):
+            self.assertIsNone(see(Locator("zzz"), "YIXUAN", 1, active_slot=slot).node)
+        for marker in ([-1, 100], [0, 1080], ["right", 10], [1]):
+            o = obs("wuthering", "CLEAR", 1, interaction_prompt=False)
+            o.objects = [{"type": "reward_chest_marker", "center_client": marker}]
+            self.assertIsNone(Locator("wuthering").observe(o, Decision("accept", "test")).node)
+        options = [{"multiplier": True, "cost": 40}, {"multiplier": 2, "cost": 80}]
+        self.assertIsNone(
+            see(
+                Locator("wuthering"),
+                "REWARD_CONFIRM",
+                1,
+                waveplate={"current": 180, "maximum": 240},
+                reward_options=options,
+            ).node
+        )
 
     def test_wu_switches_modes_and_never_resumes_combo_after_clear(self):
         a = Locator("wuthering")

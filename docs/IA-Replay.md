@@ -1,5 +1,7 @@
 # 从游戏画面定位 IA 节点
 
+最近一次[VP 与 IA 联合回归](VP-IA-Regression.md)列出了已标注画面、相邻切换和动作首次分歧。启动与收尾顺序见[分层状态机图集](IA-States.md)。
+
 本地 IA 分别维护**当前任务**和**当前能确认的画面**。例如鸣潮的任务仍是 C4，画面会从战斗切换到找宝箱、领取提示和费用确认。只有游戏控制器核实结算后，任务才进入 C5。两层可以独立回放和测试。
 
 [三款游戏的状态机图](IA-States.md) · [绝区零主状态机与分段回放](ZZZ-IA-Replay.md) · [星铁节点表](IA-Nodes.md#星铁) · [鸣潮节点表](IA-Nodes.md#鸣潮) · [星铁流程图](StarRail-Control-Flow.md) · [鸣潮流程图](Wuthering-Control-Flow.md) · [持续观测联测](Visual-Live.md)

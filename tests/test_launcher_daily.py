@@ -61,6 +61,42 @@ class LauncherTest(TestCase):
             self.w.daily_job.process.waitForFinished(6000)
         self.app.processEvents()
 
+    def test_all_growth_rows_share_one_read_only_profile_view(self):
+        from apps.launcher.monitor import GameMonitor, profile_html
+
+        with patch("apps.launcher.monitor.summary", return_value="已核实") as summary:
+            for game in ("starrail", "wuthering", "zzz"):
+                self.w.rows[game].details.click()
+                self.app.processEvents()
+                dialog = self.w.monitors[game]
+                self.assertIsInstance(dialog, GameMonitor)
+                self.assertEqual(summary.call_args.args[1:], (game, "default"))
+                self.assertTrue(dialog.timer.isActive())
+                dialog.hide()
+                self.assertFalse(dialog.timer.isActive())
+                html = profile_html(
+                    game,
+                    {
+                        "current": {
+                            "analysis": "<script>bad</script>",
+                            "target": "目标甲",
+                        },
+                        "snapshot": {"target": "目标乙"},
+                    },
+                )
+                self.assertNotIn("<script>", html)
+                for label in (
+                    "本轮进度",
+                    "本轮冻结方案",
+                    "下次规划",
+                    "近七日",
+                    "目标甲",
+                    "目标乙",
+                ):
+                    self.assertIn(label, html)
+            self.assertFalse(self.w.jobs)
+            self.assertIsNone(self.w.daily_view)
+
     def test_row_monitor_is_read_only_and_escapes_plan_text(self):
         from apps.launcher.monitor import GameMonitor, zzz_html
 

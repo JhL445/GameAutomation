@@ -223,6 +223,20 @@ def publish(snapshot, status, message, root=ROOT, *, run_only=False):
         if not run_only:
             write(root / "daily.json", data)
     write(root / "run.json", run)
+    if data.get("growth"):
+        from .growth import mirror
+
+        mirror(root, data)
+    elif not run_only and data.get("mode") == "build" and data.get("build", {}).get("target"):
+        from apps.growth import ProfileMonitor
+        from .growth import snapshot_of
+
+        version = (data.get("version") or {}).get("installed_version")
+        if version:
+            store = ProfileMonitor(root, "starrail", data.get("account", "starrail"), version)
+            fresh = snapshot_of(data)
+            if fresh.get("checked_at") or fresh["target"] != store.view()["snapshot"].get("target"):
+                store.refresh_snapshot(fresh)
 
 
 def read(root=ROOT):

@@ -362,18 +362,21 @@ def main(argv=None, *, cancel=None, provider=None):
         return 1
 
 
-def prepare(args, root=ROOT, clock=None, provider=None):
+def prepare(args, root=ROOT, clock=None, provider=None, *, version=None):
     clock = clock or (lambda: datetime.now(timezone.utc))
     quick_demo = getattr(args, "demo_default", False) and not (
         args.refresh_build or args.trial or args.resume_battle or args.strategy
+    )
+    full = version is not None and not (
+        quick_demo or args.trial or args.refresh_build or args.resume_battle
     )
     strategy, selection = choose(
         root,
         clock(),
         args.account,
         override=args.strategy,
-        local_only=args.local_only,
-        provider=provider,
+        local_only=args.local_only or full or args.refresh_build,
+        provider=None if full else provider,
         default_only=quick_demo,
     )
     if args.trial or args.refresh_build:
@@ -392,6 +395,21 @@ def prepare(args, root=ROOT, clock=None, provider=None):
         task.inspect_build = False
         task.snapshot["build_skipped"] = "demo_default"
     task.snapshot.update(selection=selection, account=args.account)
+    if full:
+        from .growth import RailPlanning
+
+        task.inspect_build = False
+        task.planning = RailPlanning(
+            root,
+            args.account,
+            version,
+            task,
+            provider,
+            local_only=args.local_only,
+            override=args.strategy,
+        )
+        if task.planning.job:
+            selection.update(source="planning", reason="启动时并行制定养成方案")
     return task
 
 
@@ -424,10 +442,19 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
         output(state="COMPLETE", skipped=True)
         return 0
     try:
-        task = prepare(args, root, clock, provider)
+        from version_manager.starrail import installed
+
+        profile = load_profile("starrail")
+        version = (
+            None
+            if (args.trial or args.resume_battle or getattr(args, "demo_default", False))
+            else installed(profile.executable)
+        )
+        task = prepare(args, root, clock, provider, version=version)
+        if args.refresh_build and version:
+            task.snapshot["version"] = {"installed_version": version}
         task.snapshot["run_id"] = snapshot["run_id"]
         snapshot = task.snapshot
-        profile = load_profile("starrail")
     except (LaunchError, OSError, ValueError) as exc:
         publish(snapshot, "STOPPED", str(exc), root, run_only=True)
         output(state="STOPPED", error=str(exc))
@@ -495,6 +522,11 @@ def run_session(args, task, profile, manager):
         publish(task.snapshot, "RUNNING", "READY", run_only=True)
         running = True
         while True:
+            if task.planning:
+                from version_manager.starrail import installed
+
+                if installed(profile.executable) != task.planning.store.version:
+                    raise LaunchError("VERSION_CHANGED", "启动后版本已变化，请重新规划")
             done = asyncio.run(execute(profile, task, processor, instance, args, check_stop))
             if done.intent != "NETWORK_FAILURE":
                 break
@@ -507,7 +539,8 @@ def run_session(args, task, profile, manager):
             if task.snapshot["restarts"] >= 3:
                 raise LaunchError("RETRIES_EXHAUSTED", "网络重启三次仍失败，请检查网络")
             if (
-                task.phase in ("battle", "drops")
+                task.closing_build
+                or task.phase in ("battle", "drops")
                 or task.snapshot.get("resume_only")
                 or task.snapshot.get("pending_action")
                 in ("VACATE_LAST", "PICK_FRIEND", "SWAP_FRIEND", "CONFIRM_SWAP")

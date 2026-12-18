@@ -1,44 +1,19 @@
-"""Local, account-scoped ZZZ snapshots. No raw frame, UID or session handle is exported."""
+"""ZZZ training-tab adapter for the shared profile monitor."""
 
-import json
-import re
 from datetime import datetime, timedelta, timezone
-from uuid import uuid4
+
+from apps.growth import ProfileMonitor, atomic, read
+
+__all__ = ["Monitor", "atomic", "game_day", "read"]
 
 
 def game_day():
     return (datetime.now(timezone(timedelta(hours=8))) - timedelta(hours=4)).date()
 
 
-def atomic(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{uuid4().hex}.tmp")
-    try:
-        tmp.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf8"
-        )
-        tmp.replace(path)
-    finally:
-        tmp.unlink(missing_ok=True)
-
-
-def read(path):
-    try:
-        obj = json.loads(path.read_text(encoding="utf8"))
-        return obj if isinstance(obj, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-class Monitor:
-    """One local profile per installation/account alias, with a rolling game-day log."""
-
+class Monitor(ProfileMonitor):
     def __init__(self, root, account, version):
-        if not isinstance(account, str) or not re.fullmatch("[a-z0-9_-]{1,32}", account):
-            raise ValueError("expected a lowercase local profile alias")
-        self.root, self.account, self.version = root, account, version
-        self.folder = root / "monitor" / ("profile-" + account)
-        self.path = self.folder / "summary.json"
+        super().__init__(root, "zzz", account, version)
         self.history = root / "farming"
 
     def view(self):
@@ -109,13 +84,8 @@ class Monitor:
                 checked_at=datetime.now().astimezone().isoformat(timespec="seconds"),
             )
             state["snapshot"] = current
-        state["current"] = run
-        if finalize:
-            today = datetime.fromisoformat(run["day"]).date()
-            days = [
-                d
-                for d in state["days"]
-                if 0 < (today - datetime.fromisoformat(d["day"]).date()).days <= 7
-            ]
-            state["days"] = [run, *days]
-        atomic(self.path, state)
+        super().update(
+            run,
+            snapshot=state["snapshot"] if training is not None else None,
+            finalize=finalize,
+        )

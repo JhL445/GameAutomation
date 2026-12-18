@@ -207,6 +207,7 @@ def load_sample(path: Path):
             source["ready_ns"],
             pixels,
             origin="REPLAY",
+            input_ready=False,
             reference_size=reference,
         )
     except (KeyError, TypeError, ValueError, OSError, cv2.error) as exc:

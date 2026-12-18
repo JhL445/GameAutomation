@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataset_paths import DATASET
 import argparse
 import json
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import date
 from pathlib import Path
 from threading import Event, Thread
@@ -214,12 +214,21 @@ class Live:
             require_points=False,
         )
         try:
-            Journal(ROOT / "state" / "field", game, ACCOUNT).prepare(day, args.budget)
+            remaining, _ = Journal(ROOT / "state" / "field", game, ACCOUNT).prepare(
+                day, args.budget
+            )
         except Review as exc:
             if str(exc) == "already_verified":
                 return "skipped", "今日已核实完成"
             return "review", "上次动作尚未核实"
-        with self.owned(p, update) as w:
+        planning = None
+        args.demo_default = bool(self.demo)
+        if game == "wuthering" and not self.demo and not self.proposal:
+            from apps.wuthering.growth import WavePlanning
+
+            planning = WavePlanning(ROOT / "state" / game, ACCOUNT, day, remaining)
+        start = planning.starting() if planning else nullcontext()
+        with start, self.owned(p, update) as w:
 
             def ready(port, guard):
                 if port.owner != (w.pid, w.hwnd, w.process_started):
@@ -241,6 +250,7 @@ class Live:
                 ready=ready,
                 farm=True,
                 proposal=self.proposal,
+                planning=planning,
             )
             ok = r["stop"] == "finish" and r["daily"] and not r["pending"]
             reason = "每日已核实" if ok else ("每日已领 · " if r["daily"] else "") + str(r["stop"])

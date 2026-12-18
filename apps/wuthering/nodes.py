@@ -22,28 +22,25 @@ from . import vision_policy as policy
 TASKS = {
     "A1": task("当日奖励记录", completed="A7", needs_check="A2"),
     "A2": task(
-        "启动并读取培养目标",
-        MENU,
-        mode=PERIODIC,
-        recovery=LOAD,
-        ready="A3",
-        launch_failed="A8",
+        "并行启动游戏与养成规划", MENU, mode=PERIODIC, recovery=LOAD, ready="B1", launch_failed="A8"
     ),
-    "A3": task("外部方案可用性", available="A4", missing="A5"),
-    "A4": task("目标材料与合鸣方案", DETAIL, specified="A6", unavailable="A5"),
-    "A5": task("同目标历史或已校准材料本", selected="A6"),
-    "A6": task(
-        "冻结目标与预算，核对可补齐和声骸推荐",
-        DETAIL,
-        snapshot="B1",
-        target_changed="A9",
-    ),
+    "A3": task("首次选本时取本轮答复", available="A4", missing="A5", invalid="D6"),
+    "A4": task("核实目标、副本和规则", specified="A6", invalid="D6"),
+    "A5": task("匹配历史或本地保底", selected="A6", unavailable="D6"),
+    "A6": task("冻结本轮方案", frozen="B4"),
     "A7": task("无需启动", skipped="D7"),
     "A8": task("记录启动错误", recovery=STOP, logged="D6"),
-    "A9": task("新目标下次生效", deferred="B1"),
+    "A9": task("新目标仅供下轮", deferred="D7"),
     "B1": task("活跃行迹、签到、电台和任务领取", DETAIL, recovery=VERIFY, checked="B2"),
-    "B2": task("核实任务和五档奖励", all_verified="B3", incomplete="B4", supplement="B1"),
-    "B3": task("保存结果", saved="D7"),
+    "B2": task("核实活跃与电台", all_verified="B3", incomplete="A3", repeat="B4", supplement="B1"),
+    "B3": task(
+        "双帧复核目标与材料",
+        DETAIL,
+        recovery=VERIFY,
+        saved="D7",
+        target_changed="A9",
+        unresolved="D6",
+    ),
     "B4": task("判断声骸或素材缺口", DETAIL, echo_needed="B5", material_needed="B6"),
     "B5": task("无音区与掉落预览", DETAIL, selected="B7"),
     "B6": task("已验证的材料本", MENU, selected="B7"),
@@ -173,6 +170,17 @@ SIMPLE = {
 }
 
 
+def valid_marker(xy):
+    return (
+        isinstance(xy, (list, tuple))
+        and len(xy) == 2
+        and all(
+            type(value) in (int, float) and 0 <= value < bound
+            for value, bound in zip(xy, (1920, 1080))
+        )
+    )
+
+
 def classify(obs, f, prior):
     scene = obs.scene
     if scene == "WORLD":
@@ -190,7 +198,7 @@ def classify(obs, f, prior):
         if (
             f.get("interaction_prompt") is False
             and len(markers) == 1
-            and markers[0].get("center_client")
+            and valid_marker(markers[0].get("center_client"))
         ):
             return "C4.seek"
     if scene == "REWARD_CONFIRM":
@@ -200,7 +208,14 @@ def classify(obs, f, prior):
             type(balance.get("current")) is int
             and balance.get("maximum") == 240
             and 0 <= balance["current"] <= 240
+            and isinstance(options, (list, tuple))
             and len(options) == 2
+            and all(
+                isinstance(o, dict)
+                and type(o.get("multiplier")) is int
+                and type(o.get("cost")) is int
+                for o in options
+            )
             and {(o.get("multiplier"), o.get("cost")) for o in options} == {(1, 40), (2, 80)}
         ):
             return "C4.cost"

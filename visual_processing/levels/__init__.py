@@ -6,6 +6,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from importlib import import_module
 from time import perf_counter_ns
+from weakref import ref
 
 from ext_intf.launch import LaunchError
 from ext_intf.reference import reference_frame
@@ -134,6 +135,7 @@ class Pipeline:
         self.root = root
         self.games = {}
         self.history = History()
+        self._upgrade = None
 
     def prepare(self, game):
         if game not in GAMES:
@@ -148,9 +150,21 @@ class Pipeline:
         game = frame.window.game
         if game not in GAMES:
             raise LaunchError("UNSUPPORTED_GAME", f"No v2 processor for {game}")
-        frame = reference_frame(frame)
         module = import_module(GAMES[game], __name__)
         depth, names = plan(module.FIELDS, level, requested)
+        source = frame
+        # Only an adjacent, deeper pass over the identical immutable acquisition
+        # may reuse deterministic work. A second exposure must be independent.
+        last, self._upgrade = self._upgrade, None
+        reuse = (
+            last
+            and last[0]() is source
+            and last[2] < depth
+            and not source.pixels.flags.writeable
+            and last[3] is self.owner._ocr
+        )
+        scaled = last[1]() if reuse else None
+        frame = scaled if scaled is not None else reference_frame(source)
         adapter = self.prepare(game)
         result = Perception(frame, detail=f"L{depth}", requested=names)
         reader = Reader(
@@ -160,6 +174,8 @@ class Pipeline:
             model=self.owner.model,
             guide=self.owner.guide,
         )
+        if reuse:
+            reader.probes = last[4]
         await adapter.extract(reader, depth, set(names))
         if result.scene == "UNKNOWN" and not result.issues:
             result.issues.append("scene_unresolved")
@@ -181,5 +197,7 @@ class Pipeline:
         result.confidence.finish(result)
         if temporal:
             result.temporal = self.history.update(result)
+        if depth < 3 and not source.pixels.flags.writeable:
+            self._upgrade = (ref(source), ref(frame), depth, self.owner._ocr, reader.probes)
         result.elapsed_ms = round((perf_counter_ns() - start) / 1e6, 3)
         return result

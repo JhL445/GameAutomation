@@ -1,17 +1,14 @@
 """One planning request per full task. The game-specific IA owns every paid transition."""
 
-import json
-from concurrent.futures import Future
-from copy import deepcopy
 from dataclasses import asdict
-from threading import Thread
 from uuid import uuid4
 
+from apps.growth import PlanningJob, request
 from apps.node_control import Workflow
 
 from . import strategy
 from .disc_sweep import verify_power
-from .monitor import atomic, game_day
+from .monitor import game_day
 
 RULES = {"disc": "perfect-v1", "material": "none"}
 
@@ -50,65 +47,36 @@ class Campaign:
         m = self.monitor
         snapshot = m.view()["snapshot"]
         self.target = snapshot.get("target")
-        self.request = {
-            "schema": "zzz-plan/v1",
-            "game": "zzz",
-            "request_id": self.run["id"],
-            "version": m.version,
-            "day": self.run["day"],
-            "target": self.target,
-            "snapshot": snapshot,
-            "budget": self.cap,
-            "options": [
-                dict(**asdict(p), rules=RULES[p.kind])
-                for p in strategy.APPROVED.values()
-                if p.target in (self.target, "通用")
-            ],
-        }
+        options = [
+            dict(**asdict(p), rules=RULES[p.kind])
+            for p in strategy.APPROVED.values()
+            if p.target in (self.target, "通用")
+        ]
+        self.request = request(
+            m,
+            self.run["day"],
+            snapshot,
+            request_id=self.run["id"],
+            budget=self.cap,
+            options=options,
+        )
         self.run.update(target=self.target, planner="pending")
         self.advance("full")
-        if provider is None:
-            atomic(m.folder / "request.json", self.request)
-        else:
-            future = self.future = Future()
-            request = deepcopy(self.request)
-
-            def call():
-                try:
-                    future.set_result(deepcopy(provider(request)))
-                except Exception as exc:  # noqa: BLE001 - isolate an optional user-supplied provider
-                    future.set_exception(exc)
-
-            # No executor shutdown wait on a slow or unreachable external agent.
-            Thread(target=call, name="zzz-plan", daemon=True).start()
+        self.job = PlanningJob(m.folder, self.request, provider)
+        self.future = self.job.future
 
     def _answer(self):
-        if self.future is not None:
-            if not self.future.done():
-                self.run["planner"] = "timeout"
-                return None
-            if self.future.exception() is not None:
-                self.run["planner"] = "unavailable"
-                return None
-            return self.future.result()
-        path = self.monitor.folder / "answer.json"
-        if not path.exists():
-            return None
-        answer = json.loads(path.read_text(encoding="utf8"))
-        if isinstance(answer, dict) and answer.get("request_id") != self.request["request_id"]:
-            return None  # Reply from a previous run.
-        return answer
+        try:
+            return self.job.freeze()
+        finally:
+            self.run["planner"] = self.job.status
 
     def _freeze(self):
         answer = self._answer()
         external = None
         if answer is not None:
-            if not isinstance(answer, dict) or any(
-                key not in answer or answer[key] != self.request[key]
-                for key in ("schema", "game", "request_id", "version", "day", "target")
-            ):
-                raise ValueError("plan identity mismatch")
-            external = strategy.APPROVED.get(answer.get("stage"))
+            stage = answer.get("stage")
+            external = strategy.APPROVED.get(stage) if isinstance(stage, str) else None
             reason = answer.get("analysis")
             if (
                 external is None
@@ -116,6 +84,7 @@ class Campaign:
                 or not isinstance(reason, str)
                 or not 0 < len(reason.strip()) <= 300
             ):
+                self.run["planner"] = "invalid"
                 raise ValueError("unapproved stage, analysis or screening rules")
             self.run.update(analysis=reason, planner="ready")
         elif self.run["planner"] == "pending":
@@ -179,7 +148,11 @@ class Campaign:
             verify_power(before, start, 0)
             verify_power(start, end, self.run["cost"])
             before = end
-        self.run["observed"] = {"rounds": len(pairs), "power": before, "marks": list(marks)}
+        self.run["observed"] = {
+            "rounds": len(pairs),
+            "power": before,
+            "marks": list(marks),
+        }
         self.monitor.update(self.run)
 
     def settle(self, pairs, *, rewards, marks=(), review=False):
@@ -224,13 +197,20 @@ class Campaign:
         if self.production and self.run["rounds"]:
             strategy.record_run(
                 self.monitor.history,
-                {"day": self.day, "target": self.target, "account": self.monitor.account},
+                {
+                    "day": self.day,
+                    "target": self.target,
+                    "account": self.monitor.account,
+                },
                 {
                     "selection": asdict(self.selection),
                     "version": self.monitor.version,
                     "settled": True,
                     "returned": True,
-                    "rewards": {"rounds": self.run["rounds"], "spent": self.run["spent"]},
+                    "rewards": {
+                        "rounds": self.run["rounds"],
+                        "spent": self.run["spent"],
+                    },
                 },
                 mode="production",
             )

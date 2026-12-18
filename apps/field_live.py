@@ -147,6 +147,38 @@ class LivePort:
         with FrameCapture(self.profile, reference_1080=True, fps=4) as cam:
             return self._observe(cam)[0]
 
+    def training_target(self, last):
+        """Leave only the independently verified pass page, then read the guide twice."""
+        from ext_intf import FrameCapture
+        from ext_intf.control import Command, InputController
+        from apps.field_route import traverse
+
+        if self.game != "wuthering" or last.get("scene") != "pass":
+            raise Review("wrong_refresh_origin")
+        with (
+            FrameCapture(self.profile, reference_1080=True, fps=4) as cam,
+            InputController(self.profile, allow_elevation=True) as ctrl,
+        ):
+            view, frame, trace = self._observe(cam)
+            if view != last:
+                raise Review("pass_changed_before_refresh")
+            self._check(frame)
+            receipt = trace.send(ctrl, Command.for_frame(frame, "escape"), "leave_pass")
+            world, _, _ = self._observe(cam, receipt, frame)
+            if world.get("scene") != "world":
+                raise Review("pass_exit_unverified")
+        self.guard()
+        final = traverse(
+            self.profile,
+            self.owner,
+            self.model,
+            self.agent.TARGET,
+            self.path("exit-target"),
+            guard=self.guard,
+        )
+        self._check(final)
+        return self.model.target(final.pixels)
+
     def balance(self):
         from apps.field_single import read_balance
 

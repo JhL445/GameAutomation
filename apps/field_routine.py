@@ -107,6 +107,7 @@ class Routine:
     assume_points: bool = True
     save: object = None
     farm: bool = False
+    planning: object = None
     report: dict = field(init=False)
 
     def __post_init__(self):
@@ -119,6 +120,8 @@ class Routine:
             or not 0 <= self.ctx["budget"] <= 240
         ):
             raise ValueError("Invalid daily context")
+        if self.planning:
+            self.planning.attach(self.ctx)
         self.report = {k: self.ctx[k] for k in ("game", "day", "account", "version", "budget")}
         self.report.update(
             mode=self.mode,
@@ -141,11 +144,17 @@ class Routine:
     def checkpoint(self):
         if self.save:
             self.save(self.report)
+        if self.planning:
+            self.planning.publish(self.report)
 
     def run(self, port: Port):
         report = self.report
         try:
+            if self.planning:
+                self.checkpoint()
             self._loop(port)
+            if self.planning:
+                self.planning.refresh(port, report)
             report["stop"] = "needs_review" if report["review"] else "finish"
         except Exception as exc:  # noqa: BLE001 - persist unresolved inputs on any adapter failure
             if isinstance(exc, NotSent):
@@ -182,6 +191,8 @@ class Routine:
                     raise Review(err)
             scene = s.get("scene")
             r["last"] = s
+            if game == "wuthering" and scene == "daily" and type(s.get("activity")) is int:
+                r["activity"] = s["activity"]
             balance = challenge = None
             if scene == "world" and r["signin"] == "unchecked":
                 action = "open_signin"
@@ -207,6 +218,8 @@ class Routine:
                     action = "open_pass"
                 elif action == "challenge":
                     if not self.plan:
+                        if self.planning:
+                            self.external = self.planning.freeze()
                         self.plan = select(self.ctx, external=self.external, history=self.history)
                         if not self.plan:
                             raise Review("no_valid_plan")

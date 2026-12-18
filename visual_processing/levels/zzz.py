@@ -99,7 +99,7 @@ class Adapter:
             if sim == ROLES[0]:
                 facts["ultimate_ready"] = ultimate_ready(im)
             return
-        if self.patrol.ready(im):
+        if reader.once("patrol_ready", self.patrol.ready, im):
             obs.scene = "DISC_CHARGED"
             party = self.patrol.party(im)
             if party:
@@ -125,7 +125,9 @@ class Adapter:
             return
 
         # A marked and an unmarked item are different states in IA.
-        if self.patrol.matches(im, "rank") and self.patrol.matches(im, "level"):
+        if reader.once("disc_rank", self.patrol.matches, im, "rank") and reader.once(
+            "disc_level", self.patrol.matches, im, "level"
+        ):
             obs.scene = "DISC_DETAIL"
             if depth == 3:
                 disc = await asyncio.to_thread(self.patrol.detail, im)
@@ -142,7 +144,9 @@ class Adapter:
         # Patrol transfer resembles the store confirmation. Its prompt and
         # BOTH button labels must agree before it can outrank the daily model.
         if "pages" not in hits:
-            hits["pages"] = {p: self.menus.pages.score(im, p) for p in SCREENS if p != "DAILY"}
+            hits["pages"] = {
+                p: self.menus.pages.accepted_score(im, p, 0.90) for p in SCREENS if p != "DAILY"
+            }
         pages = [p for p, score in hits["pages"].items() if score >= 0.90]
         if len(pages) > 1:
             obs.issues.append("conflicting_page_templates")
@@ -185,7 +189,7 @@ class Adapter:
                 obs.confidence.score("guide_min_correlation", score)
                 return
 
-        menu = self.headers.read(im)
+        menu = reader.once("header", self.headers.read, im)
         if menu:
             obs.scene, score = menu
             obs.confidence.score("header_min_correlation", score)

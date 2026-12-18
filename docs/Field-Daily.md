@@ -1,5 +1,7 @@
 # 原神与鸣潮的本地每日执行器
 
+鸣潮正式任务在首次需要挑战时读取启动方案，在电台复核后更新下轮培养档案。前台接管从接管开始规划，普通队列从启动前开始。查看[启动与退出流程](Growth-Monitor.md)和[鸣潮分层状态机](IA-States.md#鸣潮)。
+
 [源码](../apps/field_routine.py) · [命令行](../scripts/field_daily.py) · [原神流程](Genshin-Control-Flow.md) · [鸣潮流程](Wuthering-Control-Flow.md) · [验收记录](#evidence)
 
 本地 Agent 负责选动作、查已校准的副本、核对体力和判断是否结束。Codex 只在需要补标、校准新动作或核实异常时介入。执行器会在本机写下复核原因，不会向外部服务发图或请求模型。

@@ -37,7 +37,7 @@
   <text x="940" y="180" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">日常已核实</text>
   <polyline points="864.0,337.0 1100,337 1100.0,320.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1100.0,320.0 1094.0,333.0 1106.0,333.0" fill="#48647A" />
-  <text x="935" y="325" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">到期取结果</text>
+  <text x="935" y="325" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">选本时取答复</text>
   <rect x="26" y="424" width="1348" height="405" rx="6" fill="#F5F8FC" stroke="none" stroke-width="1.8" />
   <text x="56" y="463" fill="#1B3045" font-size="23" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">清电量养成</text>
   <text x="1100" y="463" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">按冻结方案二选一。每场都核对实际扣电和产出。</text>
@@ -73,7 +73,7 @@
   <g id="archive">
     <rect x="536" y="875" width="328" height="110" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="700.0" y="925.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">State Monitor</text>
-    <text x="700.0" y="954.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#22587B">保存目标、策略来源和结果</text>
+    <text x="700.0" y="954.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#22587B">分开保存本轮结果和下轮快照</text>
   </g>
   <g id="A7">
     <rect x="1016" y="875" width="328" height="110" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
@@ -96,10 +96,10 @@
   <text x="460" y="685" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">核实产出</text>
   <polyline points="220.0,677.0 220,790 1180,790 1180.0,677.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1180.0,677.0 1174.0,690.0 1186.0,690.0" fill="#48647A" />
-  <text x="700" y="780" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">还有可用场次</text>
+  <text x="700" y="780" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">素材本还有场次</text>
   <polyline points="140.0,677.0 140.0,875.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="140.0,875.0 146.0,862.0 134.0,862.0" fill="#48647A" />
-  <text x="152.0" y="782.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">批次结束</text>
+  <text x="80" y="831" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">批次结束</text>
   <polyline points="1260.0,677.0 1260,851 300,851 300.0,875.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="300.0,875.0 306.0,862.0 294.0,862.0" fill="#48647A" />
   <text x="700" y="843" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">不足一场</text>

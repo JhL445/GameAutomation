@@ -1,19 +1,22 @@
 """Read-only game details. Loading a profile never launches or changes a game."""
 
 import re
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 
 from PyQt5 import QtCore as C
 from PyQt5 import QtWidgets as W
 
-from apps.zzz.monitor import Monitor, read
+from apps.growth import DEFAULTS, profile_id, read
+from apps.zzz.monitor import Monitor
 from visual_processing.levels.zzz import VERSION
 
 from .theme import Combo, label
 
 ROOT = Path(__file__).resolve().parents[2] / "state"
 NODES = {
+    "battle": "副本挑战",
     "routine": "日常复核",
     "select": "核对电量",
     "hia": "实战模拟",
@@ -23,8 +26,36 @@ NODES = {
     "A7": "流程结束",
     "D6": "需复核",
 }
-SOURCES = {"external": "外部养成方案", "history": "成功历史", "default_material": "默认素材本"}
+SOURCES = {
+    "external": "外部养成方案",
+    "history": "成功历史",
+    "default_material": "默认素材本",
+}
+SOURCES.update(
+    not_needed="本轮无需选本",
+    skip="本轮无需选本",
+    external_plan="外部养成方案",
+    local_default="本地默认",
+    daily_only="日常保底",
+    manual="指定策略",
+    planning="等待选本",
+)
 STATUS = {
+    "legacy": "旧版记录",
+    "checked": "已核对",
+    "review": "保留待复核",
+    "STARTING": "启动检查",
+    "LAUNCH": "启动中",
+    "READY": "已就绪",
+    "disabled": "使用本地或指定方案",
+    "timeout": "决策时尚未返回",
+    "absent": "未收到本轮方案",
+    "invalid": "方案校验失败",
+    "ready": "已收到方案",
+    "unused": "本轮无需选本",
+    "reading": "读取中",
+    "game_managed": "游戏内自动管理",
+    "relic_rules": "按本轮遗器策略",
     "verified": "已核实",
     "unverified": "待复核",
     "unavailable": "无可领",
@@ -56,77 +87,90 @@ def section(title, rows):
     )
 
 
-def zzz_html(state):
-    run = state.get("current", {})
-    goal = state.get("snapshot", {})
-    attrs = goal.get("attributes", {})
-    rewards = run.get("rewards", {})
-    observed = run.get("observed", {})
-    marks = observed.get("marks", run.get("marks", []))
-    source = run.get("source")
-    active = NODES.get(run.get("node"), "尚无完整任务记录")
-    parts = [
-        section(
-            "本轮进度",
+GAMES = {
+    "starrail": ("开拓力", "每日实训", "勋礼", "遗器"),
+    "wuthering": ("波片", "每日活跃", "电台", "声骸"),
+    "zzz": ("电量", "日常四档", "城募", "驱动盘"),
+}
+
+
+def values(mapping, *keys):
+    return "   /   ".join(str(mapping[k]) if mapping.get(k) is not None else "—" for k in keys)
+
+
+def goal_html(game, goal, refresh):
+    rows = [
+        ("培养目标", goal.get("target")),
+        ("本轮刷新", refresh),
+        ("目标采集", goal.get("checked_at")),
+    ]
+    extra = ""
+    if game == "starrail":
+        build = goal.get("build", {})
+        character = goal.get("character", {})
+        stats = character.get("stats", {})
+        rows.extend(
             [
-                ("游戏日 · 阶段", f"{run.get('day', '—')}    {active}"),
-                ("日常四档", "已核实" if run.get("daily") else "待核实"),
+                ("命途", character.get("path")),
                 (
-                    "电量 · 已消耗",
-                    f"{run.get('before', '—')} → {run.get('power', '—')}    /    {run.get('spent', '—')}",
+                    "遗器评级 · 有效词条",
+                    values(build, "relic_grade", "effective_substats"),
                 ),
-                ("挑战 · 已结算", f"{run.get('rounds', 0)} / {run.get('planned', '—')}"),
+                ("生命 · 攻击 · 防御", values(stats, "hp", "atk", "def")),
                 (
-                    "签到 · 城募任务 · 奖励",
-                    "   /   ".join(
-                        STATUS.get(rewards.get(k), "待核实")
-                        for k in ("signin", "battle_pass", "pass_rewards")
-                    ),
+                    "速度 · 暴击率 · 暴伤",
+                    values(stats, "speed", "crit_rate_pct", "crit_dmg_pct"),
                 ),
+            ]
+        )
+        gear = goal.get("equipped", [])
+        if gear:
+            extra = section(
+                "遗器 · 已装备",
+                [
+                    (
+                        str(item.get("slot", "—")),
+                        f"{item.get('name', '—')} +{item.get('level', '—')}    {item.get('main', '—')}",
+                    )
+                    for item in gear[:6]
+                ],
+            )
+    elif game == "wuthering":
+        t = goal.get("training", {})
+        echo = t.get("echo") or {}
+        rows.extend(
+            [
+                ("材料副本", t.get("domain")),
+                ("金色材料 · 持有 / 需求", " / ".join(map(str, t.get("gold") or []))),
                 (
-                    "未结批次",
-                    f"已核对 {observed['rounds']} 次扣电 · 余额 {observed['power']}"
-                    if observed
+                    "可填补",
+                    "是"
+                    if t.get("fillable") is True
+                    else "否"
+                    if t.get("fillable") is False
                     else None,
                 ),
-                ("异常", run.get("error")),
-            ],
-        ),
-        section(
-            "本轮冻结方案",
+                ("声骸套装 · 来源", values(echo, "set", "domain")),
+            ]
+        )
+    else:
+        attrs = goal.get("attributes", {})
+        rows.extend(
             [
-                ("培养目标", run.get("target")),
-                ("选本依据", SOURCES.get(source, source)),
-                ("副本", run.get("stage")),
-                ("分析", run.get("analysis")),
-                ("筛选规则", run.get("rules")),
-                ("驱动盘", f"锁定 {marks.count('lock')}    标弃 {marks.count('discard')}"),
-            ],
-        ),
-        section(
-            "下次规划 · 培养档案",
-            [
-                ("特训目标", goal.get("target")),
-                ("状态", goal.get("training")),
+                ("特训状态", goal.get("training")),
                 ("推荐副本", goal.get("stage")),
-                ("本轮刷新", run.get("refresh")),
-                ("目标采集", goal.get("checked_at")),
                 ("面板与装备采集", goal.get("attributes_at")),
                 (
                     "等级 · 影画 · 音擎",
-                    "   /   ".join(
-                        str(attrs.get(k, "—")) for k in ("level", "mindscape", "engine_level")
-                    ),
+                    values(attrs, "level", "mindscape", "engine_level"),
                 ),
-                ("生命 · 防御", f"{attrs.get('hp', '—')}   /   {attrs.get('def', '—')}"),
-                ("暴击率 · 暴击伤害", f"{attrs.get('cr', '—')}   /   {attrs.get('cd', '—')}"),
-            ],
-        ),
-    ]
-    gear = attrs.get("gear")
-    if isinstance(gear, list):
-        parts.append(
-            section(
+                ("生命 · 防御", values(attrs, "hp", "def")),
+                ("暴击率 · 暴击伤害", values(attrs, "cr", "cd")),
+            ]
+        )
+        gear = attrs.get("gear")
+        if isinstance(gear, list):
+            extra = section(
                 "驱动盘 · 最近一次面板记录",
                 [
                     (
@@ -138,23 +182,89 @@ def zzz_html(state):
                     if isinstance(g, list) and len(g) == 4 and isinstance(g[3], dict)
                 ],
             )
-        )
-    history = [
+    return section("下次规划 · 培养档案", rows) + extra
+
+
+def profile_html(game, state):
+    currency, daily, season, gear = GAMES[game]
+    run = state.get("current", {})
+    rewards = run.get("rewards", {})
+    observed = run.get("observed", {})
+    marks = observed.get("marks", run.get("marks", []))
+    source = run.get("source")
+    node = run.get("node")
+    active = NODES.get(node, STATUS.get(node, node or "暂无任务记录"))
+    progress = [
+        ("游戏日 · 阶段", f"{run.get('day', '—')}    {active}"),
+        (daily, "已核实" if run.get("daily") is True else "待核实"),
+        (currency + " · 已消耗", values(run, "spent")),
         (
-            row["day"],
-            "  ·  ".join(
-                [
-                    NODES.get(row["node"], "—"),
-                    SOURCES.get(row.get("source"), "—"),
-                    str(row.get("stage", "—")),
-                    f"{row['spent']} 电量",
-                ]
+            "挑战 · 已结算",
+            values(run, "rounds", "planned")
+            if run.get("planned") is not None
+            else run.get("rounds"),
+        ),
+        (
+            f"签到 · {season}任务 · 奖励",
+            "   /   ".join(
+                STATUS.get(rewards.get(k), "待核实")
+                for k in ("signin", "battle_pass", "pass_rewards")
             ),
-        )
-        for row in state.get("days", [])
+        ),
     ]
+    if type(run.get("activity")) is int:
+        cap = 500 if game == "starrail" else 100
+        progress[1] = (daily, f"{run['activity']} / {cap}    ·    {progress[1][1]}")
+    if run.get("power") is not None:
+        progress.insert(3, ("起始 · 结余", values(run, "before", "power")))
+    if observed:
+        progress.append(
+            (
+                "未结批次",
+                f"已核对 {observed.get('rounds', '—')} 次扣电 · 余额 {observed.get('power', '—')}",
+            )
+        )
+    if run.get("error"):
+        progress.append(("异常", run["error"]))
+    parts = [
+        section("本轮进度" if not state.get("legacy") else "最近记录 · 旧版档案", progress),
+        section(
+            "本轮冻结方案",
+            [
+                ("培养目标", run.get("target")),
+                (
+                    "外部规划",
+                    "服务不可用" if run.get("planner") == "unavailable" else run.get("planner"),
+                ),
+                ("选本依据", SOURCES.get(source, source)),
+                ("副本", run.get("stage")),
+                ("分析", run.get("analysis")),
+                ("声骸筛选" if game == "wuthering" else "筛选规则", run.get("rules")),
+            ]
+            + (
+                [(gear, f"锁定 {marks.count('lock')}    标弃 {marks.count('discard')}")]
+                if run and game != "wuthering"
+                else []
+            ),
+        ),
+        goal_html(game, state.get("snapshot", {}), run.get("refresh")),
+    ]
+    history = []
+    for row in state.get("days", []):
+        facts = [
+            NODES.get(row.get("node"), "—"),
+            "日常已核实" if row.get("daily") is True else "日常待核实",
+            SOURCES.get(row.get("source")),
+            row.get("stage"),
+            f"{row.get('spent', '—')} {currency}",
+            row.get("error"),
+        ]
+        history.append((row["day"], "  ·  ".join(str(s) for s in facts if s)))
     parts.append(
-        section("近七日与本日 · 每日末次记录", history or [("暂无记录", "完成任务后自动归档")])
+        section(
+            "近七日与本日 · 每日末次记录",
+            history or [("暂无记录", "完成任务后自动归档")],
+        )
     )
     for key, row in state.get("standalone", {}).items():
         parts.append(
@@ -162,7 +272,10 @@ def zzz_html(state):
                 key,
                 [
                     ("游戏日", row.get("sweep_day")),
-                    ("日常四档", "已核实" if row.get("daily_verified") is True else "待核实"),
+                    (
+                        "日常四档",
+                        "已核实" if row.get("daily_verified") is True else "待核实",
+                    ),
                     ("流程状态", row.get("state")),
                     ("副本", row.get("stage")),
                     ("已消耗", row.get("spent")),
@@ -172,12 +285,64 @@ def zzz_html(state):
     return "".join(parts)
 
 
+def zzz_html(state):
+    return profile_html("zzz", state)
+
+
+def legacy(root, game, alias):
+    """Read old-format records for this profile only. Never migrate from the UI."""
+    state = {"legacy": True}
+    if game == "starrail":
+        from apps.starrail.growth import record, snapshot_of
+
+        for key in ("build", "daily"):
+            item = read(root / game / (key + ".json"))
+            if not item or profile_id(game, item.get("account", DEFAULTS[game])) != alias:
+                continue
+            if key == "build":
+                state["snapshot"] = snapshot_of(item)
+            elif not item.get("trial") and item.get("mode") == "daily":
+                state["current"] = record(item)
+    else:
+        from apps.wuthering.growth import record
+        from apps.wuthering.strategy import VERSION as wave_version
+
+        folder = sha256(DEFAULTS[game].encode()).hexdigest()[:24] if alias == "default" else alias
+        old = read(root / "field" / game / folder / "daily.json")
+        rows = [
+            record(r)
+            for r in old.values()
+            if isinstance(r, dict)
+            and r.get("game") == game
+            and r.get("version") == wave_version
+            and r.get("mode") == "production"
+            and r.get("account")
+            and profile_id(game, r["account"]) == alias
+        ]
+        if rows:
+            state["current"] = max(rows, key=lambda r: r["day"])
+    return state if len(state) > 1 else {}
+
+
 def summary(root, game, alias):
+    if not re.fullmatch("[a-z0-9_-]{1,32}", alias):
+        raise ValueError("invalid profile")
+    if game in ("starrail", "wuthering"):
+        path = root / game / "monitor" / ("profile-" + alias) / "summary.json"
+        state = read(path) if path.exists() else legacy(root, game, alias)
+        if path.exists() and (
+            state.get("schema") != game + "-monitor/v1" or state.get("game") != game
+        ):
+            raise ValueError("invalid monitor")
+        return profile_html(game, state)
     if game == "zzz":
         state = Monitor(root / game, alias, VERSION).view()
         if alias == "default":
             other = {}
-            for filename, title in (("live-v2", "最近独立实验"), ("latest", "最近单独日常或演示")):
+            for filename, title in (
+                ("live-v2", "最近独立实验"),
+                ("latest", "最近单独日常或演示"),
+            ):
                 row = read(root / game / (filename + ".json"))
                 if (
                     row.get("game") == game
@@ -187,7 +352,7 @@ def summary(root, game, alias):
                     other[title] = row
             state["standalone"] = other
         return zzz_html(state)
-    if game in ("genshin", "wuthering"):
+    if game == "genshin":
         files = list((root / "field" / game).glob("*/daily.json"))
         records = [
             row
@@ -241,13 +406,17 @@ class GameMonitor(W.QDialog):
         header.addStretch()
         self.alias = Combo()
         self.alias.addItem("默认档案", "default")
-        if game == "zzz":
+        if game in DEFAULTS:
             for p in sorted((root / game / "monitor").glob("profile-*")):
                 alias = p.name[8:]
                 if alias != "default" and re.fullmatch("[a-z0-9_-]{1,32}", alias):
                     self.alias.addItem(alias, alias)
             header.addWidget(self.alias)
             self.alias.currentIndexChanged.connect(self.refresh)
+        if game == "starrail" and owner is not None:
+            controls = W.QPushButton("星铁任务控制")
+            controls.clicked.connect(owner.starrail_details)
+            header.addWidget(controls)
         header.addWidget(label("本地只读  ·  3 秒刷新", "muted"))
         layout.addLayout(header)
         self.content = W.QTextBrowser()

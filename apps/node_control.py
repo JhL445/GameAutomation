@@ -98,6 +98,7 @@ class Workflow:
         self.config = profile(game)
         self.current = "A1"
         self.recoveries = 0
+        self.plan_frozen = False
         self.failures = 0
         self.locator = Locator(game)
 
@@ -117,7 +118,14 @@ class Workflow:
         """
         if not self.node.request:
             return self.node.mode, None
-        if location and location.node and location.node.split(".")[0] == self.current:
+        if (
+            location
+            and location.node
+            and (
+                location.node.split(".")[0] == self.current
+                or (self.current == "B3" and location.node.startswith("A6."))
+            )
+        ):
             return location.mode, location.request
         return self.node.mode, self.node.request
 
@@ -135,6 +143,12 @@ class Workflow:
             "unresolved",
         }:
             raise ValueError("local checks exhausted")
+        # Only a first verified shortfall consumes the startup proposal.
+        if self.current == "B2":
+            if event == "repeat" and not self.plan_frozen:
+                raise ValueError("missing frozen plan")
+            if event == "incomplete" and self.plan_frozen:
+                event = "repeat"
         if event == "blocked" and not self.current.startswith("D"):
             dest = "D4"
         elif event == "interrupted" and not self.current.startswith("D"):
@@ -150,6 +164,8 @@ class Workflow:
                 dest = "D6"
             else:
                 self.recoveries += 1
+        if self.current == "A6" and event == "frozen":
+            self.plan_frozen = True
         self.current = dest
         self.failures = 0
         return dest
@@ -287,14 +303,9 @@ class Locator:
             if observing:
                 # The page is identifiable, but its fields are not ready. Never
                 # reset the wait deadline on successive animation frames.
-                if node.mode == PERIODIC:
-                    self._resolved()
-                else:
-                    pending = self._miss(
-                        result, now, decision.reason, waiting=decision.kind == "wait"
-                    )
-                    if pending.status == "external_review":
-                        return pending
+                pending = self._miss(result, now, decision.reason, waiting=decision.kind == "wait")
+                if pending.status == "external_review":
+                    return pending
                 return result("watch", decision.reason, candidate)
             self._resolved()
             self.last_verified = now

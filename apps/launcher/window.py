@@ -327,7 +327,7 @@ class Launcher(W.QMainWindow):
         log.clicked.connect(self.history)
         self.daily_button = button("  星铁每日", "play", "launch", DAILY_TIP)
         self.daily_button.clicked.connect(lambda: self.start_daily(False))
-        daily = button("  任务监控", "monitor", "quiet", "查看星铁每日进度、过去七天与培养档案")
+        daily = button("  星铁任务", "monitor", "quiet", "查看星铁每日进度、过去七天与培养档案")
         daily.clicked.connect(self.starrail_details)
         add = self.add_button = button("  添加游戏", "add", "quiet")
         add.clicked.connect(lambda: self.edit())
@@ -399,8 +399,6 @@ class Launcher(W.QMainWindow):
         self.messages = self.messages[-150:]
 
     def game_details(self, game, title):
-        if game == "starrail":
-            return self.starrail_details()
         from .monitor import GameMonitor
 
         if game not in self.monitors:

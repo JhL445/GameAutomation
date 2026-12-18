@@ -39,6 +39,49 @@ class VisualLevels(TestCase):
         self.frame = replace(frame(), pixels=np.zeros((1080, 1920, 4), dtype=np.uint8))
         self.p = VisualProcessor(assets=self.root)
 
+    def test_one_failed_anchor_rejects_only_its_page(self):
+        from visual_processing.games.field import Templates
+
+        t = Templates.__new__(Templates)
+        t.game = "zzz"
+        t.templates = {"row": [((0, 0, 3, 3), None), ((4, 4, 8, 8), None)]}
+        with patch(
+            "cv2.matchTemplate", side_effect=[np.array([[v]]) for v in (0.60, 0.93, 0.94)]
+        ) as call:
+            self.assertFalse(t.match(self.frame.pixels, "row", 0.90))
+            self.assertEqual(call.call_count, 1)
+            self.assertEqual(t.accepted_score(self.frame.pixels, "row", 0.90), 0.93)
+            self.assertEqual(call.call_count, 3)
+
+    def test_reuse_only_on_a_deeper_pass_of_one_immutable_acquisition(self):
+        from visual_processing.visual import TextLine
+
+        ocr = Mock()
+        ocr.read = AsyncMock(return_value=[TextLine("12", (1, 2, 3, 4))])
+        vp = VisualProcessor(ocr=ocr, assets=self.root)
+        probe = Mock(return_value="stable")
+
+        async def extract(reader, depth, fields):
+            reader.once("check", probe)
+            await reader.lines("test", (0, 0, 12, 12))
+
+        image = self.frame.pixels
+        image.flags.writeable = False
+        with patch("visual_processing.levels.starrail.Adapter.extract", side_effect=extract):
+            a = asyncio.run(vp.process(self.frame, level="L2"))
+            b = asyncio.run(vp.process(self.frame, level="L3", evidence=True))
+            self.assertIsNot(a, b)
+            self.assertIn("test", b.evidence)
+            self.assertEqual(ocr.read.await_count, 1)
+            asyncio.run(vp.process(self.frame, level="L2"))
+            asyncio.run(vp.process(replace(self.frame, frame_id=9), level="L3"))
+            self.assertEqual(ocr.read.await_count, 3)
+            image.flags.writeable = True
+            asyncio.run(vp.process(self.frame, level="L2"))
+            asyncio.run(vp.process(self.frame, level="L3"))
+            self.assertEqual(ocr.read.await_count, 5)
+            self.assertEqual(probe.call_count, 5)
+
     def test_l1_no_ocr_unknown_and_strict_projection(self):
         with patch("visual_processing.processor.WindowsOCR", side_effect=AssertionError):
             m = asyncio.run(self.p.metadata(self.frame, requested=["mark"]))
@@ -93,6 +136,7 @@ class VisualLevels(TestCase):
                 )
                 path = Path(saved["trace_path"])
                 self.assertEqual(load_sample(path)[1].origin, "REPLAY")
+                self.assertFalse(load_sample(path)[1].input_ready)
                 self.assertTrue(asyncio.run(replay(path))["matched"])
                 with self.assertRaises(LaunchError):
                     asyncio.run(

@@ -81,6 +81,8 @@ def choose(
     provider=None,
     fallback=DEFAULT,
     default_only=False,
+    prior=None,
+    version=None,
 ):
     """An external agent may supply a dated file or an injected callable. Never execute code from JSON."""
     day = game_day(now)
@@ -88,6 +90,13 @@ def choose(
     snapshot = obj(root / "build.json")
     if snapshot.get("account", "starrail") != account:
         snapshot = {}
+    if prior is not None:
+        snapshot = dict(
+            build=prior.get("build") or {"target": prior.get("target")},
+            character=prior.get("character"),
+            equipped=prior.get("equipped"),
+            build_verified_at=prior.get("checked_at"),
+        )
     target = snapshot.get("build", {}).get("target")
     evidence = snapshot if snapshot.get("build_verified_at") else {}
 
@@ -124,6 +133,8 @@ def choose(
     candidates = () if default_only else records(days, day, account)
     for key, row in candidates:
         plan = row.get("strategy")
+        if version is not None and row.get("game_version") != version:
+            continue
         if (
             _verified(row)
             and type(row.get("verified_runs")) is int
@@ -208,6 +219,9 @@ def update_runs(days, data):
         restarts=data.get("restarts", 0),
         decisions=data.get("decisions", []),
     )
+    record["game_version"] = data.get("growth", {}).get("version") or (
+        data.get("version") or {}
+    ).get("installed_version")
     record["stage_verified"] = any(
         b.get("stage") == plan.get("stage")
         and b.get("after")

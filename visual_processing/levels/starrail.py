@@ -264,12 +264,12 @@ class Adapter:
         result = reader.result
         pixels = result.frame.pixels
         q = result.confidence
-        is_drop = layout(pixels) is not None
+        is_drop = reader.once("drop_layout", layout, pixels) is not None
         hint = "UNKNOWN"
         if is_drop:
             hint = "RELIC"
         elif self.index:
-            hint, score, margin = self.index.predict(pixels)
+            hint, score, margin = reader.once("scene_index", self.index.predict, pixels)
             reader.note("scene_index", cosine=score, margin=margin)
             q.score("cosine", score)
             q.score("margin", margin)

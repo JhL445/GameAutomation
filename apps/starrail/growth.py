@@ -1,0 +1,171 @@
+"""Star Rail adapter for the shared planner. Only the route can authorize a challenge."""
+
+from copy import deepcopy
+
+from apps.growth import PlanningJob, ProfileMonitor, read, request
+
+from .planning import choose
+from .route import complete, completed_runs
+
+
+def previous(store):
+    snapshot = store.view()["snapshot"]
+    if snapshot or store.path.exists():
+        return snapshot
+    old = read(store.root / "build.json")
+    if old.get("account", "starrail") != store.account:
+        return {}
+    return snapshot_of(old)
+
+
+def snapshot_of(data):
+    target = data.get("build", {}).get("target")
+    if not target:
+        return {}
+    result = {"target": target}
+    if data.get("build_verified_at"):
+        result.update(
+            checked_at=data["build_verified_at"],
+            build=data["build"],
+            character=data.get("character", {}),
+            equipped=data.get("equipped", []),
+        )
+    return result
+
+
+class RailPlanning:
+    def __init__(self, root, account, version, task, provider, *, local_only=False, override=None):
+        self.store = ProfileMonitor(root, "starrail", account, version)
+        self.prior = previous(self.store)
+        day = task.day.isoformat()
+        self.job = None
+        self.frozen = False
+        self.override = override
+        self.local_only = local_only
+        task.snapshot["growth"] = {
+            "version": version,
+            "target": self.prior.get("target"),
+            "planner": "disabled",
+            "refresh": "pending",
+        }
+        if not local_only and not override:
+            req = request(
+                self.store,
+                day,
+                self.prior,
+                game_day=day,
+                budget=task.limit,
+                rules="relic_rules",
+                unit="challenges",
+            )
+            # Existing Python integrations receive a local alias. Never export it in the file.
+            if provider:
+                req["account"] = account
+                original = provider
+
+                def adapted(payload):
+                    answer = original(payload)
+                    if (
+                        isinstance(answer, dict)
+                        and "request_id" not in answer
+                        and (answer.get("game_day") == day and answer.get("account") == account)
+                    ):
+                        return {**req, **answer}
+                    return answer
+
+                provider = adapted
+            self.job = PlanningJob(self.store.folder, req, provider)
+            task.snapshot["growth"]["planner"] = "pending"
+
+    def freeze(self, task):
+        if self.frozen:
+            return
+        ctx = task.snapshot["growth"]
+        proposal = None
+        if self.job:
+            try:
+                answer = self.job.freeze()
+            finally:
+                ctx["planner"] = self.job.status
+            if answer is not None:
+                proposal = {
+                    "strategy": answer.get("strategy"),
+                    "account": self.store.account,
+                    "game_day": task.day.isoformat(),
+                }
+                analysis = answer.get("analysis")
+                if isinstance(analysis, str):
+                    ctx["analysis"] = analysis[:300]
+        if not self.override:
+            strategy, selection = choose(
+                self.store.root,
+                task.clock(),
+                self.store.account,
+                local_only=self.local_only,
+                provider=lambda _: proposal,
+                prior=self.prior,
+                version=self.store.version,
+            )
+            if proposal is not None and selection["source"] != "external_plan":
+                ctx["planner"] = "invalid"
+                raise ValueError("invalid Star Rail stage, target or relic rules")
+            task.strategy = deepcopy(strategy)
+            task.snapshot.update(
+                strategy=task.strategy,
+                selection=selection,
+                revision=strategy["revision"],
+            )
+        self.frozen = True
+
+
+def mirror(root, data):
+    ctx = data["growth"]
+    store = ProfileMonitor(root, "starrail", data["account"], ctx["version"])
+    final = data["status"] != "RUNNING"
+    current = snapshot_of(data)
+    old = previous(store)
+    if current and (current.get("checked_at") or current["target"] != old.get("target")):
+        snapshot = current
+    else:
+        snapshot = old
+    store.update(record(data), snapshot=snapshot, finalize=final)
+
+
+def record(data):
+    ctx = data.get("growth", {})
+    selection = data.get("selection", {})
+    battles = data.get("battles", [])
+    status = data["status"]
+    final = status != "RUNNING"
+    current = snapshot_of(data)
+    return {
+        "day": data["game_day"],
+        "node": ("A7" if status == "COMPLETE" else "D6" if final else data["message"]),
+        "daily": complete(data["daily"]) if data.get("daily") else False,
+        "activity": (data.get("daily") or {}).get("activity", {}).get("current"),
+        "planned": data.get("planned_runs"),
+        "rounds": completed_runs(battles),
+        "spent": sum(b.get("cost", 0) for b in battles),
+        "before": (battles[0].get("before") or {}).get("current") if battles else None,
+        "power": (battles[-1].get("after") or {}).get("current") if battles else None,
+        "target": ctx.get("target")
+        if ctx
+        else selection.get("selected_for") or data.get("strategy", {}).get("target"),
+        "source": selection.get("source"),
+        "stage": None
+        if selection.get("source") in ("skip", "not_needed", "planning")
+        else data.get("strategy", {}).get("stage"),
+        "rules": "relic_rules" if data.get("strategy", {}).get("relic_rules") else "review",
+        "planner": ctx.get("planner", "legacy"),
+        "analysis": ctx.get("analysis") or selection.get("reason"),
+        "marks": [d for b in battles for d in b.get("marks", []) if d in ("lock", "discard")],
+        "rewards": {
+            k: data.get("rewards", {}).get(k) for k in ("signin", "battle_pass", "pass_rewards")
+        },
+        "refresh": "verified"
+        if current.get("checked_at")
+        else "unverified"
+        if final
+        else "pending",
+        "error": data["message"] if final and status != "COMPLETE" else None,
+    }

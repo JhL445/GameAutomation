@@ -1,5 +1,7 @@
 # 星铁每日任务的决策与恢复流程
 
+本页保留早期任务图与验收记录。当前的启动规划、首次选本与退出刷新见[星铁主状态机及子图](IA-States.md#星铁)和[统一监控](Growth-Monitor.md)。
+
 [HSM 主状态机与子图](IA-States.md#星铁) · [放大主图](hsm/StarRail-00.svg)
 
 [本轮验证与待测项](Development.md#starrail) · [本地控制系统](Local-Control.md) · [分级视觉处理](Visual-Levels.md)

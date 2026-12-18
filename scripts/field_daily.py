@@ -193,7 +193,18 @@ class Journal:
         tmp.replace(self.file)
 
 
-def live(args, *, check=None, progress=None, ready=None, farm=False, proposal=None):
+def live(
+    args,
+    *,
+    check=None,
+    progress=None,
+    ready=None,
+    farm=False,
+    proposal=None,
+    planning=None,
+    provider=None,
+):
+    from contextlib import nullcontext
     from apps.field_live import LivePort
     from ext_intf.windows import launch_lock
 
@@ -220,16 +231,33 @@ def live(args, *, check=None, progress=None, ready=None, farm=False, proposal=No
             "available": {p.DEFAULT: 40},
             "target": {},
         }
+        startup = nullcontext()
+        if game == "wuthering" and not proposal and not getattr(args, "demo_default", False):
+            from apps.wuthering.growth import WavePlanning
+
+            if planning is None:
+                planning = WavePlanning(
+                    ROOT / "state" / game,
+                    args.account,
+                    day,
+                    budget,
+                    provider,
+                    local_only=getattr(args, "local_only", False),
+                )
+                startup = planning.starting()
         if game == "wuthering":
             ctx.update(
-                double_claim=True, prefer_echo=True, progress_guard=journal.waveplate_guard(day)
+                double_claim=True,
+                prefer_echo=True,
+                progress_guard=journal.waveplate_guard(day),
             )
         if proposal:
             ctx["target"] = proposal["snapshot"]
         folder = DATASET / game / "daily" / journal.run_id
-        port = LivePort(game, folder, guard, not args.require_points, farm=farm)
-        if ready:
-            ready(port, guard)
+        with startup:
+            port = LivePort(game, folder, guard, not args.require_points, farm=farm)
+            if ready:
+                ready(port, guard)
 
         def save(report):
             journal.save(report)
@@ -243,6 +271,7 @@ def live(args, *, check=None, progress=None, ready=None, farm=False, proposal=No
             external=proposal["plan"] if proposal else None,
             assume_points=not args.require_points,
             save=save,
+            planning=planning,
             farm=farm,
         )
         return routine.run(port)
@@ -258,6 +287,7 @@ def main(argv=None):
         action="store_true",
         help="已登录游戏前台，允许任务输入及限额内普通体力支付",
     )
+    cli.add_argument("--local-only", action="store_true", help="鸣潮只使用本地历史和默认策略")
     cli.add_argument("--account", help="本机账号别名")
     cli.add_argument("--day", help="服务器游戏日 YYYY-MM-DD")
     cli.add_argument("--utc-offset", type=int, choices=range(-12, 15))

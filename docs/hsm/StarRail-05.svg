@@ -78,6 +78,16 @@
     <text x="1228.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">结算后关卡页</text>
     <text x="1228.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C6.leave  ·  L2 / 3</text>
   </g>
+  <g id="C7.item@next">
+    <rect x="47" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">本次遗器标记复核</text>
+    <text x="172.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C7.item  ·  L3 / 2</text>
+  </g>
+  <g id="C5.marked@more">
+    <rect x="399" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">退出遗器详情后的结算页</text>
+    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C5.marked  ·  L3 / 2</text>
+  </g>
   <g id="B1.daily">
     <rect x="751" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="876.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">实训与档位</text>
@@ -98,5 +108,8 @@
   <polygon points="1228.0,682.0 1234.0,669.0 1222.0,669.0" fill="#48647A" />
   <polyline points="1103.0,725.0 1001.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1001.0,725.0 1014.0,719.0 1014.0,731.0" fill="#48647A" />
+  <polyline points="399.0,725.0 297.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="297.0,725.0 310.0,719.0 310.0,731.0" fill="#48647A" />
+  <text x="348.0" y="714.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">下一件</text>
   <text x="44" y="832" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    C6 → B1  回到 02。按实际结算数量扣预算，未核实动作绝不重复发送。</text>
 </svg>

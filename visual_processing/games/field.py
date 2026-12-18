@@ -35,7 +35,25 @@ class Templates:
             for r, p in self.templates[key]
         )
 
+    def accepted_score(self, image, key, threshold):
+        """Exact minimum for a passing page. One failed anchor rules it out."""
+        import cv2
+
+        if image.shape[:2] != (1080, 1920) or not self.templates[key]:
+            return -1.0
+        minimum = 1.0
+        for rect, template in self.templates[key]:
+            value = float(
+                cv2.matchTemplate(patch(image, rect), template, cv2.TM_CCOEFF_NORMED)[0, 0]
+            )
+            if not value >= threshold:
+                return -1.0
+            minimum = min(minimum, value)
+        return minimum
+
     def match(self, image, key, threshold=0.87):
+        if getattr(self, "game", None) in ("wuthering", "zzz"):
+            return self.accepted_score(image, key, threshold) >= threshold
         return self.score(image, key) >= threshold
 
 

@@ -63,8 +63,8 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="tag-16" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="到期取结果">
-          <mxGeometry x="882" y="303" width="106" height="27" as="geometry" />
+        <mxCell id="tag-16" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="选本时取答复">
+          <mxGeometry x="873" y="303" width="124" height="27" as="geometry" />
         </mxCell>
         <mxCell id="tag-17" vertex="1" parent="1" style="rounded=1;arcSize=12;fillColor=#F5F8FC;strokeColor=none;strokeWidth=1.8;fontFamily=Microsoft YaHei UI;" value="">
           <mxGeometry x="26" y="424" width="1348" height="405" as="geometry" />
@@ -90,7 +90,7 @@
         <mxCell id="refresh" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#5D4B91&quot;&gt;&lt;b&gt;退出前刷新&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#5D4B91&quot;&gt;F2 特训目标与状态 · 城募复核&lt;/span&gt;">
           <mxGeometry x="56" y="875" width="328" height="110" as="geometry" />
         </mxCell>
-        <mxCell id="archive" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#22587B&quot;&gt;&lt;b&gt;State Monitor&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#22587B&quot;&gt;保存目标、策略来源和结果&lt;/span&gt;">
+        <mxCell id="archive" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#22587B&quot;&gt;&lt;b&gt;State Monitor&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#22587B&quot;&gt;分开保存本轮结果和下轮快照&lt;/span&gt;">
           <mxGeometry x="536" y="875" width="328" height="110" as="geometry" />
         </mxCell>
         <mxCell id="A7" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#166755&quot;&gt;&lt;b&gt;结束本轮&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#166755&quot;&gt;下次启动读取新快照&lt;/span&gt;">
@@ -147,14 +147,14 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="tag-37" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="还有可用场次">
-          <mxGeometry x="638" y="758" width="124" height="27" as="geometry" />
+        <mxCell id="tag-37" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="素材本还有场次">
+          <mxGeometry x="629" y="758" width="142" height="27" as="geometry" />
         </mxCell>
         <mxCell id="edge-38" edge="1" parent="1" source="balance" target="refresh" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.25609756097560976;exitY=1.0;entryX=0.25609756097560976;entryY=0.0;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-39" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="批次结束">
-          <mxGeometry x="152" y="761.0" width="84" height="26" as="geometry" />
+        <mxCell id="tag-39" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="批次结束">
+          <mxGeometry x="36" y="809" width="88" height="27" as="geometry" />
         </mxCell>
         <mxCell id="edge-40" edge="1" parent="1" source="budget" target="refresh" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.7439024390243902;exitY=1.0;entryX=0.7439024390243902;entryY=0.0;">
           <mxGeometry relative="1" as="geometry">

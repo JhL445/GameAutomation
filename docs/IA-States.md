@@ -2,26 +2,30 @@
 
 [星铁](#星铁) · [鸣潮](#鸣潮) · [绝区零](#绝区零) · [全部节点和条件](IA-Nodes.md) · [历史图与验证范围](#历史图与验证范围)
 
+**完整任务的共同约定**　先从同一档案取上轮培养快照，启动时并行发出一次请求。首次选本时读取答复，本轮后续批次复用已核实方案。退出前独立刷新下轮快照。见[规划与 Monitor](Growth-Monitor.md)和[同帧升档对照](VP-IA-Regression.md)。
+
 每款游戏一张主图。先看入口、分支、复核循环和退出条件，再展开编号对应的子图。在浏览器单独打开主图 SVG，也可以点击带编号的节点进入子图。
 
 **读图约定**　主图按任务划分。子图把任务转移和可观测画面分开，重复的 ID 代表同一状态。箭头展示主要路径，完整事件、目标、超时和重试上限见[节点表](IA-Nodes.md)。画面定位只触发控制器评估，任务切换需要核实结果。L1 / 24 表示请求 VP 以 L1 档每秒观测 24 帧。输入和存盘各有独立条件。
+
+**编号与旧图**　星铁和鸣潮的 A2 就绪后进入 B1。B2 在首次缺口时转 A3，后续批次使用 B4。B3 处理收尾刷新，A9 表示下一轮目标。A6.* 是沿用的画面编号，采集时机由业务状态决定。下方旧版单图保留用于对照历史记录，当前顺序以 HSM 和节点表为准。
 
 **实现范围**　这些图按[各游戏配置](../apps/node_control.py)组织现有 Workflow 和 Locator。星铁、鸣潮的编号分组用于评审，同一画面任务可以跨组，代码仍由现有执行器调度。绝区零由[主状态机](../apps/zzz/campaign.py)调度[日常与两种副本控制器](../apps/zzz/submachines.py)。图中的节点覆盖不代表所有转移都经过实机验收。
 
 ## 星铁
 
-日常复核决定是否开本。助战替换后确认队伍，再等待自动战斗。每件遗器核对后返回本批结算，按实际次数更新预算。
+01 在启动时并行规划。02 核实签到、实训与勋礼，确认有缺口才进入 03。04 核实支援位并等待自动战斗，05 逐件回读遗器标记。返回 02 后依据实际进度判断是否继续。退出前交叉核对培养目标、面板和六件装备。06 处理异常。
 
 [放大 SVG](hsm/StarRail-00.svg) · [PNG](hsm/StarRail-00.png) · [编辑 draw.io](hsm/StarRail-00.drawio) · [节点表](IA-Nodes.md#星铁) · [原任务流程](StarRail-Control-Flow.md)
 
 ![星铁主状态机](hsm/StarRail-00.png)
 
 <details>
-<summary>01　入场与养成方案</summary>
+<summary>01　启动与并行规划</summary>
 
 [放大 SVG](hsm/StarRail-01.svg) · [PNG](hsm/StarRail-01.png) · [编辑 draw.io](hsm/StarRail-01.drawio)
 
-![星铁 · 入场与养成方案](hsm/StarRail-01.png)
+![星铁 · 启动与并行规划](hsm/StarRail-01.png)
 
 </details>
 
@@ -72,18 +76,18 @@
 
 ## 鸣潮
 
-04 和 05 在 C4 内交接。战斗用 L1 / 24 FPS，寻箱用 L1 / 10 FPS，出现交互提示降为 L2 / 3 FPS，费用核对切到 L3 / 2 FPS。免费离场不记作领奖。无音区仍待单独验证。
+01 启动时并行规划。02 先查签到和活跃，必要时补免费任务。03 在首次需要消耗波片时选本。04 和 05 在 C4 内交接，战斗 L1 / 24 FPS，寻箱 L1 / 10 FPS，出现交互提示后 L2 / 3 FPS，费用核实 L3 / 2 FPS。结算后回查活跃，达标后核对电台、返回大世界并复读培养页。声骸由游戏管理。无音区暂未开放自动消耗。
 
 [放大 SVG](hsm/Wuthering-00.svg) · [PNG](hsm/Wuthering-00.png) · [编辑 draw.io](hsm/Wuthering-00.drawio) · [节点表](IA-Nodes.md#鸣潮) · [原任务流程](Wuthering-Control-Flow.md)
 
 ![鸣潮主状态机](hsm/Wuthering-00.png)
 
 <details>
-<summary>01　入场与养成方案</summary>
+<summary>01　启动与并行规划</summary>
 
 [放大 SVG](hsm/Wuthering-01.svg) · [PNG](hsm/Wuthering-01.png) · [编辑 draw.io](hsm/Wuthering-01.drawio)
 
-![鸣潮 · 入场与养成方案](hsm/Wuthering-01.png)
+![鸣潮 · 启动与并行规划](hsm/Wuthering-01.png)
 
 </details>
 

@@ -144,6 +144,8 @@ class DailyRoute(Task):
             raise ValueError("每日支持 0 至 5 次挑战，专项联测限一次。")
         self.strategy = deepcopy(strategy)
         self.build_first = build_first and not trial and not refresh_only
+        self.planning = None
+        self.closing_build = False
         self.inspect_build = self.build_first or refresh_only
         self.batch_cavern = batch_cavern and not trial and not refresh_only
         self.expected_count = None
@@ -214,7 +216,8 @@ class DailyRoute(Task):
         self.friend = self.drops = self.member_check = None
         self.snapshot.pop("pending_battle", None)
         self.inspect_build = self.refresh_only or (
-            self.build_first
+            not self.planning
+            and self.build_first
             and not self.snapshot.get("build")
             and not self.snapshot.get("build_skipped")
         )
@@ -342,7 +345,14 @@ class DailyRoute(Task):
         if self.final or self.build_first:
             daily = self.snapshot["daily"]
             if complete(daily) and self.echo_expected is None:
-                return self.done()
+                return self._closing(obs) if self.planning else self.done()
+            if self.planning and not self.planning.frozen:
+                if self.snapshot.get("rewards", {}).get("pending"):
+                    return self.stop("奖励未决，停止选本")
+                try:
+                    self.planning.freeze(self)
+                except (ValueError, OSError) as exc:
+                    return self.stop(f"养成方案未通过核验 · {exc}")
             if self.trial or self.snapshot.get("resume_only"):
                 return self.stop("本轮结束，实训尚未全部核实，禁止重复挑战")
             count = completed_runs(self.snapshot["battles"])
@@ -393,6 +403,25 @@ class DailyRoute(Task):
         self.runs = min(planned, self.limit)
         return self._key(obs, "to_guide", "CLOSE_HONOR")
 
+    def _closing(self, obs):
+        if (
+            self.pending
+            or self.snapshot.get("pending_battle")
+            or self.snapshot.get("rewards", {}).get("pending")
+        ):
+            return self.stop("收尾前存在未决动作")
+        if self.planning and not self.planning.frozen:
+            self.snapshot["growth"]["planner"] = "unused"
+            self.snapshot["selection"].update(source="not_needed", reason="实训已核实，无需选本")
+        self.closing_build = True
+        self.scrolls = 0
+        self.snapshot["core_verified"] = True
+        self.event("REFRESH_BUILD", "退出前核对培养目标、面板与六件遗器")
+        if obs.scene == "ECHO_LIST":
+            self.phase = "build"
+            return self._back_to_build(obs)
+        return self._key(obs, "to_guide", "CLOSE_HONOR")
+
     def _build(self, obs):
         f = obs.facts
         if self.phase in ("build", "build_tab") and obs.scene in ("GUIDE_CATEGORIES", "ECHO_LIST"):
@@ -401,7 +430,7 @@ class DailyRoute(Task):
             return self._click(obs, "build_tab", "OPEN_BUILD", "build_tab")
         if self.phase in ("build", "build_tab"):
             if obs.scene != "BUILD_PLAN" or not f.get("target"):
-                if self.build_first and obs.scene == "BUILD_PLAN":
+                if not self.closing_build and self.build_first and obs.scene == "BUILD_PLAN":
                     self.event("BUILD_PARTIAL", "培养目标未读出，跳过快照")
                     return self._click(obs, "daily_tab", "OPEN_DAILY_TAB", "daily_tab")
                 return self.stop("需核实当前培养目标")
@@ -416,7 +445,7 @@ class DailyRoute(Task):
                 or f.get("position") != len(items) + 1
                 or f["slot"] in {item["slot"] for item in items}
             ):
-                if self.build_first and obs.scene == "EQUIPPED_RELIC":
+                if not self.closing_build and self.build_first and obs.scene == "EQUIPPED_RELIC":
                     self.event("BUILD_PARTIAL", "装备读取不完整，跳过快照并继续每日")
                     return self._key(obs, "skip_panel", "CLOSE_EQUIPPED")
                 return self.stop("已装备遗器识别不完整或页码冲突")
@@ -451,7 +480,7 @@ class DailyRoute(Task):
                     self.clock(),
                     self.feedback_dir,
                 )
-                if self.build_first:
+                if not self.closing_build and self.build_first:
                     self.event("BUILD_PARTIAL", reason)
                     return self._key(obs, "daily", "CLOSE_CHARACTER")
                 return self.stop(reason)
@@ -467,7 +496,7 @@ class DailyRoute(Task):
                 f != self.snapshot["character"]
                 or sum(sum(i["hits"]) for i in self.snapshot["equipped"]) != f["effective_substats"]
             ):
-                if self.build_first:
+                if not self.closing_build and self.build_first:
                     self.event("BUILD_PARTIAL", "面板前后不一致，跳过快照")
                     return self._key(obs, "daily", "CLOSE_CHARACTER")
                 return self.stop("装备读取前后面板或有效词条合计不一致")
@@ -483,11 +512,15 @@ class DailyRoute(Task):
                 for k in ("target", "level_traces_complete", "effective_substats", "relic_grade")
             )
         ):
-            if self.build_first and obs.scene == "BUILD_PLAN":
+            if not self.closing_build and self.build_first and obs.scene == "BUILD_PLAN":
                 self.event("BUILD_PARTIAL", "培养状态前后不一致，跳过快照")
                 return self._click(obs, "daily_tab", "OPEN_DAILY_TAB", "daily_tab")
             return self.stop("返回时培养状态未核实")
         self.snapshot.update(build=f, build_verified_at=self.clock().isoformat())
+        if self.closing_build:
+            if self.strategy.get("target") != f["target"]:
+                self.event("NEXT_TARGET", "新目标已保存，下轮生效")
+            return self.done()
         if self.refresh_only:
             return self.done()
         if self.build_first:
@@ -540,7 +573,7 @@ class DailyRoute(Task):
                     return self.stop("周本领奖次数未核实，停止重试")
                 self.echo_expected = None
                 if complete(self.snapshot["daily"]):
-                    return self.done()
+                    return self._closing(obs) if self.planning else self.done()
                 if completed_runs(self.snapshot["battles"]) >= self.runs:
                     return self.stop("周本次数已核实，本轮无剩余挑战预算")
             self.echo_remaining = remaining

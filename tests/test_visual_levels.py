@@ -120,7 +120,9 @@ class VisualLevels(TestCase):
             origin="REPLAY",
             input_ready=False,
         )
-        result = asyncio.run(self.p.process(frame, level="L2"))
+        # Exercise the packaged models without requiring a Windows OCR language pack.
+        vp = VisualProcessor(assets=self.root, ocr=Mock(read=AsyncMock(return_value=[])))
+        result = asyncio.run(vp.process(frame, level="L2"))
         self.assertEqual(result.as_dict()["game_schema"], "genshin.observation.v2")
         self.assertEqual(result.scene, "UNKNOWN")
         self.assertIn("unrecognized_layout", result.confidence.reasons)

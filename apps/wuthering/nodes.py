@@ -22,7 +22,12 @@ from . import vision_policy as policy
 TASKS = {
     "A1": task("当日奖励记录", completed="A7", needs_check="A2"),
     "A2": task(
-        "并行启动游戏与养成规划", MENU, mode=PERIODIC, recovery=LOAD, ready="B1", launch_failed="A8"
+        "并行启动游戏与养成规划",
+        MENU,
+        mode=PERIODIC,
+        recovery=LOAD,
+        ready="B1",
+        launch_failed="A8",
     ),
     "A3": task("首次选本时取本轮答复", available="A4", missing="A5", invalid="D6"),
     "A4": task("核实目标、副本和规则", specified="A6", invalid="D6"),
@@ -31,8 +36,14 @@ TASKS = {
     "A7": task("无需启动", skipped="D7"),
     "A8": task("记录启动错误", recovery=STOP, logged="D6"),
     "A9": task("新目标仅供下轮", deferred="D7"),
-    "B1": task("活跃行迹、签到、电台和任务领取", DETAIL, recovery=VERIFY, checked="B2"),
-    "B2": task("核实活跃与电台", all_verified="B3", incomplete="A3", repeat="B4", supplement="B1"),
+    "B1": task("活跃五档后查电台", DETAIL, recovery=VERIFY, checked="B2"),
+    "B2": task(
+        "核实活跃与奖励",
+        all_verified="B3",
+        incomplete="A3",
+        repeat="B4",
+        supplement="B1",
+    ),
     "B3": task(
         "双帧复核目标与材料",
         DETAIL,
@@ -68,9 +79,9 @@ TASKS = {
     "C6": task("返回活跃页并复查", MENU, recovery=VERIFY, returned="B1"),
     "C7": task("声骸由游戏管理", recorded="C6"),
     "C8": task("缺少已验证连招，暂停挑战", recovery=STOP, stopped="D6"),
-    "D1": task("队伍或画面异常", MENU, paused="D2"),
+    "D1": task("暂停输入并检查状态", MENU, paused="D2"),
     "D2": task(
-        "本地重认场景",
+        "本地复核与 Terra 裁决",
         DETAIL,
         mode=PERIODIC,
         recovery=RETRY,
@@ -89,7 +100,7 @@ TASKS = {
 
 VIEWS = {
     "A2.entry": view("登录入口", MENU, "A2.monthly A2.world", recovery=LOAD),
-    "A2.monthly": view("月相观测卡日赠", MENU, "A2.gift A2.world", recovery=VERIFY),
+    "A2.monthly": view("检查月相观测卡", MENU, "A2.gift A2.world", recovery=VERIFY),
     "A2.gift": view("日赠结果", MENU, "A2.world", recovery=VERIFY),
     "A2.world": view(
         "入场后大世界",

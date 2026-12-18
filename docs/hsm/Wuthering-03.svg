@@ -20,7 +20,7 @@
   <text x="1350" y="149" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">只取一次答复。旧请求忽略，本轮答复不匹配则待复核。后续批次直接从 B4 开始。</text>
   <g id="B2@in">
     <rect x="47" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实活跃与电台</text>
+    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实活跃与奖励</text>
     <text x="172.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B2  ·  事件</text>
   </g>
   <g id="A3">

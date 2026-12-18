@@ -88,6 +88,27 @@ def extend_combat(combo, state, rounds):
     return ()
 
 
+def last_enemy_tail(combo, model, first, second):
+    """One fresh, bounded final rotation, never permission to restart a fight."""
+    tail = extend_combat(combo, ("FIGHT", 1), 0)
+    if (
+        not tail
+        or first.session_id != second.session_id
+        or second.frame_id <= first.frame_id
+        or not 0 < second.captured_ns - first.captured_ns < 500_000_000
+    ):
+        return ()
+    for frame in (first, second):
+        im = frame.pixels
+        if (
+            model.read(im) != ("FIGHT", 1)
+            or model.party(im, hud=True) != combo.battle.slots
+            or model.remaining_enemy(im) != 1
+        ):
+            return ()
+    return tail
+
+
 def chest_direction(marker):
     # On the lower rim the arrow points behind the camera. Rotate toward
     # its side until it enters the front arc before resuming movement.

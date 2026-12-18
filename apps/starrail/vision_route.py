@@ -1,6 +1,9 @@
 """Inspect the guide and Nameless Honor without claiming, purchasing or farming."""
 
+from dataclasses import replace
+
 from apps.vision_trial import Move, Plan, profile_plans
+from .supervision import WORLD_SECONDS
 
 from . import vision_policy as policy
 
@@ -12,7 +15,10 @@ VIEW_REQUESTS = {
     "exit_honor": "B1.back",
 }
 PLANS = {
-    **profile_plans(policy),
+    **{
+        phase: replace(plan, stable_world=WORLD_SECONDS)
+        for phase, plan in profile_plans(policy).items()
+    },
     "supply_result": Plan(policy.STANDARD, grace=6, timeout=24, settle=1.2),
     "after_supply": Plan(policy.STANDARD, grace=6, timeout=25, settle=3),
     "guide": Plan(policy.STANDARD),
@@ -49,7 +55,7 @@ def decide(phase, obs, decision):
     if (
         phase in ("entry", "world", "supply_result", "after_supply")
         and scene == "WORLD"
-        and facts.get("area")
+        and (facts.get("area") or facts.get("world_hud") is True)
     ):
         return Move("open_guide", "guide", "f4")
     if phase == "guide":

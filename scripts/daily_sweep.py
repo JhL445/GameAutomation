@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataset_paths import DATASET
 import argparse
 import json
 from contextlib import contextmanager, nullcontext
@@ -12,6 +11,7 @@ from threading import Event, Thread
 from types import SimpleNamespace
 from uuid import uuid4
 
+from dataset_paths import DATASET
 from apps.launcher_pipe import watch_launcher
 from apps.sweep import (
     DEFAULT_LINEUP,
@@ -68,7 +68,9 @@ def inspect(game, *, disc_demo=False):
 
 
 class Live:
-    def __init__(self, cancel, demo=None):
+    def __init__(self, cancel, demo=None, *, terra=False, terra_session=None):
+        self.terra_session = terra_session
+        self.terra = terra and not demo
         self.demo = demo
         self.proposal = None
         self.cancel = cancel
@@ -89,6 +91,7 @@ class Live:
     def execute(self, game, update):
         self.manager = None
         self.preserved = False
+        self.hold_owned = False
         self.check()
         if self.demo:
             from apps.demo_plans import proposal
@@ -155,7 +158,9 @@ class Live:
                 )
             raise
         finally:
-            keep = self.demo and (self.demo.keep or self.cancel.is_set())
+            keep = getattr(self, "hold_owned", False) or (
+                self.demo and (self.demo.keep or self.cancel.is_set())
+            )
             try:
                 update("保留本轮窗口" if keep else "核对结果并关闭本轮游戏")
             finally:
@@ -181,6 +186,8 @@ class Live:
                 "--launch",
                 "--allow-elevation",
                 *(["--record", "--demo-default"] if self.demo else []),
+                *(["--terra"] if self.terra else []),
+                *(["--terra-session", self.terra_session] if self.terra_session else []),
                 "--launcher-run",
                 rid,
                 "--guide-model",
@@ -226,42 +233,87 @@ class Live:
         if game == "wuthering" and not self.demo and not self.proposal:
             from apps.wuthering.growth import WavePlanning
 
-            planning = WavePlanning(ROOT / "state" / game, ACCOUNT, day, remaining)
-        start = planning.starting() if planning else nullcontext()
-        with start, self.owned(p, update) as w:
+            if self.terra:
+                from apps.terra import Terra
 
-            def ready(port, guard):
-                if port.owner != (w.pid, w.hwnd, w.process_started):
-                    raise Review("instance_changed")
-                update("等待进入世界 · 如有登录确认请处理")
-                login(port, guard)
-
-            def progress(r):
-                selected = (r.get("selection") or {}).get("stage", "签到与每日")
-                action = r.get("pending") or "复核进度"
-                last = (r.get("events") or [{}])[-1]
-                multiple = " · 双倍" if last.get("multiplier") == 2 else ""
-                update(f"{selected} · {action}{multiple} · 已消耗 {r['spent']}")
-
-            r = live(
-                args,
-                check=self.check,
-                progress=progress,
-                ready=ready,
-                farm=True,
-                proposal=self.proposal,
-                planning=planning,
+                args.advisor = Terra.configured(
+                    "live", cancel=self.cancel, session=self.terra_session
+                )
+            planning = WavePlanning(
+                ROOT / "state" / game,
+                ACCOUNT,
+                day,
+                remaining,
+                provider=getattr(args, "advisor", None),
             )
-            ok = r["stop"] == "finish" and r["daily"] and not r["pending"]
-            reason = "每日已核实" if ok else ("每日已领 · " if r["daily"] else "") + str(r["stop"])
-            failure = r.get("failure")
-            if failure:
-                reason += " · " + (failure["action"] or "观察") + " · " + failure["detail"]
-                if r["pending"]:
-                    reason += " · 动作未核实，暂停重发"
-            if self.demo and not ok and not r["daily"]:
-                self.demo.review(reason)
-            return ("done" if ok else "review"), f"{reason} · 已消耗 {r['spent']}"
+        start = planning.starting() if planning else nullcontext()
+        supervisor = None
+        if game == "wuthering":
+            from apps.recovery import Supervisor
+
+            supervisor = args.supervisor = Supervisor(
+                game, getattr(args, "advisor", None), owned=True
+            )
+        with start:
+            while True:
+                try:
+                    with self.owned(p, update) as w:
+                        try:
+                            return self._field_run(args, w, update, login, live, planning)
+                        finally:
+                            if supervisor:
+                                self.hold_owned = supervisor.preserve
+                                if planning:
+                                    supervisor.archive(planning.startup_record)
+                except LaunchError:
+                    if (
+                        not supervisor
+                        or supervisor.disposition != "restart"
+                        or supervisor.restarts >= 3
+                    ):
+                        raise
+                    self.check()
+                    if self.manager.status()["state"] != "NOT_RUNNING" or day != game_day(OFFSET):
+                        raise
+                    supervisor.restarts += 1
+                    supervisor.disposition = None
+                    update(f"Terra 确认登录重启 {supervisor.restarts}/3")
+
+    def _field_run(self, args, w, update, login, live, planning):
+        from apps.field_routine import Review
+
+        def ready(port, guard):
+            if port.owner != (w.pid, w.hwnd, w.process_started):
+                raise Review("instance_changed")
+            update("等待进入世界 · 如有登录确认请处理")
+            login(port, guard)
+
+        def progress(r):
+            selected = (r.get("selection") or {}).get("stage", "签到与每日")
+            action = r.get("pending") or "复核进度"
+            last = (r.get("events") or [{}])[-1]
+            multiple = " · 双倍" if last.get("multiplier") == 2 else ""
+            update(f"{selected} · {action}{multiple} · 已消耗 {r['spent']}")
+
+        r = live(
+            args,
+            check=self.check,
+            progress=progress,
+            ready=ready,
+            farm=True,
+            proposal=self.proposal,
+            planning=planning,
+        )
+        ok = r["stop"] == "finish" and r["daily"] and not r["pending"]
+        reason = "每日已核实" if ok else ("每日已领 · " if r["daily"] else "") + str(r["stop"])
+        failure = r.get("failure")
+        if failure:
+            reason += " · " + (failure["action"] or "观察") + " · " + failure["detail"]
+            if r["pending"]:
+                reason += " · 动作未核实，暂停重发"
+        if self.demo and not ok and not r["daily"]:
+            self.demo.review(reason)
+        return ("done" if ok else "review"), f"{reason} · 已消耗 {r['spent']}"
 
     def discs(self, profile, owner, root, version, guard, update, status):
         """Persist the debit and per-disc evidence before permitting another fight."""
@@ -357,6 +409,24 @@ class Live:
             return "review", "上次领取或刷本待确认"
         if old.get("sweep_day") == day and old.get("daily_verified") and old.get("farm_finished"):
             return "skipped", "今日已执行 · " + old.get("state", "")
+        from apps.zzz.monitor import Monitor
+        from visual_processing.levels.zzz import VERSION
+
+        current = Monitor(daily.STATE, ACCOUNT, VERSION).view().get("current") or {}
+        if current.get("day") == day:
+            if current.get("node") == "A7":
+                return "skipped", "今日任务与清电已核实"
+            if current.get("spent") or current.get("rounds"):
+                return "review", "当日已有部分清电记录，需先核实余额与预算"
+        if self.terra:
+            from apps.terra import Terra
+            from apps.zzz.live_v2 import experiment
+
+            self.check()
+            update("Terra 并行规划 · 日常、清电与训练目标复核")
+            provider = Terra.configured("live", cancel=self.cancel, session=self.terra_session)
+            result = experiment(full=True, account=ACCOUNT, provider=provider)
+            return ("review", "查看绝区零监督记录") if result else ("done", "日常与清电已核实")
         version = daily.installed(p)
         rules = json.loads((daily.MODEL / "daily.json").read_text(encoding="utf8"))
         if version != rules["version"]:
@@ -482,7 +552,15 @@ def main():
     cli.add_argument(
         "--lineup", choices=DEMO_LINEUPS, help="仅用于 Demo，默认三款接力，可选原神单录"
     )
+    cli.add_argument("--terra-session", help="常驻 Terra 会话 ID")
+    cli.add_argument(
+        "--terra", action="store_true", help="普通队列内的星铁、鸣潮、绝区零使用本机 Terra 会话"
+    )
     args = cli.parse_args()
+    if args.terra_session and not args.terra:
+        cli.error("--terra-session 需要 --terra")
+    if args.terra and (args.demo or not args.execute):
+        cli.error("--terra 仅适用于正式队列")
     if args.lineup and not args.demo:
         cli.error("--lineup 仅用于 --demo")
     games = DEMO_LINEUPS[args.lineup or DEFAULT_LINEUP] if args.demo else tuple(GAMES)
@@ -499,7 +577,12 @@ def main():
 
     with windows.launch_lock("launcher.sweep"):
         if not args.demo:
-            run_queue(Live(cancel), cancel, notify, games=games)
+            run_queue(
+                Live(cancel, terra=args.terra, terra_session=args.terra_session),
+                cancel,
+                notify,
+                games=games,
+            )
             return
         from apps.demo import Demo
         from visual_processing.inspection import observe_with

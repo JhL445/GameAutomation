@@ -8,6 +8,11 @@ from .planning import choose
 from .route import complete, completed_runs
 
 
+def uncertain_alias(new, old):
+    """A single ambiguous OCR glyph is not evidence of a target change."""
+    return new in ("星神女阿哈", "星神*阿哈") and old == "星神★阿哈"
+
+
 def previous(store):
     snapshot = store.view()["snapshot"]
     if snapshot or store.path.exists():
@@ -19,6 +24,8 @@ def previous(store):
 
 
 def snapshot_of(data):
+    if data.get("build_refresh") == "unverified":
+        return {}
     target = data.get("build", {}).get("target")
     if not target:
         return {}
@@ -124,7 +131,13 @@ def mirror(root, data):
     final = data["status"] != "RUNNING"
     current = snapshot_of(data)
     old = previous(store)
-    if current and (current.get("checked_at") or current["target"] != old.get("target")):
+    if current and (
+        current.get("checked_at")
+        or (
+            current["target"] != old.get("target")
+            and not uncertain_alias(current["target"], old.get("target"))
+        )
+    ):
         snapshot = current
     else:
         snapshot = old
@@ -157,6 +170,11 @@ def record(data):
         else data.get("strategy", {}).get("stage"),
         "rules": "relic_rules" if data.get("strategy", {}).get("relic_rules") else "review",
         "planner": ctx.get("planner", "legacy"),
+        "external_reviews": data.get("external_reviews", []),
+        "supply": data.get("supply"),
+        "supply_check": data.get("supply_check"),
+        "self_check": data.get("self_check"),
+        "disposition": data.get("disposition"),
         "analysis": ctx.get("analysis") or selection.get("reason"),
         "marks": [d for b in battles for d in b.get("marks", []) if d in ("lock", "discard")],
         "rewards": {

@@ -88,7 +88,16 @@ def steer(model, im, index, tracker=None):
 
 
 def collect(
-    p, owner, model, folder, *, expected_balance=None, guard=None, multiplier=1, cleared=False
+    p,
+    owner,
+    model,
+    folder,
+    *,
+    expected_balance=None,
+    guard=None,
+    multiplier=1,
+    cleared=False,
+    supervisor=None,
 ):
     from apps.field_route import traverse
     from ext_intf import LaunchError
@@ -100,12 +109,16 @@ def collect(
         raise LaunchError("UNVERIFIED", "双倍领取须核实普通波片余额")
     ocr = Counter()
     tracker = ChestTracker()
+    supervision = (
+        {"guard": guard, "supervisor": supervisor, "multiplier": multiplier} if supervisor else {}
+    )
     traverse(
         p,
         owner,
         model,
         [("CHEST", None)] * 15,
         folder / "seek",
+        **supervision,
         decide=lambda im, i: steer(model, im, i, tracker),
     )
 
@@ -135,11 +148,15 @@ def collect(
             return "SETTLED", None
         return None
 
-    traverse(p, owner, model, [("CLAIM", None)] * 3, folder / "claim", decide=purchase)
+    traverse(
+        p, owner, model, [("CLAIM", None)] * 3, folder / "claim", decide=purchase, **supervision
+    )
     return payment_balance
 
 
-def trial(p, owner, model, folder, *, expected_balance=None, guard=None, multiplier=1):
+def trial(
+    p, owner, model, folder, *, expected_balance=None, guard=None, multiplier=1, supervisor=None
+):
     """Fight once, collect the selected number of reward shares, return to daily."""
     from apps.field import play
     from apps.field_route import traverse
@@ -157,7 +174,9 @@ def trial(p, owner, model, folder, *, expected_balance=None, guard=None, multipl
 
     def budget(im, i):
         if model.match(im, "SUPPORTED_TARGET"):
-            n = counter.read(im, (652, 19, 727, 45), r"([0-9]{1,3})/240")
+            from apps.field_single import tab_balance
+
+            n = tab_balance(model, im, counter)
             if n is not None and cost <= n <= 240:
                 if expected_balance is not None and n != expected_balance:
                     raise LaunchError("BALANCE_CHANGED", "入场前波片变化，暂停复核")
@@ -165,8 +184,9 @@ def trial(p, owner, model, folder, *, expected_balance=None, guard=None, multipl
         return None
 
     folder.mkdir(exist_ok=False, parents=True)
-    traverse(p, owner, model, [("BUDGET", None)], folder / "pre", decide=budget)
-    combo = traverse(p, owner, model, DOMAIN, folder / "entry", combat=True)
+    options = dict(supervisor=supervisor) if supervisor else {}
+    traverse(p, owner, model, [("BUDGET", None)], folder / "pre", decide=budget, **options)
+    combo = traverse(p, owner, model, DOMAIN, folder / "entry", combat=True, **options)
     result = play(
         p,
         owner,
@@ -177,6 +197,7 @@ def trial(p, owner, model, folder, *, expected_balance=None, guard=None, multipl
         timeout=75,
         correction=correction,
         extend=extend_combat,
+        **options,
     )
     if not result["verified"]:
         raise LaunchError("UNVERIFIED", "未确认战斗结束")
@@ -189,8 +210,16 @@ def trial(p, owner, model, folder, *, expected_balance=None, guard=None, multipl
         guard=guard,
         multiplier=multiplier,
         cleared=True,
+        supervisor=supervisor,
     )
-    f = traverse(p, owner, model, (("SETTLED", (350, 460)),) + DAILY, folder / "after")
+    f = traverse(
+        p,
+        owner,
+        model,
+        (("SETTLED", (350, 460)),) + DAILY,
+        folder / "after",
+        **(dict(**options, settling=True) if options else {}),
+    )
     return {
         "payment_balance": paid_from,
         "cost": cost,

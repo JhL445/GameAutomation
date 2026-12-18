@@ -25,6 +25,7 @@ from apps.launcher_pipe import watch_launcher
 from apps.menu_rewards import MenuRewards, rewards, review as flag_reward
 from . import _with_feedback
 from .live import run_task
+from .supervision import ATTACH_TIMEOUT, LOGIN_TIMEOUT, RISK
 from .monitor import ROOT, publish, read, load
 from .planning import choose, skip_today
 from .policy import game_day
@@ -32,8 +33,9 @@ from .route import DailyRoute, completed_runs
 
 WAITS = {
     None: (
-        160,
+        LOGIN_TIMEOUT,
         {
+            "TRAIN_SUPPLY",
             "ENTRY",
             "WORLD",
             "DAILY_TRAINING",
@@ -49,10 +51,16 @@ WAITS = {
     ),
     "BACK_TO_GUIDE": (12, {"BUILD_PLAN"}),
     "BACK_TO_CHARACTER": (12, {"CHARACTER"}),
-    "ENTER": (120, {"WORLD", "LOGIN_NETWORK_ERROR"}),
-    "ACK_NETWORK": (120, {"ENTRY", "WORLD"}),
-    "OPEN_CAVERN": (55, {"STAGE"}),
-    "OPEN_ECHO": (55, {"STAGE"}),
+    "ENTER": (120, {"ENTRY", "WORLD", "LOGIN_NETWORK_ERROR", "TRAIN_SUPPLY"}),
+    "RECOVER_WORLD": (30, {"WORLD", "TRAIN_SUPPLY"}),
+    "CLAIM_SUPPLY": (30, {"REWARDS", "WORLD"}),
+    "CLOSE_SUPPLY": (30, {"WORLD"}),
+    "ACK_NETWORK": (120, {"ENTRY", "WORLD", "TRAIN_SUPPLY"}),
+    "ACK_DISCONNECT": (120, {"ENTRY", "WORLD", "TRAIN_SUPPLY", "LOGIN_NETWORK_ERROR"}),
+    "OPEN_GUIDE": (60, None),
+    "OPEN_DAILY_TAB": (60, None),
+    "OPEN_CAVERN": (60, {"STAGE"}),
+    "OPEN_ECHO": (60, {"STAGE"}),
     "INCREASE_RUNS": (8, {"STAGE"}),
     "DECREASE_RUNS": (8, {"STAGE"}),
     "OPEN_TEAM": (15, {"TEAM"}),
@@ -76,7 +84,18 @@ def identity(profile, pid):
     return dict(pid=pid, started=proc.create_time(), executable=str(exe))
 
 
-def resume_result(task, snapshot, log, instance, hwnd):
+def resume_result(
+    task,
+    snapshot,
+    log,
+    instance,
+    hwnd,
+    *,
+    prior=None,
+    plan_request=None,
+    plan_answer=None,
+    historical=False,
+):
     """Recover only a recent, confirmed start. Never recover a pending click."""
     error = ValueError("缺少同一实例、本游戏日、相同策略和已发起挑战的回执")
     if len(log) < 3 or log[0].get("instance") != instance:
@@ -86,6 +105,40 @@ def resume_result(task, snapshot, log, instance, hwnd):
     start, receipt = log[-2], log[-1].get("receipt", {})
     battle = snapshot.get("pending_battle") or {}
     revision = task.strategy.get("revision")
+    modern = False
+    if prior is not None and plan_request is not None and plan_answer is not None:
+        from apps.terra import validate
+
+        validate(plan_request, plan_answer)
+        ident = plan_request.get("identity", {})
+        evidence = plan_request.get("snapshot", {})
+        target = task.strategy.get("target")
+        selection = snapshot.get("selection", {})
+        growth = snapshot.get("growth", {})
+        modern = bool(
+            plan_request.get("kind") == "plan"
+            and plan_request.get("mode") == "live"
+            and plan_request.get("game") == "starrail"
+            and plan_answer.get("choice") == "adopt"
+            and ident.get("game") == "starrail"
+            and ident.get("day") == snapshot.get("game_day")
+            and ident.get("version") == growth.get("version")
+            and ident.get("target") == target
+            and growth.get("target") == target
+            and growth.get("planner") == "ready"
+            and growth.get("analysis") == plan_answer.get("reason")
+            and selection.get("source") == "external_plan"
+            and selection.get("selected_for") == target
+            and prior.get("target") == target
+            and prior.get("checked_at")
+            and evidence
+            and all(prior.get(k) == v for k, v in evidence.items())
+            and plan_request.get("candidate", {}).get("strategy")
+            == task.strategy
+            == snapshot.get("strategy")
+            and snapshot.get("account") == selection.get("account")
+            and snapshot.get("run_limit") == task.limit
+        )
     start_frame = receipt.get("frame_id")
     session = receipt.get("session_id", "")
     if (
@@ -94,8 +147,13 @@ def resume_result(task, snapshot, log, instance, hwnd):
         or revision != log[0].get("revision")
         or snapshot.get("status") != "STOPPED"
         or snapshot.get("game_day") != task.day.isoformat()
-        or snapshot.get("build", {}).get("target") != task.strategy["target"]
-        or not snapshot.get("build_verified_at")
+        or not (
+            modern
+            or (
+                snapshot.get("build", {}).get("target") == task.strategy["target"]
+                and snapshot.get("build_verified_at")
+            )
+        )
         or battle.get("stage") != task.strategy["stage"]
         or battle.get("difficulty") != task.strategy["difficulty"]
         or "after" in battle
@@ -109,7 +167,11 @@ def resume_result(task, snapshot, log, instance, hwnd):
         or not session.isalnum()
         or receipt.get("state") != "SENT"
         or receipt.get("action") != "reviewed_click"
-        or not 0 < time.perf_counter_ns() - receipt.get("completed_ns", 0) < 900_000_000_000
+        or not 0 < time.perf_counter_ns() - receipt.get("completed_ns", 0)
+        or (
+            not historical
+            and time.perf_counter_ns() - receipt.get("completed_ns", 0) >= 900_000_000_000
+        )
     ):
         raise error
     source_path = TRACE_ROOT / "starrail" / session / f"{start_frame:06d}" / "sample.json"
@@ -151,6 +213,286 @@ def resume_result(task, snapshot, log, instance, hwnd):
     )
     task.origin = battle.get("origin", "侵蚀隧洞")
     task.phase = "battle"
+    return modern
+
+
+def historical_result(log, instance, hwnd, processor, battle):
+    """Re-read the original result as history, never as an input-capable frame."""
+    from visual_processing.trace import load_sample
+    from .route import verified_cost
+
+    row = log[-1]
+    receipt = log[-2].get("receipt", {})
+    if row.get("intent") != "TIMEOUT" or row.get("scene") != "BATTLE_RESULT":
+        raise ValueError("原始日志没有结算帧")
+    manifest = (TRACE_ROOT.parent / row["sample"] / "sample.json").resolve()
+    if not manifest.is_relative_to(TRACE_ROOT.resolve()):
+        raise ValueError("结算帧不在采集目录")
+    sample, frame = load_sample(manifest)
+    source = sample["source"]
+    if (
+        source["pid"] != instance["pid"]
+        or source["process_started"] != instance["started"]
+        or source["hwnd"] != hwnd
+        or source["session_id"] != receipt.get("session_id")
+        or source["frame_id"] != row["frame"]
+        or source["captured_ns"] <= receipt.get("completed_ns", 0)
+    ):
+        raise ValueError("结算帧与原开战回执不属于同一实例")
+    obs = asyncio.run(processor.process(frame))
+    facts = obs.facts
+    if (
+        obs.scene != "BATTLE_RESULT"
+        or facts.get("success") is not True
+        or facts.get("runs") != battle.get("runs")
+        or not verified_cost(
+            battle["before"], facts.get("power") or {}, battle["payment"], battle["cost"]
+        )
+    ):
+        raise ValueError("原结算与次数或余额不一致")
+    return dict(
+        after=facts["power"],
+        runs=facts["runs"],
+        hwnd=hwnd,
+        sample=str(manifest),
+        sha256=sample["trace"]["sha256"],
+        captured_ns=source["captured_ns"],
+    )
+
+
+def blocked_honor_result(saved, log, instance, hwnd, *, navigation=None, relogin=None, entry=None):
+    """Accept only a helper rejection known to precede button-down."""
+    from visual_processing.trace import load_sample
+
+    error = ValueError("未证明勋礼输入在按下前被拒")
+    events = saved.get("events") or []
+    row = log[-1] if log else {}
+    blocked = [i for i, event in enumerate(events) if event.get("code") == "POINT_BLOCKED"]
+    later = events[blocked[-1] + 1 :] if blocked else []
+    previous = events[blocked[-1]].get("last_receipt", {}) if blocked else {}
+    if navigation is not None:
+        nav = (
+            navigation[:-1]
+            if navigation and navigation[-1].get("intent") == "TIMEOUT"
+            else navigation
+        )
+        if (
+            len(nav) != 5
+            or nav[0].get("instance") != instance
+            or [nav[1].get("intent"), nav[3].get("intent")] != ["OPEN_PHONE", "OPEN_HONOR"]
+            or nav[1].get("scene") != "WORLD"
+            or nav[3].get("scene") != "PHONE"
+            or nav[2].get("receipt", {}).get("state") != "SENT"
+            or nav[4].get("receipt", {}).get("state") != "SENT"
+            or nav[2].get("receipt", {}).get("action") != "escape"
+            or nav[4].get("receipt", {}).get("action") != "reviewed_click"
+            or (relogin is None and nav[4].get("receipt") != saved.get("last_receipt"))
+            or any(
+                e.get("last_receipt")
+                not in (
+                    previous,
+                    nav[2].get("receipt"),
+                    nav[4].get("receipt"),
+                    saved.get("last_receipt"),
+                    relogin[2].get("receipt") if relogin and len(relogin) > 2 else None,
+                )
+                for e in later
+            )
+            or saved.get("pending_action")
+            != (
+                "ENTER"
+                if entry is not None
+                else "ACK_DISCONNECT"
+                if relogin is not None
+                else "OPEN_HONOR"
+            )
+        ):
+            raise error
+        for item, receipt in ((nav[1], nav[2]["receipt"]), (nav[3], nav[4]["receipt"])):
+            path = (TRACE_ROOT.parent / item["sample"] / "sample.json").resolve()
+            if not path.is_relative_to(TRACE_ROOT.resolve()):
+                raise error
+            sample, _ = load_sample(path)
+            src = sample["source"]
+            if (
+                src["pid"] != instance["pid"]
+                or src["process_started"] != instance["started"]
+                or src["hwnd"] != hwnd
+                or src["frame_id"] != item["frame"]
+                or receipt.get("frame_id") != item["frame"]
+                or receipt.get("session_id") != src["session_id"]
+                or src["ready_ns"] > receipt.get("completed_ns", 0)
+            ):
+                raise error
+        if relogin is not None:
+            seq = relogin[:-1] if relogin and relogin[-1].get("intent") == "TIMEOUT" else relogin
+            if (
+                len(seq) != 3
+                or seq[0].get("instance") != instance
+                or seq[1].get("scene") != "NETWORK_ERROR"
+                or seq[1].get("intent") != "ACK_DISCONNECT"
+                or seq[1].get("facts", {}).get("network_verified") is not True
+                or (entry is None and seq[2].get("receipt") != saved.get("last_receipt"))
+                or seq[2].get("receipt", {}).get("state") != "SENT"
+            ):
+                raise error
+            path = (TRACE_ROOT.parent / seq[1]["sample"] / "sample.json").resolve()
+            if not path.is_relative_to(TRACE_ROOT.resolve()):
+                raise error
+            sample, _ = load_sample(path)
+            src, receipt = sample["source"], seq[2]["receipt"]
+            if (
+                src["pid"] != instance["pid"]
+                or src["process_started"] != instance["started"]
+                or src["hwnd"] != hwnd
+                or src["frame_id"] != seq[1]["frame"]
+                or receipt.get("frame_id") != src["frame_id"]
+                or receipt.get("session_id") != src["session_id"]
+                or src["ready_ns"] > receipt.get("completed_ns", 0)
+            ):
+                raise error
+        if entry is not None:
+            seq = entry[:-1] if entry and entry[-1].get("intent") == "TIMEOUT" else entry
+            if (
+                len(seq) != 3
+                or seq[0].get("instance") != instance
+                or seq[1].get("scene") != "ENTRY"
+                or seq[1].get("intent") != "ENTER"
+                or seq[2].get("receipt") != saved.get("last_receipt")
+                or seq[2].get("receipt", {}).get("state") != "SENT"
+            ):
+                raise error
+            path = (TRACE_ROOT.parent / seq[1]["sample"] / "sample.json").resolve()
+            if not path.is_relative_to(TRACE_ROOT.resolve()):
+                raise error
+            sample, _ = load_sample(path)
+            src, receipt = sample["source"], seq[2]["receipt"]
+            if (
+                src["pid"] != instance["pid"]
+                or src["process_started"] != instance["started"]
+                or src["hwnd"] != hwnd
+                or src["frame_id"] != seq[1]["frame"]
+                or receipt.get("frame_id") != src["frame_id"]
+                or receipt.get("session_id") != src["session_id"]
+                or src["ready_ns"] > receipt.get("completed_ns", 0)
+            ):
+                raise error
+    if (
+        not log
+        or log[0].get("instance") != instance
+        or saved.get("status") != "STOPPED"
+        or not blocked
+        or any(e.get("code") not in ("UNVERIFIED", "FRAME_TIMEOUT") for e in later)
+        or (
+            navigation is None
+            and (
+                saved.get("pending_action") != "CLAIM_HONOR"
+                or saved.get("last_receipt") != previous
+            )
+        )
+        or saved.get("rewards", {}).get("pending") != "claim_battle_pass"
+        or row.get("intent") != "CLAIM_HONOR"
+        or row.get("scene") != "NAMELESS_HONOR"
+        or row.get("facts") != saved.get("missions")
+        or row.get("phase") != "missions"
+        or row.get("facts", {}).get("tab") != "任务"
+        or row.get("facts", {}).get("claim_all") is not True
+        or not saved.get("resume_only")
+        or saved.get("pending_battle")
+        or len(saved.get("battles", [])) != 1
+        or saved["battles"][0].get("drops_status") != "unknown"
+    ):
+        raise error
+    source_code = Path(__file__).resolve().parents[2] / "ext_intf" / "native" / "InputOnce.cs"
+    if source_code.stat().st_mtime >= saved.get("worker_started", 0):
+        raise error
+    manifest = (TRACE_ROOT.parent / row["sample"] / "sample.json").resolve()
+    if not manifest.is_relative_to(TRACE_ROOT.resolve()):
+        raise error
+    sample, _ = load_sample(manifest)
+    source = sample["source"]
+    if (
+        source["pid"] != instance["pid"]
+        or source["process_started"] != instance["started"]
+        or source["hwnd"] != hwnd
+        or source["frame_id"] != row["frame"]
+        or source["session_id"] != previous.get("session_id")
+        or previous.get("frame_id", 0) >= source["frame_id"]
+        or previous.get("state") != "SENT"
+        or source["captured_ns"] <= previous.get("completed_ns", 0)
+    ):
+        raise error
+    return dict(
+        hwnd=hwnd,
+        captured_ns=source["captured_ns"],
+        facts=row["facts"],
+        sample=str(manifest),
+        sha256=sample["trace"]["sha256"],
+    )
+
+
+def sent_honor_result(saved, log, instance, hwnd):
+    """Prove the actual sent claim and its independent post-action observation."""
+    from visual_processing.trace import load_sample
+    from .honor import confirmed_gain
+    from .route import complete
+
+    error = ValueError("勋礼领取回执或结果证据不完整")
+    if (
+        len(log) < 4
+        or log[0].get("instance") != instance
+        or saved.get("status") != "REVIEW"
+        or saved.get("pending_action") != "CLAIM_HONOR"
+        or not complete(saved.get("daily", {}))
+        or saved.get("rewards", {}).get("pending") != "claim_battle_pass"
+        or saved.get("blocked_input_recheck", {}).get("state") != "not_sent"
+    ):
+        raise error
+    before, receipt_row, after = log[-3:]
+    receipt = receipt_row.get("receipt", {})
+    if (
+        before.get("intent") != "CLAIM_HONOR"
+        or before.get("scene") != "NAMELESS_HONOR"
+        or before.get("facts") != saved.get("missions")
+        or receipt != saved.get("last_receipt")
+        or receipt.get("state") != "SENT"
+        or receipt.get("action") != "reviewed_click"
+        or receipt.get("frame_id") != before.get("frame")
+        or after.get("intent") != "REVIEW"
+        or after.get("scene") != "NAMELESS_HONOR"
+        or after.get("facts", {}).get("tab") != "任务"
+        or after.get("facts", {}).get("claim_all") is not False
+        or after.get("facts", {}).get("missions_badge") is not False
+    ):
+        raise error
+    try:
+        gain = confirmed_gain(before["facts"], after["facts"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise error from exc
+    for row in (before, after):
+        path = (TRACE_ROOT.parent / row["sample"] / "sample.json").resolve()
+        if not path.is_relative_to(TRACE_ROOT.resolve()):
+            raise error
+        sample, _ = load_sample(path)
+        source = sample["source"]
+        if (
+            source["pid"] != instance["pid"]
+            or source["process_started"] != instance["started"]
+            or source["hwnd"] != hwnd
+            or source["frame_id"] != row["frame"]
+            or source["session_id"] != receipt["session_id"]
+            or (row is before and source["ready_ns"] > receipt["completed_ns"])
+            or (row is after and source["captured_ns"] <= receipt["completed_ns"])
+        ):
+            raise error
+    return dict(
+        hwnd=hwnd,
+        captured_ns=source["captured_ns"],
+        facts=after["facts"],
+        gain=gain,
+        sample=str(path),
+        sha256=sample["trace"]["sha256"],
+    )
 
 
 async def execute(profile, task, processor, instance, args, check_stop):
@@ -166,6 +508,39 @@ async def execute(profile, task, processor, instance, args, check_stop):
         event(receipt=task.snapshot["last_receipt"])
         inspection.emit("receipt", data=task.snapshot["last_receipt"])
 
+    samples = {}
+
+    def save(frame):
+        if not args.record:
+            return None
+        key = frame.session_id, frame.frame_id
+        if key not in samples:
+            samples[key] = record_frame(frame)
+        return samples[key]
+
+    def checkpoint(event_name, obs, payload):
+        # Keep the original input/receipt journal replayable. State evidence lives
+        # alongside it and reuses the same sample when the frame is also an action.
+        row = dict(
+            event=event_name, phase=task.phase, at=datetime.now(timezone.utc).isoformat(), **payload
+        )
+        if obs:
+            path = save(obs.frame)
+            row.update(observed=obs.scene, frame_id=obs.frame.frame_id, issues=obs.issues)
+            if path:
+                row["sample"] = str(path.parent.relative_to(TRACE_ROOT.parent))
+        if args.record:
+            side = journal.parent / "supervision" / journal.name
+            side.parent.mkdir(exist_ok=True)
+            with side.open("a", encoding="utf8") as stream:
+                print(json.dumps(row, ensure_ascii=False), file=stream)
+        if event_name == "BOUNDARY":
+            return
+        if event_name == "NOT_SENT":
+            event(not_sent=payload["intent"], frame=obs.frame.frame_id, reason=payload["reason"])
+        task.snapshot["self_check"] = row
+        publish(task.snapshot, "RUNNING", event_name)
+
     def report(obs, step=None):
         intent = step.intent if step else "TIMEOUT"
         if step and step.command:
@@ -178,7 +553,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
             frame_id=obs.frame.frame_id,
             session_id=obs.frame.session_id,
         )
-        path = record_frame(obs.frame) if args.record else None
+        path = save(obs.frame)
         info = dict(
             frame=obs.frame.frame_id,
             phase=task.phase,
@@ -212,9 +587,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
     check_stop()
     with (
         VisualInterface(
-            profile,
-            fps=5 if inspection.enabled() else 2,
-            reference_1080=True,
+            profile, fps=5 if inspection.enabled() else 2, reference_1080=True
         ) as camera,
         InputController(profile, allow_elevation=args.allow_elevation) as control,
     ):
@@ -226,14 +599,201 @@ async def execute(profile, task, processor, instance, args, check_stop):
             and profile.monitor.startswith("DISPLAY")
         ):
             raise LaunchError("STALE_WINDOW", "采集实例或目标显示器不一致")
+        if getattr(task, "historical_settlement", None):
+            # Old evidence can account for a settlement, never authorize input.
+            # Require two independent fresh frames of the same instance and stage.
+            pair = []
+            for _ in range(2):
+                frame = camera.capture()
+                if (
+                    frame.origin != "WGC"
+                    or not frame.input_ready
+                    or not frame.window.is_foreground
+                    or frame.window.pid != instance["pid"]
+                    or frame.window.hwnd != task.historical_settlement["hwnd"]
+                    or frame.captured_ns <= task.historical_settlement["captured_ns"]
+                    or identity(profile, frame.window.pid) != instance
+                ):
+                    raise LaunchError("STALE_WINDOW", "对账时窗口身份或焦点不符")
+                observation = await processor.process(frame)
+                if (
+                    observation.scene != "STAGE"
+                    or observation.facts.get("stage") != task.strategy["stage"]
+                    or observation.facts.get("difficulty") != task.strategy["difficulty"]
+                ):
+                    raise LaunchError("UNVERIFIED", "对账时未确认原关卡页面")
+                pair.append(observation)
+            a, b = (o.frame for o in pair)
+            if (
+                a.session_id != b.session_id
+                or b.frame_id != a.frame_id + 1
+                or not 0 < b.captured_ns - a.captured_ns <= 1_300_000_000
+            ):
+                raise LaunchError("UNVERIFIED", "对账需要连续新帧")
+            evidence = task.historical_settlement
+            battle = task.snapshot.pop("pending_battle")
+            battle.update(after=evidence["after"], drops_status="unknown", result_evidence=evidence)
+            task.snapshot["battles"].append(battle)
+            task.snapshot["unresolved_drops"] = dict(
+                stage=battle["stage"], status="unknown", reason="结算页已离开，未逐件核验"
+            )
+            task.snapshot.pop("pending_action", None)
+            task.phase = "exited"
+            task.event("RECONCILED", "原结算和余额已核对；遗器未知，禁止本轮再战")
+            checkpoint("RECONCILED", pair[-1], dict(drops="unknown", runs=battle["runs"]))
+        if getattr(task, "claimed_honor", None):
+            gate, pair = task.claimed_honor, []
+            keys = (
+                "tab",
+                "level",
+                "xp",
+                "weekly_xp",
+                "claim_all",
+                "claim_active",
+                "missions_badge",
+            )
+            for _ in range(2):
+                frame = camera.capture()
+                if (
+                    frame.origin != "WGC"
+                    or not frame.input_ready
+                    or not frame.window.is_foreground
+                    or frame.window.pid != instance["pid"]
+                    or frame.window.hwnd != gate["hwnd"]
+                    or frame.captured_ns <= gate["captured_ns"]
+                    or identity(profile, frame.window.pid) != instance
+                ):
+                    raise LaunchError("STALE_WINDOW", "勋礼结果复核时窗口身份或焦点不符")
+                observation = await processor.process(frame)
+                if (
+                    observation.scene != "NAMELESS_HONOR"
+                    or observation.status != "ok"
+                    or any(observation.facts.get(k) != gate["facts"].get(k) for k in keys)
+                ):
+                    raise LaunchError("UNVERIFIED", "勋礼结果未能用新帧确认")
+                pair.append(observation)
+            a, b = (o.frame for o in pair)
+            if (
+                a.session_id != b.session_id
+                or b.frame_id != a.frame_id + 1
+                or not 0 < b.captured_ns - a.captured_ns <= 1_300_000_000
+            ):
+                raise LaunchError("UNVERIFIED", "勋礼结果需要连续新帧")
+            checkpoint(
+                "HONOR_RESULT_RECHECKED", pair[-1], dict(gain=gate["gain"], source=gate["sample"])
+            )
+        if getattr(task, "blocked_honor", None):
+            from .supervision import world_evidence
+
+            gate, pair = task.blocked_honor, []
+            for _ in range(2):
+                frame = camera.capture()
+                if (
+                    frame.origin != "WGC"
+                    or not frame.input_ready
+                    or not frame.window.is_foreground
+                    or frame.window.pid != instance["pid"]
+                    or frame.window.hwnd != gate["hwnd"]
+                    or frame.captured_ns <= gate["captured_ns"]
+                    or identity(profile, frame.window.pid) != instance
+                ):
+                    raise LaunchError("STALE_WINDOW", "勋礼复核时窗口身份或焦点不符")
+                observation = await processor.process(frame)
+                keys = (
+                    "tab",
+                    "level",
+                    "xp",
+                    "weekly_xp",
+                    "claim_all",
+                    "claim_active",
+                    "missions_badge",
+                )
+                same_honor = (
+                    observation.scene == "NAMELESS_HONOR"
+                    and observation.status == "ok"
+                    and all(observation.facts.get(k) == gate["facts"].get(k) for k in keys)
+                )
+                login = getattr(args, "resume_login", None) and (
+                    (
+                        observation.scene == "ENTRY"
+                        and observation.status == "ok"
+                        and sum(
+                            e.get("id") == "enter"
+                            and (
+                                not getattr(args, "resume_entry", None)
+                                or e.get("label") == "点击进入"
+                            )
+                            for e in observation.elements
+                        )
+                        == 1
+                    )
+                    or world_evidence(observation)
+                )
+                network = (
+                    getattr(args, "resume_network", None)
+                    and not getattr(args, "resume_login", None)
+                    and observation.scene == "NETWORK_ERROR"
+                    and observation.facts.get("network_verified") is True
+                    and sum(e.get("id") == "network_ack" for e in observation.elements) == 1
+                )
+                if not (
+                    login
+                    or network
+                    or (
+                        not getattr(args, "resume_network", None)
+                        and (same_honor or world_evidence(observation))
+                    )
+                ):
+                    raise LaunchError("UNVERIFIED", "勋礼状态已变化，保留未决")
+                pair.append(observation)
+            a, b = (o.frame for o in pair)
+            if (
+                pair[0].scene != pair[1].scene
+                or a.session_id != b.session_id
+                or b.frame_id != a.frame_id + 1
+                or not 0 < b.captured_ns - a.captured_ns <= 1_300_000_000
+            ):
+                raise LaunchError("UNVERIFIED", "勋礼复核需要连续新帧")
+            task.snapshot["blocked_input_recheck"] = dict(
+                code="POINT_BLOCKED",
+                source=gate["sample"],
+                source_sha256=gate["sha256"],
+                state="awaiting_honor",
+            )
+            if getattr(args, "resume_login", None):
+                task.phase = "entry"
+            elif pair[-1].scene == "NETWORK_ERROR":
+                task.phase = "network_relogin"
+            elif pair[-1].scene == "WORLD":
+                task.phase = "blocked_world"
+            else:
+                task.confirm_blocked_honor(pair[-1])
+            checkpoint("BLOCKED_INPUT_RECHECKED", pair[-1], dict(result="awaiting_honor"))
         # Let loading finish in the background. Request focus only on an expected scene.
         waits = dict(WAITS)
         if inspection.enabled():
             waits.update(
                 {k: (max(seconds, 35), expected) for k, (seconds, expected) in WAITS.items()}
             )
+        if not getattr(args, "owned", False):
+            waits[None] = (ATTACH_TIMEOUT, waits[None][1])
         if task.phase == "battle":
             waits[None] = (60, {"BATTLE_RESULT"})
+        elif getattr(task, "historical_settlement", None):
+            waits[None] = (30, {"STAGE"})
+        elif getattr(task, "claimed_honor", None):
+            waits[None] = (30, {"NAMELESS_HONOR"})
+        elif getattr(task, "blocked_honor", None):
+            waits[None] = (
+                (120, {"ENTRY", "WORLD", "TRAIN_SUPPLY"})
+                if getattr(args, "resume_login", None)
+                else (
+                    30,
+                    {"NETWORK_ERROR"}
+                    if getattr(args, "resume_network", None)
+                    else {"NAMELESS_HONOR", "WORLD"},
+                )
+            )
         intercept = None
         if not (task.refresh_only or task.trial or args.resume_battle):
             from version_manager.starrail import installed
@@ -243,7 +803,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
                 if game_day(task.clock()) != task.day:
                     raise LaunchError("DAY_CHANGED", "签到时游戏日已变更")
 
-            def checkpoint():
+            def signin_checkpoint():
                 publish(task.snapshot, "RUNNING", "CHECK_SIGNIN")
 
             version = None
@@ -255,13 +815,13 @@ async def execute(profile, task, processor, instance, args, check_stop):
                 task.snapshot,
                 camera.capture,
                 control,
-                checkpoint,
+                signin_checkpoint,
                 guard,
                 record=args.record,
             )
 
             def intercept(frame, scene):
-                if task.phase not in ("entry", "world"):
+                if task.phase not in ("entry", "world", "after_supply", "supply_result"):
                     return False
                 return menu.signin(frame, scene)
 
@@ -270,7 +830,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
             camera,
             processor,
             control,
-            timeout=35 if inspection.enabled() else 12,
+            timeout=35 if inspection.enabled() else 30,
             max_steps=320,
             intercept=intercept,
             waits=waits,
@@ -278,6 +838,9 @@ async def execute(profile, task, processor, instance, args, check_stop):
             failure=report,
             check_stop=check_stop,
             sent=sent,
+            advisor=getattr(args, "advisor", None),
+            owned=getattr(args, "owned", False),
+            checkpoint=checkpoint,
             focus_result=lambda f: control.request_foreground(f, via_helper=args.allow_elevation),
         )
 
@@ -296,6 +859,15 @@ def main(argv=None, *, cancel=None, provider=None):
     parser.add_argument(
         "--demo-default", action="store_true", help="录制使用默认策略，不重读培养档案"
     )
+    parser.add_argument(
+        "--keep-on-review",
+        action="store_true",
+        help="有人监控时在未解决的异常处保留本轮窗口，便于现场核查",
+    )
+    parser.add_argument(
+        "--terra-session", help="常驻 Terra 正在监听的本轮私有会话 ID，配合 --terra"
+    )
+    parser.add_argument("--terra", action="store_true", help="由本机指定的 Terra 会话规划和复核")
     parser.add_argument(
         "--local-only", action="store_true", help="忽略外部方案，按成功历史与本地默认选本"
     )
@@ -328,10 +900,42 @@ def main(argv=None, *, cancel=None, provider=None):
     parser.add_argument(
         "--resume-battle", type=Path, help="用同一实例最近的开战回执续接结算，不允许再次开战"
     )
+    parser.add_argument("--resume-plan", type=Path, help="正式规划续接所用的本轮原始请求目录")
+    parser.add_argument(
+        "--reconcile-exited", action="store_true", help="只读对账已离开结算页的原场，禁止再次挑战"
+    )
+    parser.add_argument("--resume-blocked", type=Path, help="按下前受阻的本轮免费勋礼原日志")
+    parser.add_argument("--resume-original", type=Path, help="本轮战斗停止时的原始快照")
+    parser.add_argument(
+        "--resume-network", type=Path, help="受阻后的安全导航日志；仅从断网提示重登并禁止再战"
+    )
+    parser.add_argument("--resume-login", type=Path, help="断网提示已确认后的原始回执日志")
+    parser.add_argument("--resume-entry", type=Path, help="开始游戏已发送后的原始回执日志")
+    parser.add_argument("--resume-honor", type=Path, help="勋礼领取已发送后需要核验的原日志")
     parser.add_argument("--trial", action="store_true", help="明确执行一次专项测试，即使活跃度已满")
     parser.add_argument("--max-runs", type=int, default=5, choices=range(6))
     args = parser.parse_args(argv)
     args.queue_cancel = cancel
+    args.advisor = None
+    if args.terra_session and not args.terra:
+        parser.error("--terra-session 需要 --terra")
+    if args.terra:
+        if (
+            not args.execute
+            or provider
+            or args.local_only
+            or args.demo_default
+            or args.strategy
+            or args.trial
+            or args.refresh_build
+            or args.resume_battle
+        ):
+            parser.error("--terra 仅用于普通每日，不与其他策略来源并用")
+        from apps.terra import Terra
+
+        args.advisor = provider = Terra.configured(
+            "live", cancel=cancel, session=args.terra_session
+        )
     if (args.launch or args.launch_if_needed or args.launcher_run) and not args.execute:
         parser.error("启动游戏或连接 Launcher 需要 --execute")
     if args.refresh_build and args.trial:
@@ -340,6 +944,22 @@ def main(argv=None, *, cancel=None, provider=None):
         not args.execute or args.launch or args.launch_if_needed or args.trial or args.refresh_build
     ):
         parser.error("结算续接只用于已在运行的游戏，需要 --execute 且不允许 --trial")
+    if args.resume_plan and not args.resume_battle:
+        parser.error("--resume-plan 仅用于核验本轮正式规划的结算续接")
+    if args.reconcile_exited and not (args.resume_battle and args.resume_plan):
+        parser.error("对账需要原战斗日志和本轮规划请求")
+    if bool(args.resume_blocked) != bool(args.resume_original) or (
+        args.resume_blocked and not (args.resume_battle and args.resume_plan)
+    ):
+        parser.error("受阻收尾需要原始战斗、快照、规划及受阻日志")
+    if args.resume_network and not args.resume_blocked:
+        parser.error("断网重登需要受阻日志和原始证据")
+    if args.resume_login and not args.resume_network:
+        parser.error("登录续接需要断网前的导航日志")
+    if args.resume_entry and not args.resume_login:
+        parser.error("入口续接需要断网提示的确认日志")
+    if args.resume_honor and not args.resume_blocked:
+        parser.error("勋礼结果续接需要原始规划和战斗证据")
     if not args.execute:
         task = prepare(args)
         profile = load_profile("starrail")
@@ -427,10 +1047,17 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
     if (
         previous.get("account") == args.account
         and previous.get("game_day") == day.isoformat()
-        and previous.get("rewards", {}).get("pending")
         and not args.refresh_build
+        and not getattr(args, "resume_blocked", None)
+        and (
+            previous.get("rewards", {}).get("pending")
+            or (
+                not args.resume_battle
+                and (previous.get("pending_battle") or previous.get("pending_action") in RISK)
+            )
+        )
     ):
-        message = "上一轮奖励操作未核实，请先复核当日记录"
+        message = "上一轮领奖、编队或挑战未核实，请先对账，禁止重新执行"
         publish(snapshot, "STOPPED", message, root, run_only=True)
         output(state="STOPPED", error=message)
         return 1
@@ -453,6 +1080,14 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
         task = prepare(args, root, clock, provider, version=version)
         if args.refresh_build and version:
             task.snapshot["version"] = {"installed_version": version}
+        if (
+            previous.get("account") == args.account
+            and previous.get("game_day") == day.isoformat()
+            and previous.get("supply")
+            and not args.refresh_build
+        ):
+            # Even force-check must not replay a benefit claim with an unresolved receipt.
+            task.snapshot["supply"] = previous["supply"]
         task.snapshot["run_id"] = snapshot["run_id"]
         snapshot = task.snapshot
     except (LaunchError, OSError, ValueError) as exc:
@@ -517,7 +1152,173 @@ def run_session(args, task, profile, manager):
                 for line in args.resume_battle.read_text(encoding="utf8").splitlines()
             ]
             worker_info = {k: task.snapshot[k] for k in ("run_id", "worker_pid", "worker_started")}
-            resume_result(task, read()[0], log, instance, current["hwnd"])
+            saved = read()[0]
+            plan_dir = getattr(args, "resume_plan", None)
+            if plan_dir:
+                from apps.growth import ProfileMonitor, read as read_growth
+                from .growth import previous
+
+                store = ProfileMonitor(
+                    ROOT, "starrail", args.account, saved.get("growth", {}).get("version")
+                )
+                blocked = getattr(args, "resume_blocked", None)
+                original = read_growth(args.resume_original) if blocked else saved
+                proof_task = DailyRoute(task.strategy, max_runs=task.limit) if blocked else task
+                historic = getattr(args, "reconcile_exited", False) or bool(blocked)
+                modern = resume_result(
+                    proof_task,
+                    original,
+                    log,
+                    instance,
+                    current["hwnd"],
+                    prior=previous(store),
+                    plan_request=read_growth(plan_dir / "request.json"),
+                    plan_answer=read_growth(plan_dir / "answer.json"),
+                    historical=historic,
+                )
+                if not modern:
+                    raise ValueError("本轮正式规划证据不足，不能继续每日")
+                if historic:
+                    evidence = historical_result(
+                        log,
+                        instance,
+                        current["hwnd"],
+                        processor,
+                        proof_task.snapshot["pending_battle"],
+                    )
+                    if blocked:
+                        block_log = [
+                            json.loads(line)
+                            for line in blocked.read_text(encoding="utf8").splitlines()
+                        ]
+                        nav_path = getattr(args, "resume_network", None)
+                        nav_log = (
+                            [
+                                json.loads(line)
+                                for line in nav_path.read_text(encoding="utf8").splitlines()
+                            ]
+                            if nav_path
+                            else None
+                        )
+                        login_path = getattr(args, "resume_login", None)
+                        login_log = (
+                            [
+                                json.loads(line)
+                                for line in login_path.read_text(encoding="utf8").splitlines()
+                            ]
+                            if login_path
+                            else None
+                        )
+                        entry_path = getattr(args, "resume_entry", None)
+                        entry_log = (
+                            [
+                                json.loads(line)
+                                for line in entry_path.read_text(encoding="utf8").splitlines()
+                            ]
+                            if entry_path
+                            else None
+                        )
+                        honor_path = getattr(args, "resume_honor", None)
+                        honor_log = (
+                            [
+                                json.loads(line)
+                                for line in honor_path.read_text(encoding="utf8").splitlines()
+                            ]
+                            if honor_path
+                            else None
+                        )
+                        gate = (
+                            sent_honor_result(saved, honor_log, instance, current["hwnd"])
+                            if honor_log
+                            else blocked_honor_result(
+                                saved,
+                                block_log,
+                                instance,
+                                current["hwnd"],
+                                navigation=nav_log,
+                                relogin=login_log,
+                                entry=entry_log,
+                            )
+                        )
+                        if entry_log:
+                            from visual_processing.trace import load_sample
+
+                            _, old_frame = load_sample(
+                                (
+                                    TRACE_ROOT.parent / entry_log[1]["sample"] / "sample.json"
+                                ).resolve()
+                            )
+                            old_obs = asyncio.run(processor.process(old_frame))
+                            if (
+                                old_obs.scene != "ENTRY"
+                                or len(
+                                    [
+                                        e
+                                        for e in old_obs.elements
+                                        if e.get("id") == "enter" and e.get("label") == "开始游戏"
+                                    ]
+                                )
+                                != 1
+                            ):
+                                raise ValueError("无法确认之前是开始游戏入口")
+                        battle = saved["battles"][0]
+                        pending = original["pending_battle"]
+                        if (
+                            any(
+                                battle.get(k) != pending.get(k)
+                                for k in (
+                                    "stage",
+                                    "difficulty",
+                                    "runs",
+                                    "cost",
+                                    "before",
+                                    "payment",
+                                    "support_slot",
+                                )
+                            )
+                            or battle.get("after") != evidence["after"]
+                            or battle.get("result_evidence", {}).get("sha256") != evidence["sha256"]
+                            or saved.get("strategy") != original.get("strategy")
+                            or saved.get("game_day") != original.get("game_day")
+                            or saved.get("run_limit") != task.limit
+                        ):
+                            raise ValueError("受阻收尾与原结算或预算不一致")
+                        task.snapshot = {
+                            k: v
+                            for k, v in saved.items()
+                            if k not in ("updated_at", "status", "message")
+                        }
+                        if honor_log:
+                            task.claimed_honor = gate
+                            task.pending = ("honor", "任务")
+                            task.phase, task.final = "missions", True
+                        else:
+                            task.blocked_honor = gate
+                            task.phase = (
+                                "entry"
+                                if login_path
+                                else "network_relogin"
+                                if nav_path
+                                else "missions"
+                            )
+                            task.resume_login = bool(login_path)
+                            task.recheck_after_honor = not bool(nav_path)
+                            task.final = bool(nav_path)
+                    else:
+                        task.historical_settlement = evidence
+                from .growth import RailPlanning
+
+                growth = task.snapshot["growth"].copy()
+                task.planning = RailPlanning(
+                    ROOT, args.account, store.version, task, None, local_only=True
+                )
+                task.snapshot["growth"] = growth
+                task.planning.frozen = True
+                task.build_first = True
+                if not historic:
+                    task.snapshot.pop("resume_only", None)
+            else:
+                resume_result(task, saved, log, instance, current["hwnd"])
             task.snapshot.update(worker_info)
         publish(task.snapshot, "RUNNING", "READY", run_only=True)
         running = True
@@ -527,12 +1328,14 @@ def run_session(args, task, profile, manager):
 
                 if installed(profile.executable) != task.planning.store.version:
                     raise LaunchError("VERSION_CHANGED", "启动后版本已变化，请重新规划")
+            args.owned = owned
             done = asyncio.run(execute(profile, task, processor, instance, args, check_stop))
-            if done.intent != "NETWORK_FAILURE":
+            if done.intent not in ("NETWORK_FAILURE", "RESTART_REQUESTED"):
                 break
             check_stop()
-            task.event("NETWORK_ERROR", done.reason)
-            if inspection.enabled():
+            requested = done.intent == "RESTART_REQUESTED"
+            task.event("TERRA_RESTART" if requested else "NETWORK_ERROR", done.reason)
+            if inspection.enabled() and not requested:
                 raise LaunchError("NETWORK_FAILURE", done.reason)
             if not owned:
                 raise LaunchError("NOT_OWNED", "保留手动启动的实例，请检查网络")
@@ -545,10 +1348,12 @@ def run_session(args, task, profile, manager):
                 or task.snapshot.get("pending_action")
                 in ("VACATE_LAST", "PICK_FRIEND", "SWAP_FRIEND", "CONFIRM_SWAP")
                 or task.pending
+                or task.snapshot.get("rewards", {}).get("pending")
+                or task.snapshot.get("pending_battle")
             ):
                 raise LaunchError("UNCONFIRMED", "断网前的领取、编队或战斗结果未核实，禁止自动重发")
             task.snapshot["restarts"] += 1
-            task.event("RESTART", f"网络重启第 {task.snapshot['restarts']} / 3 次")
+            task.event("RESTART", f"游戏重启第 {task.snapshot['restarts']} / 3 次")
             publish(task.snapshot, "RUNNING", "RESTART")
             if (
                 manager.status().get("pid") != instance["pid"]
@@ -570,9 +1375,11 @@ def run_session(args, task, profile, manager):
             if not instance or current["state"] != "ON_TARGET":
                 raise LaunchError("NOT_READY", "重启时未核实专属窗口")
             task.reenter()
+            task.snapshot.pop("supply_check", None)
+            task.snapshot.pop("disposition", None)
             check_stop()
         if task.snapshot["restarts"] and done.intent == "COMPLETE":
-            task.event("RECOVERED", "网络恢复，已核实结果")
+            task.event("RECOVERED", "重启后已核实结果")
         status, reason = done.intent, done.reason
         if status == "COMPLETE" and "rewards" in task.snapshot:
             extra = rewards(task.snapshot)
@@ -580,13 +1387,37 @@ def run_session(args, task, profile, manager):
                 extra["signin"] = "unverified"
                 flag_reward(extra, "signin_not_observed")
             task.snapshot["core_verified"] = True
-            if extra["review"]:
-                status, reason = "REVIEW", "已核实实训及勋礼，活动签到待复核"
+            if (
+                extra["review"]
+                and not extra.get("pending")
+                and set(extra["review"]) <= {"signin_not_observed", "needs_calibration_open_signin"}
+            ):
+                extra.setdefault("notes", []).extend(extra["review"])
+                extra["review"] = []
+                extra.pop("handoff", None)
+                task.event("SIGNIN_UNVERIFIED", "实训与勋礼已核实，活动签到未知")
+            if extra["review"] or extra.get("pending"):
+                status, reason = "REVIEW", "已核实实训及勋礼，奖励仍待复核"
     except (Exception, KeyboardInterrupt) as exc:
         error_code = getattr(exc, "code", None) or type(exc).__name__
         status = "CANCELLED" if getattr(exc, "code", None) == "CANCELLED" else "STOPPED"
         reason = str(exc) or type(exc).__name__
     try:
+        action = task.snapshot.get("disposition")
+        preserve = (
+            getattr(args, "keep_on_review", False)
+            or getattr(args, "advisor", None)
+            or action in ("hold", "escalate")
+        )
+        if (
+            owned
+            and instance
+            and status in ("STOPPED", "REVIEW")
+            and preserve
+            and action != "abort"
+        ):
+            task.snapshot["preserved_for_review"] = True
+            owned = False
         if (
             owned
             and instance

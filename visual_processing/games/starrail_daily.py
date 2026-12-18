@@ -130,6 +130,10 @@ async def _card(reader: Reader, index, left, right):
         progress = parse_progress(
             await reader.text(prefix + "progress_wide", (mid - 140, 413, mid + 68, 455))
         )
+    if not progress:
+        progress = parse_progress(
+            await reader.text(prefix + "progress_padded", (mid - 146, 404, mid + 99, 465))
+        )
     title = await reader.text(prefix + "title", (mid - 130, 467, mid + 132, 575))
     if title.endswith("开拓") or "r" in title or title.count("「") != title.count("」"):
         wider = await reader.text(prefix + "title_wide", (mid - 146, 464, mid + 148, 578))

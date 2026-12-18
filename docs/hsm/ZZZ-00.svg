@@ -12,8 +12,8 @@
   <a xlink:href="ZZZ-01.svg">
     <g id="01">
       <rect x="536" y="137" width="328" height="110" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-      <text x="700.0" y="187.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">01   日常任务</text>
-      <text x="700.0" y="216.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#5D4B91">签到 · 400 活跃 · 四档奖励</text>
+      <text x="700.0" y="187.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">01   免费日常</text>
+      <text x="700.0" y="216.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#5D4B91">400 活跃 · 四档已领 · 保存结果</text>
     </g>
   </a>
   <g id="plan">
@@ -23,7 +23,7 @@
   </g>
   <g id="select">
     <rect x="1016" y="210" width="328" height="110" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="1180.0" y="260.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">冻结本轮方案</text>
+    <text x="1180.0" y="260.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">核实电量后冻结方案</text>
     <text x="1180.0" y="289.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#5D4B91">外部方案 → 成功历史 → 默认素材</text>
   </g>
   <polyline points="220.0,210.0 220,192 536.0,192.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
@@ -99,13 +99,13 @@
   <text x="700" y="780" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">素材本还有场次</text>
   <polyline points="140.0,677.0 140.0,875.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="140.0,875.0 146.0,862.0 134.0,862.0" fill="#48647A" />
-  <text x="80" y="831" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">批次结束</text>
+  <text x="80" y="831" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">结束或留盘</text>
   <polyline points="1260.0,677.0 1260,851 300,851 300.0,875.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="300.0,875.0 306.0,862.0 294.0,862.0" fill="#48647A" />
-  <text x="700" y="843" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">不足一场</text>
+  <text x="700" y="843" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">不足一场或入场前电量不明</text>
   <polyline points="384.0,930.0 536.0,930.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="536.0,930.0 523.0,936.0 523.0,924.0" fill="#48647A" />
-  <text x="460.0" y="919.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">新证据</text>
+  <text x="460.0" y="919.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">核实或沿用</text>
   <polyline points="864.0,930.0 1016.0,930.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1016.0,930.0 1003.0,936.0 1003.0,924.0" fill="#48647A" />
   <text x="940.0" y="919.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">归档</text>
@@ -120,8 +120,8 @@
   <a xlink:href="ZZZ-04.svg">
     <g id="04">
       <rect x="536" y="1085" width="328" height="110" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
-      <text x="700.0" y="1135.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">04   本地复核</text>
-      <text x="700.0" y="1164.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#A43E42">只读检查 · 至多 3 次</text>
+      <text x="700.0" y="1135.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">04   状态自检与 Terra</text>
+      <text x="700.0" y="1164.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#A43E42">保留步骤 · 只读核对新帧</text>
     </g>
   </a>
   <g id="D6">
@@ -135,5 +135,5 @@
   <polyline points="864.0,1140.0 1016.0,1140.0" fill="none" stroke="#A43E42" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1016.0,1140.0 1003.0,1146.0 1003.0,1134.0" fill="#A43E42" />
   <text x="940.0" y="1129.0" fill="#A43E42" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">无法确认</text>
-  <text x="44" y="1274" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">仅日常入口核实奖励后结束。完整任务不自动补电。新目标留给下轮，迟到的外部方案不改变本轮副本。</text>
+  <text x="44" y="1274" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">免费日常不刷本补分。完整任务不自动补电。未决扣费或标记先停手，未知新盘保留并结束批次。</text>
 </svg>

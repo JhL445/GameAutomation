@@ -68,8 +68,13 @@ async def _honor(reader, tab, brief):
     if not f.get("level"):
         level = await reader.text("level", (179, 174, 316, 312), scale=3, invert=True)
         f["level"] = int(level) if re.fullmatch(r"\d{1,3}", level) else None
-    f["xp"] = _ratio(await reader.text("xp", (1420, 200, 1587, 260)))
-    if not f["xp"]:
+    xp_label = await reader.text("xp", (1420, 200, 1587, 260))
+    f["xp"] = _ratio(xp_label)
+    # A weekly cap and a full XP bar are not proof of the seasonal level cap.
+    if xp_label == "已满级" and f.get("level"):
+        if await reader.text("xp_cap", (1418, 195, 1594, 264), scale=3) == xp_label:
+            f["pass_max"] = True
+    if not f["xp"] and not f.get("pass_max"):
         from .starrail_battle import _english
 
         f["xp"] = _ratio(await _english(reader, "xp_en", (1450, 211, 1592, 259), 3))
@@ -80,7 +85,7 @@ async def _honor(reader, tab, brief):
             "week_bright", (1262, 260, 1590, 312), scale=3, invert=True, threshold=95
         )
         f["weekly_xp"] = _ratio(week.removeprefix("本周经验上限"))
-    if not all(f.get(k) for k in ("level", "xp", "weekly_xp")):
+    if not f.get("pass_max") and not all(f.get(k) for k in ("level", "xp", "weekly_xp")):
         result.issues.append("incomplete_honor")
     if tab == "任务":
         task = await reader.text("week_task", (451, 366, 865, 420))

@@ -28,6 +28,7 @@ class Plan:
     # Wait for freshly loaded HUDs and ignore partially drawn menu frames.
     settle: float = 0.55
     failures: int = 3
+    stable_world: float = 3
 
 
 class AttemptBudget:
@@ -87,14 +88,50 @@ class AttemptBudget:
                 self.first_ns = now
             self.previous, self.last_id = key, f.frame_id
             # Read the open world repeatedly before sending a menu hotkey.
-            stable = 3 if obs.scene == "WORLD" and self.phase in ("world", "entry") else 0.15
+            stable = (
+                self.plan.stable_world
+                if obs.scene == "WORLD" and self.phase in ("world", "entry")
+                else 0.15
+            )
             if age >= self.plan.settle and (now - self.first_ns) / 1e9 >= stable:
                 return "ready"
             return "confirm"
         self.previous = None
-        if d.kind in ("wait", "upgrade"):
-            return d.kind
-        if age < self.plan.grace or now < self.retry_ns or not f.input_ready:
+        return self._miss(now, d.kind, f.input_ready)
+
+    def replay_miss(self, row):
+        """Replay a historical failed check, never confer readiness on a replay frame."""
+        now = row["captured_ns"]
+        if now <= self.last_ns:
+            return "stale"
+        self.last_ns = now
+        if now - self.start_ns >= self.plan.timeout * 1e9:
+            return "timeout"
+        return self._miss(now, row["decision"], row["ready"] is True)
+
+    def escalate(self, advisor, frame, local, issues):
+        """Share the same escalation boundary between captured and replayed failures."""
+        if not advisor or local not in ("exhausted", "timeout"):
+            return None
+        if frame.captured_ns != self.last_ns or (
+            local == "timeout" and self.last_ns - self.start_ns < self.plan.timeout * 1e9
+        ):
+            return None
+        return advisor.review(
+            frame.window.game,
+            self.phase,
+            local,
+            self.attempts,
+            self.plan.failures,
+            frame.pixels,
+            issues=issues,
+        )
+
+    def _miss(self, now, kind, usable):
+        age = (now - self.start_ns) / 1e9
+        if kind in ("wait", "upgrade"):
+            return kind
+        if age < self.plan.grace or now < self.retry_ns or not usable:
             return "settle"
         self.attempts += 1
         self.retry_ns = now + int((2.5 if self.plan.timeout >= 60 else 1.2) * 1e9)

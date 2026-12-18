@@ -65,7 +65,7 @@
         <mxCell id="C4" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;&lt;b&gt;确认支援和开战，等待自动战斗&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;C4  ·  L1 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="188" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="C5@out" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#EDF2F5;strokeColor=#405368;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:19px;color:#405368&quot;&gt;&lt;b&gt;校验结算、扣费及本轮掉落&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#405368&quot;&gt;C5  ·  L3 / 2&lt;/span&gt;">
+        <mxCell id="C5@out" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#EDF2F5;strokeColor=#405368;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#405368&quot;&gt;&lt;b&gt;核实扣费与掉落范围&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#405368&quot;&gt;C5  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="188" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="C3" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;复核末位空缺及首位好友&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;C3  ·  L3 / 2&lt;/span&gt;">

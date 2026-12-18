@@ -22,6 +22,7 @@ class Campaign:
         self.monitor, self.clock, self.production = monitor, clock, production
         self.day = clock()
         self.cap = budget
+        self.limit = 0
         self.workflow = Workflow("zzz")
         self.selection = None
         self.run = {
@@ -35,7 +36,7 @@ class Campaign:
             "refresh": "pending",
             "marks": [],
         }
-        self.future = None
+        self.future = self.advisor = None
 
     def advance(self, event):
         self.run["node"] = self.workflow.signal(event)
@@ -44,6 +45,7 @@ class Campaign:
     def start(self, provider=None):
         if self.workflow.current != "A1":
             raise ValueError("planning already started")
+        self.advisor = provider if callable(getattr(provider, "review", None)) else None
         m = self.monitor
         snapshot = m.view()["snapshot"]
         self.target = snapshot.get("target")
@@ -62,6 +64,11 @@ class Campaign:
         )
         self.run.update(target=self.target, planner="pending")
         self.advance("full")
+        self.can_farm = any(p["cost"] <= self.cap for p in options)
+        if not self.can_farm:
+            self.run["planner"] = "not_required"
+            self.monitor.update(self.run)
+            return
         self.job = PlanningJob(m.folder, self.request, provider)
         self.future = self.job.future
 
@@ -115,19 +122,38 @@ class Campaign:
             kind=plan.kind,
         )
 
-    def authorize(self, *, daily, pending, power):
-        if self.workflow.current != "routine" or daily is not True or pending is not False:
+    def verify_daily(self, *, daily, pending):
+        """Commit the free task before trying to read a separate, optional meter."""
+        if daily is not True or pending is not False or self.workflow.current != "routine":
             raise ValueError("daily or reward verification pending")
         self.check_day()
-        self.run["daily"] = True
+        self.run.update(daily=True, activity=400, farming="checking")
         self.advance("daily_verified")
+
+    def authorize(self, *, daily, pending, power, meter_exhausted=False):
+        if self.workflow.current == "routine":
+            self.verify_daily(daily=daily, pending=pending)
+        if (
+            self.workflow.current != "select"
+            or not self.run["daily"]
+            or daily is not True
+            or pending is not False
+        ):
+            raise ValueError("no verified daily checkpoint")
+        self.check_day()
+        if not self.can_farm or (power is None and meter_exhausted is True):
+            self.run.update(planned=0, farming="meter_unknown" if self.can_farm else "budget_low")
+            if self.can_farm:
+                self.run["planner"] = "unused"
+            self.advance("deferred" if self.can_farm else "insufficient")
+            return
         if type(power) is not int or not 0 <= power <= 999:
             raise ValueError("unverified daily power")
         self.run.update(before=power, power=power)
         self._freeze()
         plan = self.selection.plan
         self.limit = min(power, self.cap) // plan.cost
-        self.run["planned"] = self.limit
+        self.run.update(planned=self.limit, farming="running" if self.limit else "power_low")
         self.advance(plan.kind if self.limit else "insufficient")
 
     def check_day(self):
@@ -139,17 +165,23 @@ class Campaign:
         if self.workflow.current != "patrol" or not pairs:
             return
         previous = self.run.get("observed", {})
-        if previous.get("rounds") == len(pairs) and previous.get("marks") == list(marks):
-            return
         before = self.run["before"]
         if len(pairs) > self.limit:
             raise ValueError("patrol exceeded its approved batch")
+        if previous and (
+            list(pairs[: previous["rounds"]]) != previous["pairs"]
+            or list(marks[: len(previous["marks"])]) != previous["marks"]
+        ):
+            raise ValueError("changed patrol evidence")
+        if previous.get("rounds") == len(pairs) and previous.get("marks") == list(marks):
+            return
         for start, end in pairs:
             verify_power(before, start, 0)
             verify_power(start, end, self.run["cost"])
             before = end
         self.run["observed"] = {
             "rounds": len(pairs),
+            "pairs": list(pairs),
             "power": before,
             "marks": list(marks),
         }
@@ -159,6 +191,8 @@ class Campaign:
         self.check_day()
         kind = self.run["kind"]
         expected = {"material": "hia", "disc": "patrol"}[kind]
+        if kind == "disc" and self.run.get("observed"):
+            self.observe_patrol(pairs, marks)
         if (
             self.workflow.current != expected
             or not pairs
@@ -186,15 +220,41 @@ class Campaign:
         more = self.run["rounds"] < self.limit and balance >= self.run["cost"]
         if more and kind == "disc":
             raise ValueError("patrol stopped before approved batch completed")
+        if not more:
+            self.run["farming"] = "settled"
         self.advance("material" if more else "finished")
 
+    def defer_patrol(self, pairs, marks):
+        """Called only after a verified exit to the stage with no mark in flight."""
+        self.check_day()
+        if (
+            self.workflow.current != "patrol"
+            or not pairs
+            or "review" not in marks
+            or any(k not in {"lock", "discard", "review"} for k in marks)
+        ):
+            raise ValueError("invalid deferred patrol")
+        self.observe_patrol(pairs, marks)
+        self.run.update(
+            farming="disc_review",
+            power=self.run["observed"]["power"],
+            spent=len(pairs) * self.run["cost"],
+        )
+        self.advance("deferred")
+
     def finish(self, training):
-        if self.workflow.current != "refresh" or not training:
+        preserved = (
+            training is None
+            and self.run["refresh"] == "unverified"
+            and len(self.run.get("refresh_attempts", [])) == 3
+        )
+        if self.workflow.current != "refresh" or (not training and not preserved):
             raise ValueError("missing F2 evidence")
         self.check_day()
-        self.monitor.update(self.run, training=training)
-        self.run.update(refresh="verified", next_target=training["target"])
-        if self.production and self.run["rounds"]:
+        if training:
+            self.monitor.update(self.run, training=training)
+            self.run.update(refresh="verified", next_target=training["target"])
+        if self.production and self.run["rounds"] and not preserved:
             strategy.record_run(
                 self.monitor.history,
                 {
@@ -214,7 +274,7 @@ class Campaign:
                 },
                 mode="production",
             )
-        self.run["node"] = self.workflow.signal("saved")
+        self.run["node"] = self.workflow.signal("preserved" if preserved else "saved")
         self.monitor.update(self.run, finalize=True)
 
     def stop(self, reason):

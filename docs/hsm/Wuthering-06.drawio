@@ -1,12 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net">
-  <diagram name="06   本地复核与停止">
-    <mxGraphModel pageWidth="1400" grid="0" pageHeight="860">
+  <diagram name="06   状态自检与 Terra 恢复">
+    <mxGraphModel pageWidth="1400" grid="0" pageHeight="1046">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="tag-2" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=33;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="鸣潮   /   06   本地复核与停止">
-          <mxGeometry x="44" y="12" width="570" height="42" as="geometry" />
+        <mxCell id="tag-2" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=33;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="鸣潮   /   06   状态自检与 Terra 恢复">
+          <mxGeometry x="44" y="12" width="721" height="42" as="geometry" />
         </mxCell>
         <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="普通节点可因中断转入 D1，因阻塞转入 D4。存在未决输入时只核实结果，不重发动作。">
           <mxGeometry x="44" y="69" width="814" height="29" as="geometry" />
@@ -53,19 +53,19 @@
         <mxCell id="tag-17" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="可恢复异常">
           <mxGeometry x="45" y="124" width="126" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="D2 最多进入三次。未能对账转 D6。">
-          <mxGeometry x="1030" y="127" width="320" height="27" as="geometry" />
+        <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="登录期可重启本轮实例，最多 3 次。战斗超时只观察通关证据，未核实波片扣费时禁止再次领取。">
+          <mxGeometry x="543" y="127" width="807" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="D1" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;队伍或画面异常&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D1  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="D1" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;暂停输入并检查状态&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D1  ·  L2 / 3&lt;/span&gt;">
           <mxGeometry x="47" y="188" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="D2" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;本地重认场景&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D2  ·  L3 / 2&lt;/span&gt;">
+        <mxCell id="D2" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:20px;color:#A43E42&quot;&gt;&lt;b&gt;本地复核与 Terra 裁决&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D2  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="188" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="D3" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;核对进度与未决动作&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D3  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="188" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="B1@out" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#EDF2F5;strokeColor=#405368;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:15px;color:#405368&quot;&gt;&lt;b&gt;活跃行迹、签到、电台和任务领取&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#405368&quot;&gt;B1  ·  L3 / 2&lt;/span&gt;">
+        <mxCell id="B1@out" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#EDF2F5;strokeColor=#405368;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#405368&quot;&gt;&lt;b&gt;活跃五档后查电台&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#405368&quot;&gt;B1  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="188" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="D6" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;停止并写日志&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D6  ·  事件&lt;/span&gt;">
@@ -149,8 +149,47 @@
         <mxCell id="edge-49" edge="1" parent="1" source="D7" target="D9@out" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-50" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    D3 → B1  重新核对每日和预算      /      D9  归档并结束。异常证据留给后续复盘。">
-          <mxGeometry x="44" y="810" width="877" height="27" as="geometry" />
+        <mxCell id="tag-50" vertex="1" parent="1" style="rounded=1;arcSize=12;fillColor=#F1F5F8;strokeColor=none;strokeWidth=1.8;fontFamily=Microsoft YaHei UI;" value="">
+          <mxGeometry x="24" y="798" width="1352" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-51" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="战后独立复核">
+          <mxGeometry x="45" y="804" width="148" height="31" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-52" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="图标方向只用于寻奖。出现领取提示才交互，核对余额和倍率后支付，扣费与结算分别验证。">
+          <mxGeometry x="596" y="807" width="754" height="27" as="geometry" />
+        </mxCell>
+        <mxCell id="C4.seek" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#166755&quot;&gt;&lt;b&gt;通关且有宝箱方向&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#166755&quot;&gt;C4.seek  ·  L1 / 10&lt;/span&gt;">
+          <mxGeometry x="47" y="868" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="C4.interact" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;通关且有领取提示&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C4.interact  ·  L2 / 3&lt;/span&gt;">
+          <mxGeometry x="399" y="868" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="C4.cost" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;波片与单倍双倍费用&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C4.cost  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="751" y="868" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="C5.result" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;结算奖励页&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C5.result  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="1103" y="868" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-57" edge="1" parent="1" source="C4.seek" target="C4.interact" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-58" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="靠近">
+          <mxGeometry x="323" y="879.0" width="50" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-59" edge="1" parent="1" source="C4.interact" target="C4.cost" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-60" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="交互">
+          <mxGeometry x="675" y="879.0" width="50" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-61" edge="1" parent="1" source="C4.cost" target="C5.result" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-62" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="核对">
+          <mxGeometry x="1027" y="879.0" width="50" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-63" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    D3 → B1  重新核对每日和预算      /      D9  归档并结束。异常证据留给后续复盘。">
+          <mxGeometry x="44" y="996" width="877" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

@@ -32,7 +32,18 @@ def decision(step, state, game, last, now, correction=None):
 
 
 def play(
-    profile, owner, vision, combo, folder, *, start=False, timeout=50, correction=None, extend=None
+    profile,
+    owner,
+    vision,
+    combo,
+    folder,
+    *,
+    start=False,
+    timeout=50,
+    correction=None,
+    extend=None,
+    supervisor=None,
+    resume_finisher=False,
 ):
     import cv2
 
@@ -47,6 +58,14 @@ def play(
     cv2.setNumThreads(1)
     if profile.game != vision.game or not 1 <= len(steps) <= 48 or not 0 < timeout <= 75:
         raise ValueError("unreviewed experiment")
+    if resume_finisher and (
+        start
+        or profile.game != "wuthering"
+        or combo.id != "wuthering.ash.vi.v1"
+        or not combo.finisher
+        or any(s[:2] != ("FIGHT", 1) for s in combo.finisher)
+    ):
+        raise ValueError("unsupported combat resume")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
     report = {
@@ -82,17 +101,29 @@ def play(
             end = time.monotonic() + timeout
             before = receipt = None
             gate = 0
-            plan = sequence(combo, start)
+            plan = (
+                list(combo.finisher) + [("END", None, None, 0)]
+                if resume_finisher
+                else sequence(combo, start)
+            )
             i = 0
+            watch = supervisor.window("C4.fight") if supervisor else None
+            f = None
+            extra_tail = False
             while plan:
                 scene, role, op, delay = plan[0]
                 trace = Trace(
-                    folder / f"{i:02}", profile.game, source="local", version=vision.version
+                    folder / (f"{i:02}" + ("-tail" if extra_tail else "")),
+                    profile.game,
+                    source="local",
+                    version=vision.version,
                 )
                 previous = warm = None
                 prepared = None
                 until = min(end, time.monotonic() + (8 if op else 5))
                 while time.monotonic() < until:
+                    if supervisor and supervisor.check:
+                        supervisor.check()
                     f, state = stream.take(receipt.completed_ns if receipt else 0)
                     if receipt:
                         validate_after(receipt, before, f)
@@ -183,6 +214,75 @@ def play(
                     print(i, state, chosen, flush=True)
                     break
                 else:
+                    if warm:
+                        warm.close()
+                    # An exhausted WuWa rotation may still have one opponent.
+                    # The gate only selects a plan. The ordinary stream must
+                    # independently verify the slot again for each actual input.
+                    if (
+                        start
+                        and not extra_tail
+                        and receipt
+                        and f
+                        and profile.game == "wuthering"
+                        and combo.id == "wuthering.ash.vi.v1"
+                        and report["extensions"] == 3
+                        and state == ("FIGHT", 1)
+                        and timeout == 75
+                    ):
+                        from apps.wuthering.controller import last_enemy_tail
+
+                        if supervisor and supervisor.check:
+                            supervisor.check()
+                        fresh, state = stream.take(f.captured_ns)
+                        validate_after(receipt, before, fresh)
+                        trace.record(fresh)
+                        tail = last_enemy_tail(combo, vision, f, fresh)
+                        f = fresh
+                        if tail:
+                            trace.append("local_recovery", reason="one_enemy_left", steps=len(tail))
+                            report["last_enemy_tail"] = True
+                            extra_tail = True
+                            plan = list(tail) + [("END", None, None, 0)]
+                            end = time.monotonic() + 15
+                            continue
+                    # Unknown, changed party, or exhausted recovery: clear proof only.
+                    if (
+                        watch
+                        and f
+                        and receipt
+                        and watch.ask(
+                            f,
+                            "timeout",
+                            scene=state[0] or "UNKNOWN",
+                            expected={"CLEAR"},
+                            targets={"recover": {"CLEAR"}},
+                            level="L1 / combat",
+                            trace=trace,
+                        )
+                    ):
+                        previous = None
+                        cutoff = time.perf_counter_ns()
+                        until = time.monotonic() + watch.duration
+                        while time.monotonic() < until:
+                            if supervisor.check:
+                                supervisor.check()
+                            f, state = stream.take(cutoff)
+                            if not watch.fresh(f):
+                                continue
+                            validate_after(receipt, before, f)
+                            trace.record(f)
+                            cutoff = f.captured_ns
+                            if state[0] == "CLEAR" and watch.agrees("CLEAR"):
+                                if previous and 0 < cutoff - previous < 150_000_000:
+                                    report["verified"] = True
+                                    supervisor.record("C4.fight", "CLEAR", "verified")
+                                    return report
+                                previous = cutoff
+                            else:
+                                previous = None
+                    if watch:
+                        watch.unresolved()
                     raise LaunchError("UNVERIFIED", f"等待 {scene} / {role} 超时")
     except Exception as exc:
         report["stop"] = getattr(exc, "code", type(exc).__name__)

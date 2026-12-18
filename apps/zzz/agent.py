@@ -1,12 +1,11 @@
 """Behavior cloning for a small set of observed ZZZ transitions. No desktop IO."""
 
-from dataclasses import dataclass
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 
-from ext_intf.reference import model_view
 from ext_intf.control import Command
 from ext_intf.launch import LaunchError
-
+from ext_intf.reference import model_view
 
 # Reviewed action bounds (960 x 540). Keep model outputs away from other buttons.
 LIMITS = {
@@ -94,6 +93,7 @@ class Policy:
         }
         self.used = set()
         self.points = 0
+        self.last = None
 
     @staticmethod
     def fit(demos):
@@ -110,20 +110,27 @@ class Policy:
             if len(counts) != 1:
                 raise ValueError("同一状态有多种动作，需要复核")
             decision = next(iter(counts))
-            policy[scene] = dict(
-                intent=decision.intent,
-                operation=decision.operation,
-                point=decision.point,
-                next=sorted(transitions[scene]),
-                samples=counts[decision],
-            )
+            policy[scene] = {
+                "intent": decision.intent,
+                "operation": decision.operation,
+                "point": decision.point,
+                "next": sorted(transitions[scene]),
+                "samples": counts[decision],
+            }
         return policy
+
+    def accepts(self, scene):
+        # A late monthly prompt may cover the first F2 transition. It cannot
+        # interrupt an activity or reopen a previous daily submission.
+        if scene == "MONTHLY" and self.last == "WORLD":
+            return not self.points and "MONTHLY" not in self.used
+        if scene == "DONE" and self.last in {"WORLD", "DAILY_FULL"}:
+            return True
+        return scene in self.expected
 
     def decide(self, reading):
         scene = reading.scene
-        # A new login can open the already-claimed daily page directly.
-        # Finishing is always safe with positive four-tier claim evidence.
-        if (scene != "DONE" and scene not in self.expected) or scene not in self.rules:
+        if not self.accepts(scene) or scene not in self.rules:
             return None
         rule = self.rules[scene]
         action = Decision(rule["intent"], rule["operation"], rule["point"])
@@ -137,6 +144,7 @@ class Policy:
         return action
 
     def advance(self, reading):
+        self.last = reading.scene
         self.used.add(reading.scene)
         self.expected = set(self.rules[reading.scene]["next"])
         if reading.scene == "READY" and "MONTHLY" in self.rules:

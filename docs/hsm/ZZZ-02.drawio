@@ -53,8 +53,8 @@
         <mxCell id="tag-17" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="单场实战模拟">
           <mxGeometry x="45" y="124" width="148" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="确认出战位后进入连续控制。素材无需逐件筛选。">
-          <mxGeometry x="938" y="127" width="412" height="27" as="geometry" />
+        <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="两次核实出战电量。换人间隔不足只等候，结算核对素材和返回余额。">
+          <mxGeometry x="776" y="127" width="574" height="27" as="geometry" />
         </mxCell>
         <mxCell id="material.preset" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;素材本预设与电量条件&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#22587B&quot;&gt;material.preset  ·  L2 / 3&lt;/span&gt;">
           <mxGeometry x="47" y="188" width="250" height="86" as="geometry" />

@@ -51,7 +51,12 @@ class Daily:
         self.claimed = False
         self.awaiting_tab = False
 
+    def late_monthly(self):
+        return self.awaiting_tab and self.agent.accepts("MONTHLY")
+
     def propose(self, o):
+        if o.scene == "MONTHLY" and "WORLD" in self.agent.used and not self.late_monthly():
+            return None
         if o.scene == "F2_COMBAT":
             if self.awaiting_tab:
                 return Proposal("select_daily_tab", "click_element", (986, 180))
@@ -96,8 +101,12 @@ class Material:
             return None
         if now < self.gate:
             return None
-        if scene == "YIXUAN_TEAM" and a.phase == "YIXUAN_TEAM" and not a.combo:
-            a.bind(VERSION, tuple(o.facts["party"]))
+        if scene == "YIXUAN_TEAM" and a.phase == "YIXUAN_TEAM":
+            slots = tuple(o.facts.get("party") or ())
+            if not a.combo:
+                a.bind(VERSION, slots)
+            elif slots != a.combo.battle.slots:
+                raise ValueError("changed HIA team during energy check")
         if scene in ROLES and (
             not a.combo or self.first is None or now - self.first < 1_250_000_000
         ):
@@ -140,6 +149,50 @@ class Patrol:
         self.verified = None
         self.rounds = []
         self.needs_review = False
+        self.unreadable = []
+        self.mark_waits = []
+
+    def wait_mark(self, old, new):
+        # A delayed highlight is not a second opportunity to submit the mark.
+        # A different item or the opposite mark goes straight to the veto.
+        if not self.item or new.scene != "DISC_DETAIL":
+            return False
+        if not all(same_detail(self.item, Disc(**o.facts["disc"])) for o in (old, new)):
+            return False
+        if not self.mark_waits or old.frame.frame_id > self.mark_waits[-1]:
+            self.mark_waits.append(new.frame.frame_id)
+        return len(self.mark_waits) < 3
+
+    def defer_unreadable(self, old, new):
+        """Leave one identified, untouched item after three disjoint L3 pairs."""
+        if (
+            self.phase != "DETAIL"
+            or not self.rounds
+            or not self.slots
+            or self.index >= len(self.slots)
+            or self.item
+            or self.mark
+            or any(
+                o.detail != "L3"
+                or o.facts.get("attributes")
+                or set(o.issues) != {"disc_attributes_unreadable"}
+                for o in (old, new)
+            )
+        ):
+            return None
+        d = Disc(**new.facts["disc"])
+        if d.mark != "new" or d.lines != 4:
+            return None
+        if (self.verified and not same_detail(self.verified[0], d)) or (
+            self.unreadable and not same_detail(self.unreadable[0][0], d)
+        ):
+            raise ValueError("conflicting disc identity")
+        if not self.unreadable or old.frame.frame_id > self.unreadable[-1][1]:
+            self.unreadable.append((d, new.frame.frame_id))
+        if len(self.unreadable) >= 3:
+            self.needs_review = True
+            return Proposal("back_to_rewards", "escape")
+        return None
 
     def inspect(self, drops):
         if (
@@ -207,6 +260,10 @@ class Patrol:
             )
         if scene == "DETAIL":
             d = Disc(**f["disc"])
+            if self.unreadable:
+                if not same_detail(self.unreadable[0][0], d):
+                    raise ValueError("conflicting disc identity")
+                self.unreadable.clear()
             if self.item:
                 if (
                     not same_detail(self.item, Disc(d.series, d.lines, "new", d.fingerprint))
@@ -246,9 +303,11 @@ class Patrol:
         if intent.startswith("inspect_"):
             self.phase = "DETAIL"
             self.verified = None
+            self.unreadable.clear()
         elif intent in ("discard", "lock"):
             self.item = Disc(**o.facts["disc"])
             self.mark = intent
+            self.mark_waits.clear()
         elif intent == "back_to_rewards":
             self.history.append(self.mark or "review")
             self.item = self.mark = self.verified = None
@@ -326,8 +385,22 @@ class LocalAgent:
         if old is None:
             return None
         if old.issues or o.issues:
-            # A scoped partial result can only open a still-unseen drop of
-            # an already settled run. It cannot start, finish or mark anything.
+            # Partial evidence only permits read-only inspection or returning
+            # without a mark. It never authorizes spending or a gear change.
+            if (
+                self.route == "disc"
+                and location.node == "disc.detail"
+                and location.status == "partial"
+                and stable(old, o, "disc")
+            ):
+                try:
+                    proposal = self.controller.defer_unreadable(old, o)
+                except ValueError as exc:
+                    self.reason = str(exc)
+                    return None
+                if proposal:
+                    self.offer = (o, proposal)
+                return proposal
             if (
                 self.route == "disc"
                 and location.node == "disc.result"
@@ -342,6 +415,8 @@ class LocalAgent:
         if not stable(old, o, self.route):
             return None
         try:
+            if self.route == "disc" and self.controller.wait_mark(old, o):
+                return None
             proposal = self.controller.propose(o)
         except (LaunchError, ValueError) as exc:
             self.reason = getattr(exc, "code", str(exc))

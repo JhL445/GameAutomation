@@ -3,6 +3,7 @@
 import re
 
 from ..games import starrail as rail
+from ..games.starrail import train_supply as train_supply
 from ..games import starrail_panels as panels
 from ..games.guide_model import GuideModel
 from ..games.relic_model import TEXT, Classifier, layout
@@ -23,6 +24,8 @@ FIELDS = {
     "milestones_claimed": 2,
     "milestones_claimable": 2,
     "area": 2,
+    "world_hud": 2,
+    "supply_days": 2,
     "tab": 2,
     "xp": 3,
     "weekly_xp": 3,
@@ -98,25 +101,6 @@ def has_loading_text(pixels):
         )
         >= 3
     )
-
-
-async def train_supply(reader):
-    """Recognize an already active login benefit, never a store or renewal page."""
-    title = await reader.text("supply.title", (849, 43, 1071, 163))
-    match = re.fullmatch(r"列车补给剩余:([1-9][0-9]{0,2})天", title)
-    if not match:
-        return False
-    out = reader.result
-    out.scene = "TRAIN_SUPPLY"
-    out.facts["supply_days"] = int(match[1])
-    box = (824, 894, 1104, 969)
-    text = await reader.text("supply.today", box)
-    verify = await reader.text("supply.verify", (854, 901, 1076, 958), scale=3, invert=True)
-    if text == verify == "点击领取今日补给":
-        out.elements.append({"id": "supply_today", "box_client": box, "label": text})
-    else:
-        out.issues.append("supply_prompt_unverified")
-    return True
 
 
 async def recover_card_amounts(reader):
@@ -378,13 +362,6 @@ class Adapter:
                 result.facts["battle_state"] = "result"
             return
         await rail.extract(reader, brief=False)
-        if (
-            result.scene == "UNKNOWN"
-            and result.issues == ["insufficient_anchors"]
-            and await train_supply(reader)
-        ):
-            result.issues.remove("insufficient_anchors")
-            return
         if result.scene == "DAILY_TRAINING":
             check_daily(result)
             if depth == 3 and (not names or "tasks" in names):
@@ -396,8 +373,11 @@ class Adapter:
                 result.facts.clear()
             elif result.facts.get("tab") in ("任务", "奖励"):
                 q.fields["tab"] = "high"
-        elif result.scene == "WORLD" and result.facts.get("area"):
-            q.fields["area"] = "high"
+        elif result.scene == "WORLD":
+            if result.facts.get("area"):
+                q.fields["area"] = "high"
+            if result.facts.get("world_hud") is True:
+                q.fields["world_hud"] = "high"
         if depth == 3 and result.scene == "UNKNOWN" and result.issues == ["insufficient_anchors"]:
             # Only offer read-only context after normal dialog recognition failed.
             if battle_hud(pixels):

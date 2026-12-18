@@ -4,7 +4,7 @@
 
 [源码](../apps/field_routine.py) · [命令行](../scripts/field_daily.py) · [原神流程](Genshin-Control-Flow.md) · [鸣潮流程](Wuthering-Control-Flow.md) · [验收记录](#evidence)
 
-本地 Agent 负责选动作、查已校准的副本、核对体力和判断是否结束。Codex 只在需要补标、校准新动作或核实异常时介入。执行器会在本机写下复核原因，不会向外部服务发图或请求模型。
+鸣潮先领取可领任务和活跃宝箱。每场先核对实际支付再复查任务，100 活跃和五档已领才进入电台。满级时直接收尾。波片和活跃进度不能互相替代。默认本地执行，可显式启用 [Terra](Terra.md) 处理规划和例外。详见[回归结果](IA-Recovery.md#daily-recovery)。
 
 两个游戏都有专用执行器和模拟测试。历史上已完成的日常页只能验证复查路径。新的实机结果和待验收项分别见[原神](Development.md#genshin)与[鸣潮](Development.md#wuthering)。
 

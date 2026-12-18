@@ -218,7 +218,14 @@ def _drops(reader, dy=0):
     px = result.frame.pixels
     y0 = 358 + dy
     thumb = px[y0 - 14 : y0 + 1, 1382:1387, :3]
-    if (thumb.min(axis=2) > 165).mean() > 0.85:
+    first = px[y0 - 9 : y0 - 9 + 108, 547:652, :3].astype("int16")
+    warmth = first[:, :, 2] - first[:, :, 0]
+    top_thumb = (thumb.min(axis=2) > 165).mean()
+    # A short or antialiased thumb may not fill the probe. Accept that layout
+    # only when the independently sampled first gold card agrees as well.
+    if top_thumb > 0.85 or (
+        top_thumb > 0.70 and warmth[73:81, 3:9].mean() >= 58 and warmth[103:106].mean() >= 22
+    ):
         dy -= 9
     marks = []
     for i in range(14):

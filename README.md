@@ -6,6 +6,8 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 ## 开发进度
 
+**本轮更新**　[三款游戏的状态转移和本地恢复](docs/IA-Recovery.md) · [绝区零日常与清电分开验收](docs/ZZZ-IA-Replay.md#local-recovery) · [可选 Terra 接口](docs/Terra.md)
+
 本页对应公开 `dev` 分支，更新于 2026-12-17。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
 
 | 游戏 | 任务流程 | IA 与 VP | 当前证据 |
@@ -26,7 +28,7 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 星铁、鸣潮和绝区零共用[启动规划与任务监控](docs/Growth-Monitor.md)。普通自动化任务在游戏启动时并行请求养成方案，首次选本时检查答复。外部方案未及时返回时使用成功历史或本地保底。退出前重新核实的目标只影响下一轮。点击对应游戏行的监控图标即可查看。
 
-[分层状态机图集](docs/IA-States.md)包含三款游戏各自的主图和子图。星铁根据实训和勋礼的缺口安排挑战。鸣潮把波片消耗和活跃合并完成。绝区零先做免费日常，再按电量分派素材本或驱动盘本。详见[VP 与 IA 回归结果](docs/VP-IA-Regression.md)。
+[分层状态机图集](docs/IA-States.md)包含三款游戏各自的主图和子图。星铁按实训缺口安排挑战，五档领完后检查勋礼。鸣潮把波片消耗和活跃合并完成。绝区零先做免费日常，再按电量分派素材本或驱动盘本。详见[VP 与 IA 回归结果](docs/VP-IA-Regression.md)。
 
 [星铁主图](docs/hsm/StarRail-00.svg) · [鸣潮主图](docs/hsm/Wuthering-00.svg) · [绝区零主图](docs/hsm/ZZZ-00.svg) · [102 个画面节点](docs/IA-Nodes.md) · [关键帧留存](docs/Trace-Curation.md#新实验怎样留帧)
 

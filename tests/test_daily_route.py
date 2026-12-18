@@ -119,6 +119,53 @@ class DailyTest(TestCase):
     def setUp(self):
         self.task = DailyRoute(STRATEGY, now=lambda: NOW)
 
+    def test_final_daily_cannot_leave_with_unknown_claim_or_incomplete_progress(self):
+        task = DailyRoute(STRATEGY, now=lambda: NOW)
+        task.phase, task.final = "daily", True
+        unknown = dict(title="消耗", progress=None, reward_activity=200, button="领取")
+        self.assertEqual(
+            task.step(obs("DAILY_TRAINING", daily(400, tasks=[unknown]))).intent, "REVIEW"
+        )
+        task = DailyRoute(STRATEGY, now=lambda: NOW)
+        task.phase, task.final = "daily", True
+        self.assertEqual(task.step(obs("DAILY_TRAINING", daily(400))).intent, "REVIEW")
+        task = DailyRoute(STRATEGY, now=lambda: NOW)
+        task.phase = "daily"
+        self.assertEqual(task.step(obs("DAILY_TRAINING", daily(100))).intent, "REVIEW")
+        task = DailyRoute(STRATEGY, now=lambda: NOW)
+        task.phase, task.final = "daily", True
+        self.assertEqual(task.step(obs("DAILY_TRAINING", daily())).intent, "CLOSE_DAILY")
+
+    def test_blocked_navigation_keeps_pending_until_honor_matches(self):
+        task = DailyRoute(STRATEGY, now=lambda: NOW)
+        expected = honor("任务", available=True, xp=100)
+        task.blocked_honor = dict(facts=expected)
+        task.snapshot.update(
+            rewards=dict(pending="claim_battle_pass", review=["pending_reward"]),
+            blocked_input_recheck=dict(state="awaiting_honor"),
+        )
+        task.phase = "blocked_world"
+        self.assertEqual(task.step(obs("WORLD", {"world_hud": True})).intent, "OPEN_PHONE")
+        self.assertEqual(task.snapshot["rewards"]["pending"], "claim_battle_pass")
+        self.assertEqual(task.step(obs("PHONE", {}, "nameless_honor")).intent, "OPEN_HONOR")
+        self.assertEqual(
+            task.step(obs("NAMELESS_HONOR", honor("奖励"), "missions_tab")).intent, "OPEN_MISSIONS"
+        )
+        changed = dict(expected, xp=dict(current=200, target=800))
+        self.assertEqual(task.step(obs("NAMELESS_HONOR", changed, "claim_all")).intent, "REVIEW")
+        self.assertEqual(task.snapshot["rewards"]["pending"], "claim_battle_pass")
+
+    def test_network_relogin_requires_verified_confirmation(self):
+        task = DailyRoute(STRATEGY, now=lambda: NOW)
+        task.phase = "network_relogin"
+        bad = obs("NETWORK_ERROR", {"network_verified": False}, "network_ack")
+        self.assertEqual(task.step(bad).intent, "REVIEW")
+        task = DailyRoute(STRATEGY, now=lambda: NOW)
+        task.phase = "network_relogin"
+        good = obs("NETWORK_ERROR", {"network_verified": True}, "network_ack")
+        self.assertEqual(task.step(good).intent, "ACK_DISCONNECT")
+        self.assertEqual(task.phase, "entry")
+
     def test_resume_requires_receipt_and_identity_and_is_result_only(self):
         instance = dict(pid=123, started=1.0)
         sid = "a" * 32
@@ -128,7 +175,7 @@ class DailyTest(TestCase):
             pid=123,
             process_started=1.0,
             hwnd=22,
-            ready_ns=time.perf_counter_ns() - 1000,
+            ready_ns=time.perf_counter_ns() - 1_000_000_000,
             source="WGC",
         )
         before = dict(current=40, reserve=80, cap=300)
@@ -185,6 +232,113 @@ class DailyTest(TestCase):
             resume_result(task, snapshot, log + [dict(intent="TIMEOUT")], instance, 22)
             self.assertEqual((task.phase, task.runs), ("battle", 1))
             self.assertEqual(task.step(obs("TEAM", {}, "start")).intent, "REVIEW")
+
+    def test_modern_resume_requires_bound_plan_and_matching_prior(self):
+        from apps.terra import fingerprint
+
+        instance, sid = dict(pid=123, started=1.0), "b" * 32
+        strategy = dict(STRATEGY, revision="x")
+        before = dict(current=120, reserve=80, cap=300)
+        battle = dict(
+            stage=strategy["stage"],
+            difficulty="VI",
+            before=before,
+            support_slot=3,
+            payment={"开拓力": 120},
+            runs=3,
+            cost=120,
+        )
+        prior = dict(target="目标", checked_at=NOW.isoformat(), build={"target": "目标"})
+        snapshot = dict(
+            pending_battle=battle,
+            status="STOPPED",
+            game_day=self.task.day.isoformat(),
+            revision="x",
+            strategy=strategy,
+            account="starrail",
+            run_limit=5,
+            planned_runs=3,
+            growth=dict(version="1", target="目标", planner="ready", analysis="test"),
+            selection=dict(account="starrail", source="external_plan", selected_for="目标"),
+            battles=[],
+        )
+        request = dict(
+            schema="terra/v1",
+            id="c" * 32,
+            kind="plan",
+            mode="live",
+            game="starrail",
+            identity=dict(
+                game="starrail", day=self.task.day.isoformat(), version="1", target="目标"
+            ),
+            snapshot=dict(target="目标", build=prior["build"]),
+            candidate=dict(strategy=strategy),
+        )
+        answer = dict(
+            id=request["id"],
+            binding=fingerprint(request),
+            choice="adopt",
+            scene=None,
+            reason="test",
+        )
+        log = [
+            dict(instance=instance, revision="x"),
+            dict(
+                intent="OPEN_TEAM",
+                facts=dict(stage=strategy["stage"], power=before, cost=120, runs=3),
+            ),
+            dict(
+                frame=20,
+                scene="TEAM",
+                intent="START_BATTLE",
+                facts=dict(support=True, support_slot=3),
+            ),
+            dict(
+                receipt=dict(
+                    action="reviewed_click",
+                    state="SENT",
+                    session_id=sid,
+                    frame_id=20,
+                    completed_ns=time.perf_counter_ns(),
+                )
+            ),
+        ]
+        source = dict(
+            session_id=sid,
+            frame_id=20,
+            pid=123,
+            process_started=1.0,
+            hwnd=22,
+            ready_ns=time.perf_counter_ns() - 1_000_000_000,
+            source="WGC",
+        )
+        with TemporaryDirectory() as folder, patch("apps.starrail.daily.TRACE_ROOT", Path(folder)):
+            path = Path(folder) / "starrail" / sid / "000020"
+            path.mkdir(parents=True)
+            (path / "sample.json").write_text(json.dumps(dict(source=source)), encoding="utf8")
+
+            def attempt(prior_value, request_value=request, answer_value=answer):
+                return resume_result(
+                    DailyRoute(strategy, now=lambda: NOW),
+                    snapshot,
+                    log,
+                    instance,
+                    22,
+                    prior=prior_value,
+                    plan_request=request_value,
+                    plan_answer=answer_value,
+                )
+
+            self.assertTrue(attempt(prior))
+            for invalid in (
+                dict(prior, target="其他"),
+                dict(prior, checked_at=None),
+                dict(prior, build={}),
+            ):
+                with self.assertRaises(ValueError):
+                    attempt(invalid)
+            with self.assertRaises(ValueError):
+                attempt(prior, dict(request, candidate={}), answer)
 
     def test_confusable_star_only_when_crosschecked(self):
         from visual_processing.games.starrail_guide import character_name

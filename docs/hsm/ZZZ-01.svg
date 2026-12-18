@@ -17,7 +17,7 @@
   <text x="1305" y="49" fill="#405368" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">出口</text>
   <rect x="24" y="118" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="150" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">入场与手册</text>
-  <text x="1350" y="149" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">手册若停在作战页，只切换日常标签。F2_COMBAT 可转入任一活跃分支。</text>
+  <text x="1350" y="149" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">街区短暂出现后仍可检查月卡。F2 若停在作战页，只切换日常标签。四档核实后才允许清电。</text>
   <g id="daily.ENTRY">
     <rect x="47" y="188" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">登录入口</text>
@@ -291,7 +291,7 @@
   <polygon points="1001.0,1867.0 1014.0,1861.0 1014.0,1873.0" fill="#48647A" />
   <rect x="24" y="1940" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="1972" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">400 活跃   /   验收</text>
-  <text x="1350" y="1971" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">活跃达到 400 且四档均已领，才允许任务层验收。</text>
+  <text x="1350" y="1971" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">400 且四档已领才保存每日。动画已过时直接核实两帧，不重发领取。</text>
   <g id="daily.WORLD@3-0">
     <rect x="47" y="2010" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="2048.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与日常入口</text>
@@ -360,7 +360,7 @@
   <text x="888.0" y="2322.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">驱动盘</text>
   <rect x="24" y="2466" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="2498" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">完整任务 · 刷新</text>
-  <text x="1350" y="2497" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">余额不足也要更新 F2 培养目标。两帧一致才更新特训信息，面板沿用原采集时间。</text>
+  <text x="1350" y="2497" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">余额不足或入场前电量未明均跳过。F2 目标三组仍读不清时保留旧快照。</text>
   <g id="select@low">
     <rect x="47" y="2536" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="172.0" y="2574.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">冻结养成方案，核对电量</text>
@@ -368,7 +368,7 @@
   </g>
   <g id="refresh">
     <rect x="399" y="2536" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="524.0" y="2574.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="19" fill="#1B3045">训练页双帧更新目标与状态</text>
+    <text x="524.0" y="2574.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">训练页复查目标与状态</text>
     <text x="524.0" y="2603.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">refresh  ·  L3 / 2</text>
   </g>
   <g id="A7">
@@ -383,7 +383,7 @@
   </g>
   <g id="refresh@r">
     <rect x="399" y="2690" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="524.0" y="2728.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="19" fill="#1B3045">训练页双帧更新目标与状态</text>
+    <text x="524.0" y="2728.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">训练页复查目标与状态</text>
     <text x="524.0" y="2757.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">refresh  ·  L3 / 2</text>
   </g>
   <g id="A7@r">

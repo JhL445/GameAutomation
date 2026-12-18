@@ -165,18 +165,23 @@ def checked_activity(value, completed):
     return value
 
 
-async def login_card(reader, pages):
+def card_anchors(im, pages):
     """Animated backdrop can change absolute brightness, not the prompt and day suffix."""
     if "monthly_card" not in pages:
         return None
     _, _, refs = pages["monthly_card"]
-    im = reader.result.frame.pixels
     for rect in ((396, 470, 566, 489), (509, 440, 536, 461)):
         if rect not in refs:
             return None
         score = float(cv2.matchTemplate(patch(im, rect), refs[rect], cv2.TM_CCOEFF_NORMED)[0, 0])
         if score < 0.96:
             return None
+    return True
+
+
+async def login_card(reader, pages):
+    if not card_anchors(reader.result.frame.pixels, pages):
+        return None
     text = "点击领取今日月相观测卡奖励"
     box = (757, 925, 1165, 999)
     if (

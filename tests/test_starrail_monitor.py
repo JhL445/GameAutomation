@@ -82,6 +82,21 @@ class HistoryTest(TestCase):
         self.assertEqual(monitor.read(self.root)[0], first)
         self.assertEqual(self.view()["today"]["activity"], 300)
 
+    def test_ambiguous_alias_does_not_erase_verified_build(self):
+        self.publish(
+            mode="build",
+            account="starrail",
+            build=dict(target="星神★阿哈"),
+            character={},
+            equipped=[dict(slot="头部")],
+            build_verified_at=NOW.isoformat(),
+        )
+        original = monitor.load(self.root / "build.json")
+        self.publish(mode="daily", account="starrail", build=dict(target="星神女阿哈"))
+        self.assertEqual(monitor.load(self.root / "build.json"), original)
+        self.publish(mode="daily", account="different", build=dict(target="星神女阿哈"))
+        self.assertEqual(monitor.load(self.root / "build.json")["account"], "different")
+
     def test_dead_worker_and_unreadable_state_are_not_running(self):
         monitor.publish(
             dict(worker_pid=123, worker_started=1), "RUNNING", "READY", self.root, run_only=True

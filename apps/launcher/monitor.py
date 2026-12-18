@@ -213,15 +213,55 @@ def profile_html(game, state):
         ),
     ]
     if type(run.get("activity")) is int:
-        cap = 500 if game == "starrail" else 100
+        cap = {"starrail": 500, "zzz": 400}.get(game, 100)
         progress[1] = (daily, f"{run['activity']} / {cap}    ·    {progress[1][1]}")
     if run.get("power") is not None:
         progress.insert(3, ("起始 · 结余", values(run, "before", "power")))
+    if game == "zzz" and run.get("farming"):
+        progress.append(
+            (
+                "清电量",
+                {
+                    "checking": "等待电量核验",
+                    "running": "按本轮方案执行",
+                    "settled": "已核对扣电与产出",
+                    "budget_low": "预算不足一场，跳过",
+                    "power_low": "电量或预算不足所选副本，跳过",
+                    "meter_unknown": "电量未核实，未进本",
+                    "disc_review": "已核实扣电，新盘保留待复核，未再战",
+                }.get(run["farming"], "待核实"),
+            )
+        )
     if observed:
         progress.append(
             (
                 "未结批次",
                 f"已核对 {observed.get('rounds', '—')} 次扣电 · 余额 {observed.get('power', '—')}",
+            )
+        )
+    if run.get("restarts"):
+        progress.append(("启动重试", f"{run['restarts']} / 3"))
+    choices = {
+        "observe": "仅复查新帧",
+        "wait": "延长观察",
+        "recover": "恢复核验",
+        "retry": "重读证据",
+        "relocate": "重新定位",
+        "advance": "核对出口",
+        "restart": "重启",
+        "abort": "终止",
+        "escalate": "上报",
+        "hold": "保留现场",
+    }
+    for review in run.get("external_reviews", []):
+        choice = choices.get(review.get("choice"), "暂停")
+        phase = review.get("phase") or ""
+        if phase:
+            choice = f"{phase} · {choice}"
+        progress.append(
+            (
+                "外部复核",
+                f"{choice} · {review.get('scene', 'UNKNOWN')} · {review.get('reason', '')}",
             )
         )
     if run.get("error"):

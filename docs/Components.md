@@ -1,5 +1,7 @@
 # 组件台账
 
+三款游戏的[状态自检与本地恢复](IA-Recovery.md)已接入任务控制器。星铁复核实训、勋礼和结算，鸣潮复核任务、波片和战斗收尾，绝区零分别验收日常和清电。可选 [Terra](Terra.md) 只参与规划和超出本地预算的异常。
+
 [框架图](Framework.svg) · [接口契约](Ext-Intf.md) · [视觉处理](Visual-Processing.md) · [扩展步骤](../CONTRIBUTING.md)
 
 [分层状态机](IA-States.md)将三个游戏的任务调度与画面识别分开展示。绝区零实验执行器已接入控制接口。数据根目录由 [dataset_paths.py](../dataset_paths.py) 解析，开发机路径、回放和运行记录不进入仓库。

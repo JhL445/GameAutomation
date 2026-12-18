@@ -76,9 +76,17 @@ async def interruption(reader):
         ):
             result.scene = "RELIC_BAG_FULL"
             return True
-        if re.search(r"网络(?:连接)?(?:已断开|中断|异常|超时)|与服务器的连接已断开", body):
+        if re.search(
+            r"网络(?:连接)?(?:已断开|中断|异常|超时)|与服务器的连接已断开|与服务器断开连接", body
+        ):
             result.scene = "NETWORK_ERROR"
             result.facts["network_verified"] = True
+            if (
+                "与服务器断开连接" in body
+                and "请重新登录" in body
+                and await reader.text("disconnect_ack", confirm) == "确认"
+            ):
+                _element(result, "network_ack", "确认", confirm)
             return True
         result.issues.append("unhandled_modal")
         return True

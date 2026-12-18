@@ -67,7 +67,7 @@
   <polygon points="649.0,385.0 662.0,379.0 662.0,391.0" fill="#48647A" />
   <rect x="24" y="458" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="490" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">逐件回读</text>
-  <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">每件回到结算页，已确认的标记不重复发送。规则未知时暂时保留。</text>
+  <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">四词条需两组证据。同一新盘三组仍缺词条时保留，返回后不再战。标记冲突停手。</text>
   <g id="disc.result@r">
     <rect x="47" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">电量、结算及本场掉落</text>
@@ -115,5 +115,5 @@
   <polyline points="649.0,725.0 751.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="751.0,725.0 738.0,731.0 738.0,719.0" fill="#48647A" />
   <text x="700.0" y="714.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">再战</text>
-  <text x="44" y="832" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    每场回读电量与标记，预算内再战。批次结束回主状态机更新培养档案。</text>
+  <text x="44" y="832" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    保留待复核的盘只记录已核实扣电，不写成功历史。未决标记和扣费不得跳过。</text>
 </svg>

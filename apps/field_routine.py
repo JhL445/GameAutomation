@@ -171,9 +171,27 @@ class Routine:
                     "next": "verify_before_retry" if report["pending"] else "reobserve",
                 }
             report["review"].append(reason)
-        report["handoff"] = "codex" if report["review"] else None
+        supervisor = vars(port).get("supervisor") if hasattr(port, "__dict__") else None
+        if supervisor:
+            if supervisor.advisor and report["stop"] not in {"finish", "CANCELLED", "STOPPED"}:
+                supervisor.disposition = supervisor.disposition or "hold"
+            supervisor.archive(report)
+        if report["review"]:
+            report["handoff"] = "terra" if supervisor and supervisor.reviews else "codex"
+        else:
+            report["handoff"] = None
         self.checkpoint()
         return report
+
+    def _verify_context(self, t):
+        r = self.report
+        if (
+            not isinstance(t, dict)
+            or t.get("game") != r["game"]
+            or any(t.get(k, r[k]) != r[k] for k in ("account", "day", "version"))
+            or any(t.get(k) for k in ("pending", "bag_full", "network_error"))
+        ):
+            raise Review("unverified_context")
 
     def _loop(self, port):
         r = self.report
@@ -226,7 +244,12 @@ class Routine:
                         r["selection"] = asdict(self.plan)
                     cost = self.plan.cost
                     if prior:
-                        if not progress(game, prior["view"], s):
+                        if progress(game, prior["view"], s):
+                            stalls = 0
+                            r["progress_guard"] = None
+                        elif prior.get("verify_first"):
+                            raise Review("verify_waveplate_progress")
+                        else:
                             stalls = prior["units"]
                         prior = None
                     if stalls >= 2:
@@ -268,6 +291,9 @@ class Routine:
                 elif action not in CLAIMS:
                     raise Review(action)
             elif scene == "pass" and r["daily"]:
+                if game == "wuthering" and s.get("pass_max") is True:
+                    r.update(battle_pass="skipped_max", pass_rewards="skipped_max")
+                    return
                 # Check task XP before the newly unlocked level rewards.
                 action = None
                 for key in PASS_FIELDS:
@@ -304,13 +330,15 @@ class Routine:
             result = port.perform(action, s, challenge or self.plan, balance)
             if result.get("ack") != action:
                 raise Review("unverified_action")
-            t = result["view"]
-            if (
-                t.get("game") != game
-                or any(t.get(k, r[k]) != r[k] for k in ("account", "day", "version"))
-                or any(t.get(k) for k in ("pending", "bag_full", "network_error"))
-            ):
-                raise Review("unverified_context")
+            read_back = (
+                game == "wuthering"
+                and action == "challenge"
+                and result.get("read_daily") is True
+                and "view" not in result
+            )
+            if not read_back:
+                t = result["view"]
+                self._verify_context(t)
             if action == "challenge":
                 batch = result.get("batch")
                 end_balance = result.get("balance_after")
@@ -324,7 +352,7 @@ class Routine:
                     or result.get("clear") is not True
                     or result.get("settled") is not True
                     or result.get("rewards") is not True
-                    or t.get("scene") != "daily"
+                    or (not read_back and t.get("scene") != "daily")
                     or result.get("currency") != ("resin" if game == "genshin" else "waveplate")
                     or type(result.get("cost")) is not int
                     or result.get("cost") != challenge.payment
@@ -332,6 +360,7 @@ class Routine:
                     or result.get("multiplier", 1) != challenge.multiplier
                     or result.get("balance_before") != balance
                     or type(end_balance) is not int
+                    or end_balance < 0
                     or type(paid_from) is not int
                     or (
                         paid_from != balance
@@ -347,13 +376,52 @@ class Routine:
                 self.batches.add(batch)
                 r["spent"] += challenge.payment
                 event.update(batch=batch, balance_after=end_balance, combo=result.get("combo"))
+                if game == "wuthering":
+                    # A verified deduction and an unreadable task are different facts.
+                    # A restart cannot buy a second attempt before proof of progress.
+                    r["pending"] = None
+                    event["settled"] = True
+                    r["progress_guard"] = {"units": stalls, "view": s, "verify_first": True}
+                    self.checkpoint()
+                    if read_back:
+                        for attempt in range(3):
+                            t = port.start()
+                            self._verify_context(t)
+                            if t.get("scene") != "daily":
+                                raise Review("missing_daily_after_settlement")
+                            if (
+                                t.get("claimable")
+                                or t.get("task_ready")
+                                or t.get("complete")
+                                or type(t.get("waveplate_task_remaining")) is int
+                            ):
+                                break
+                            event["unreadable_pairs"] = attempt + 1
                 metric = "resin_progress" if game == "genshin" else "activity"
                 if type(t.get(metric)) is int and t[metric] < s[metric]:
                     raise Review("progress_regressed")
-                # A double claim uses both 40-waveplate shares of the no-progress allowance.
-                stalls = 0 if progress(game, s, t) else stalls + challenge.multiplier
                 if game == "wuthering":
-                    r["progress_guard"] = {"units": stalls, "view": t} if stalls else None
+                    old_gap, new_gap = (v.get("waveplate_task_remaining") for v in (s, t))
+                    if type(old_gap) is int and type(new_gap) is int and new_gap > old_gap:
+                        raise Review("progress_regressed")
+                changed = progress(game, s, t)
+                if game == "wuthering":
+                    missing = type(t.get("waveplate_task_remaining")) is not int
+                    if not changed and missing and type(s.get("waveplate_task_remaining")) is int:
+                        # Keep free actions available, but do not spend again on unknown data.
+                        prior = r["progress_guard"]
+                        event["progress"] = "unverified"
+                    else:
+                        # One comparable observation per battle. The optional blind
+                        # sweep still has its independent two-share exposure limit.
+                        stalls = 0 if changed else stalls + (challenge.multiplier if missing else 1)
+                        r["progress_guard"] = {"units": stalls, "view": t} if stalls else None
+                        prior = r["progress_guard"]
+                        event["progress"] = (
+                            "advanced" if changed else "unverified" if missing else "unchanged"
+                        )
+                else:
+                    stalls = 0 if changed else stalls + 1
                 if self.plan.kind == "artifact":
                     # No automatic marks until the live detector has isolated this batch.
                     event["artifacts"] = "preserved_for_review"
@@ -369,6 +437,20 @@ class Routine:
                 elif t.get("label") != "kill_gap":
                     raise Review("unverified_task_list")
             elif action in CLAIMS:
+                if game == "wuthering" and s.get("label") == "wu_tasks":
+                    if action == "claim_activity":
+                        delta = {"liberation": 10, "waveplate": 60}.get(s.get("ready_task"))
+                        if not delta or t.get("activity") not in (
+                            s["activity"] + delta,
+                            min(100, s["activity"] + delta),
+                        ):
+                            raise Review("unverified_task_points")
+                    elif action == "claim_tiers" and (
+                        t.get("activity") != s.get("activity")
+                        or not s.get("due")
+                        or t.get("claimed_tiers") not in s["due"]
+                    ):
+                        raise Review("unverified_tier_result")
                 if t.get("scene") != "daily" or not advanced(action, s, t):
                     raise Review("unverified_" + action)
             elif action.startswith("claim_"):
@@ -383,7 +465,11 @@ class Routine:
                 action == "open_signin" and result.get("unavailable") and t.get("scene") == "world"
             ):
                 r["signin"] = "unverified"
-                r["review"].append("signin_unverified")
+                if game == "wuthering" and result.get("visited") is True:
+                    event["navigation_verified"] = True
+                    r.setdefault("notes", []).append("signin_unverified")
+                else:
+                    r["review"].append("signin_unverified")
             elif t.get("scene") != {
                 "open_signin": "signin",
                 "return_world": "world",

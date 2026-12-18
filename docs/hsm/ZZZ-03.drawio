@@ -101,8 +101,8 @@
         <mxCell id="tag-33" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="逐件回读">
           <mxGeometry x="45" y="464" width="104" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-34" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="每件回到结算页，已确认的标记不重复发送。规则未知时暂时保留。">
-          <mxGeometry x="794" y="467" width="556" height="27" as="geometry" />
+        <mxCell id="tag-34" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="四词条需两组证据。同一新盘三组仍缺词条时保留，返回后不再战。标记冲突停手。">
+          <mxGeometry x="668" y="467" width="682" height="27" as="geometry" />
         </mxCell>
         <mxCell id="disc.result@r" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;电量、结算及本场掉落&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;disc.result  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="528" width="250" height="86" as="geometry" />
@@ -146,8 +146,8 @@
         <mxCell id="tag-48" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="再战">
           <mxGeometry x="675" y="693.0" width="50" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="tag-49" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    每场回读电量与标记，预算内再战。批次结束回主状态机更新培养档案。">
-          <mxGeometry x="44" y="810" width="675" height="27" as="geometry" />
+        <mxCell id="tag-49" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    保留待复核的盘只记录已核实扣电，不写成功历史。未决标记和扣费不得跳过。">
+          <mxGeometry x="44" y="810" width="729" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

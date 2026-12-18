@@ -1,5 +1,7 @@
 """Star Rail task outcomes and observable substates. IDs match StarRail-Control-Flow.drawio."""
 
+from dataclasses import replace
+
 from apps.node_control import (
     DETAIL,
     LOAD,
@@ -16,11 +18,17 @@ from apps.node_control import (
 )
 
 from . import vision_policy as policy
+from .supervision import SUPPLY_TIMEOUT
 
 TASKS = {
     "A1": task("同账号当日完成证据", completed="A7", needs_check="A2"),
     "A2": task(
-        "并行启动游戏与养成规划", WAIT, mode=PERIODIC, recovery=LOAD, ready="B1", launch_failed="A8"
+        "并行启动游戏与养成规划",
+        WAIT,
+        mode=PERIODIC,
+        recovery=LOAD,
+        ready="B1",
+        launch_failed="A8",
     ),
     "A3": task("首次选本时取本轮答复", available="A4", missing="A5", invalid="D6"),
     "A4": task("核实目标、副本和规则", specified="A6", invalid="D6"),
@@ -29,8 +37,8 @@ TASKS = {
     "A7": task("无需启动", skipped="D7"),
     "A8": task("记录启动错误", recovery=STOP, logged="D6"),
     "A9": task("新目标仅供下轮", deferred="D7"),
-    "B1": task("核对实训、勋礼、签到和已领状态", DETAIL, recovery=VERIFY, checked="B2"),
-    "B2": task("核实实训与勋礼", all_verified="B3", incomplete="A3", repeat="B4"),
+    "B1": task("实训五档后查勋礼", DETAIL, recovery=VERIFY, checked="B2"),
+    "B2": task("核实领奖与实训缺口", all_verified="B3", incomplete="A3", repeat="B4"),
     "B3": task(
         "核实目标、面板和六件装备",
         DETAIL,
@@ -61,7 +69,7 @@ TASKS = {
         result_visible="C5",
     ),
     "C5": task(
-        "校验结算、扣费及本轮掉落",
+        "核实扣费与掉落范围",
         DETAIL,
         recovery=VERIFY,
         check_items="C7",
@@ -69,7 +77,14 @@ TASKS = {
     ),
     "C6": task("返回并按结算次数扣预算", MENU, recovery=VERIFY, returned="B1"),
     "C7": task("逐件核对标记，未知保留", DETAIL, recovery=VERIFY, item_checked="C5"),
-    "D1": task("确认断网，其他故障停止", MENU, network_verified="D2", unresolved="D6"),
+    "D1": task(
+        "状态自检与外部复核",
+        MENU,
+        network_verified="D2",
+        restart="D2",
+        recovered="D3",
+        unresolved="D6",
+    ),
     "D2": task(
         "本轮自启实例至多重启三次",
         WAIT,
@@ -90,7 +105,9 @@ TASKS = {
 
 VIEWS = {
     "A2.entry": view("登录入口", MENU, "A2.supply A2.world", recovery=LOAD),
-    "A2.supply": view("有效列车补给", MENU, "A2.gift A2.world", recovery=VERIFY),
+    "A2.supply": view(
+        "检查列车补给", MENU, "A2.gift A2.world", recovery=replace(VERIFY, timeout=SUPPLY_TIMEOUT)
+    ),
     "A2.gift": view("登录补给结果", MENU, "A2.world", recovery=VERIFY),
     "A2.world": view(
         "入场后的大世界",

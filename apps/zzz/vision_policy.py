@@ -32,6 +32,15 @@ def select(obs):
 
 def decide(obs):
     q = obs.confidence
+    if (
+        obs.detail == "L3"
+        and obs.scene == "DISC_DETAIL"
+        and set(obs.issues) == {"disc_attributes_unreadable"}
+        and (obs.facts.get("disc") or {}).get("mark") == "new"
+    ):
+        d = partial(obs, "unmarked_identity_only", ("disc",))
+        if d:
+            return d
     if obs.scene == "DISC_RESULT" and set(obs.issues) == {"power_unreadable"}:
         d = partial(obs, "inspect_verified_drops_only", ("drops",))
         if d:

@@ -14,7 +14,22 @@ from visual_processing.demonstration import Trace
 from visual_processing.inspection import emit
 
 
-def traverse(p, owner, model, route, folder, *, decide=None, combat=False, guard=None):
+def traverse(
+    p,
+    owner,
+    model,
+    route,
+    folder,
+    *,
+    decide=None,
+    combat=False,
+    guard=None,
+    supervisor=None,
+    multiplier=1,
+    settling=False,
+):
+    if supervisor and guard is None:
+        guard = supervisor.check
     level = combo = None
     if p.game != model.game:
         raise ValueError("game")
@@ -31,7 +46,32 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False, guard
             last_value = None
             previous_ns = None
             world_since = None
-            while time.monotonic() < until:
+            window = f = None
+            if supervisor:
+                from apps.wuthering.supervision import claim_scope
+
+                node, expected, pending = claim_scope(scene, i, multiplier)
+                pending = pending or settling
+                window = supervisor.window(node)
+            while True:
+                if time.monotonic() >= until:
+                    if window and window.ask(
+                        f,
+                        "timeout",
+                        scene="UNKNOWN",
+                        expected=expected,
+                        pending=pending,
+                        targets={"recover": expected},
+                        level="L3 / settlement pair",
+                        trace=trace,
+                    ):
+                        ready, previous_ns, world_since = False, None, None
+                        until = time.monotonic() + window.duration
+                        continue
+                    if window:
+                        window.unresolved()
+                    trace.append("route_timeout", scene=scene, index=i)
+                    raise LaunchError("UNVERIFIED", scene)
                 if guard:
                     guard()
                 f = cam.read()
@@ -45,6 +85,8 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False, guard
                     or not f.input_ready
                 ):
                     raise LaunchError("UNSAFE_WINDOW", "窗口状态改变")
+                if window and not window.fresh(f):
+                    continue
                 if receipt:
                     validate_after(receipt, before, f)
                 trace.record(f)
@@ -78,8 +120,9 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False, guard
                         ok = bool(value)
                     elif scene == "START":
                         ok = combo is not None and field_match.ready(model, f.pixels, combo)
-                if previous_ns is not None and f.captured_ns - previous_ns > 800_000_000:
+                if previous_ns is not None and not 0 < f.captured_ns - previous_ns <= 800_000_000:
                     ready = False
+                    world_since = None
                 previous_ns = f.captured_ns
                 if (
                     scene == "WORLD"
@@ -100,6 +143,11 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False, guard
                 if not (ok and ready):
                     ready = ok
                     continue
+                if window:
+                    if scene not in expected or not window.agrees(scene):
+                        window.unresolved()
+                        raise LaunchError("UNVERIFIED", "复核后证据与本地寻奖或结算不符")
+                    supervisor.record(node, scene, "verified")
                 if (
                     scene == "CHEST"
                     and p.game == "wuthering"
@@ -145,9 +193,6 @@ def traverse(p, owner, model, route, folder, *, decide=None, combat=False, guard
                 if decide:
                     time.sleep(0.65)
                 break
-            else:
-                trace.append("route_timeout", scene=scene, index=i)
-                raise LaunchError("UNVERIFIED", scene)
     if decide:
         raise LaunchError("UNVERIFIED", "场景导航超过动作上限")
     return None

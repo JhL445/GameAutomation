@@ -7,16 +7,16 @@ from collections import Counter
 from dataclasses import asdict
 from statistics import median
 
-from dataset_paths import DATASET
 from apps.ia_probe import Navigator
 from apps.vision_events import VisionEvents, encode
 from apps.vision_review import ReviewInbox
 from apps.vision_triage import Assessment, Decision, step
 from apps.vision_trial import AttemptBudget
-from ext_intf.reference import model_view
+from dataset_paths import DATASET
 from ext_intf import LaunchError, Manager, load_profile
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
+from ext_intf.reference import model_view
 from visual_processing.stream import ObservationStream
 
 ROOT = DATASET / "vp-live"
@@ -69,7 +69,9 @@ def metrics(rows):
 
 
 class Trial:
-    def __init__(self, profile, owner, folder):
+    def __init__(self, profile, owner, folder, advisor=None):
+        self.advisor = advisor
+        self.advice = None
         self.profile = profile
         self.game = profile.game
         self.owner = owner
@@ -144,11 +146,12 @@ class Trial:
             "location": asdict(self.navigator.location),
             **extra,
         }
+        case = None
         if local in ("exhausted", "timeout"):
             final = Decision("review", self.phase + "_" + local)
             a = Assessment(obs, tuple(self.history + [step(obs, final)]), final)
-            self.case = self.inbox.record(a, context=handling)
-        self.events.record(a, handling=handling, review_id=self.case)
+            self.case = case = self.inbox.record(a, context=handling)
+        self.events.record(a, handling=handling, review_id=case)
 
     def navigate(self, stream, ctrl):
         start = time.perf_counter_ns()
@@ -177,6 +180,23 @@ class Trial:
             self.observe(item, local, move)
             if local in ("timeout", "exhausted"):
                 self.record(item, local, attempts=self.budget.attempts, outcome="unverified")
+                if self.advisor and self.advice is None:
+                    self.advice = self.budget.escalate(self.advisor, f, local, obs.issues)
+                    log(
+                        self.folder / "actions.jsonl",
+                        event="advice",
+                        case=self.case,
+                        result=self.advice,
+                    )
+                    if self.advice and self.advice["choice"] == "observe":
+                        # Arm a single fresh local confirmation window. No action
+                        # may reuse the initial frame or come from Terra's output.
+                        self.after = time.perf_counter_ns()
+                        self.budget = None
+                        continue
+                return "external_review"
+            if self.advice and local in ("ready", "focus") and obs.scene != self.advice["scene"]:
+                self.record(item, "disagreement", outcome="unverified")
                 return "external_review"
             if local == "focus":
                 activation = None
@@ -254,6 +274,7 @@ class Trial:
                 self.after = f.captured_ns
             self.record(item, "ready", action=action)
             self.navigator.advance(move, action.get("receipt"))
+            self.advice = None
             self.budget = None
         return "complete"
 
@@ -292,7 +313,7 @@ class Trial:
         return self.outcome
 
 
-def run(game, monitor=None):
+def run(game, monitor=None, *, advisor=None):
     folder = ROOT / (time.strftime("%Y%m%d-%H%M%S") + "-" + game)
     folder.mkdir(parents=True, exist_ok=False)
     profile = load_profile(game)
@@ -317,7 +338,7 @@ def run(game, monitor=None):
         ):
             raise LaunchError("UNSAFE_WINDOW", "Launch target mismatch")
         started = state["window"]["process_started"]
-        trial = Trial(m.p, (pid, state["hwnd"], started, state["target"]), folder)
+        trial = Trial(m.p, (pid, state["hwnd"], started, state["target"]), folder, advisor)
         return trial.run()
     finally:
         current = m.status(include_window=True)
@@ -336,6 +357,12 @@ if __name__ == "__main__":
     cli.add_argument("game", choices=("starrail", "wuthering"))
     cli.add_argument("--live", action="store_true", required=True)
     cli.add_argument("--monitor", choices=("primary", "secondary"))
+    cli.add_argument("--terra", action="store_true", help="本地复核耗尽后询问已绑定的 Terra 会话")
     options = cli.parse_args()
-    if run(options.game, options.monitor) != "complete":
+    advisor = None
+    if options.terra:
+        from apps.terra import Terra
+
+        advisor = Terra.configured("live")
+    if run(options.game, options.monitor, advisor=advisor) != "complete":
         raise SystemExit(1)

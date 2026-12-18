@@ -20,12 +20,12 @@
   <text x="1350" y="149" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">B2 首次有缺口进入 A3。已有冻结方案才可直接回到 B4。</text>
   <g id="B1">
     <rect x="47" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="15" fill="#1B3045">核对实训、勋礼、签到和已领状态</text>
+    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">实训五档后查勋礼</text>
     <text x="172.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B1  ·  L3 / 2</text>
   </g>
   <g id="B2">
     <rect x="399" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实实训与勋礼</text>
+    <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实领奖与实训缺口</text>
     <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B2  ·  事件</text>
   </g>
   <g id="B3">
@@ -94,7 +94,7 @@
   <text x="300" y="317" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已有方案</text>
   <rect x="24" y="612" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="644" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">实训与活动</text>
-  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">领取后必须回读档位。实训、勋礼任务和勋礼奖励分别验收。</text>
+  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">有可领先领取，未满仅按实训缺口选本。双帧确认 500 与五档后才打开勋礼。</text>
   <g id="A2.world">
     <rect x="47" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">入场后的大世界</text>
@@ -145,6 +145,7 @@
   <polygon points="399.0,879.0 386.0,885.0 386.0,873.0" fill="#48647A" />
   <polyline points="649.0,879.0 751.0,879.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="751.0,879.0 738.0,885.0 738.0,873.0" fill="#48647A" />
+  <text x="700.0" y="868.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">满五档</text>
   <polyline points="1001.0,879.0 1103.0,879.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1103.0,879.0 1090.0,885.0 1090.0,873.0" fill="#48647A" />
   <rect x="24" y="952" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />

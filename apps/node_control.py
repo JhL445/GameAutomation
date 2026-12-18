@@ -189,7 +189,9 @@ class Location:
 class Locator:
     """One per run. Remembers the last reliable node while the next view is uncertain."""
 
-    def __init__(self, game, *, phase_budget=False):
+    def __init__(self, game, *, phase_budget=False, advisor=None):
+        self.advisor = advisor
+        self.advice = None
         self.config = profile(game)
         self.phase_budget = phase_budget
         self.current = None
@@ -208,6 +210,12 @@ class Locator:
         self.since = None
         self.attempts = 0
         self.retry_ns = 0
+
+    def resume_observation(self):
+        """Re-open the reader without clearing the source or receipt boundary."""
+        self.blocked = False
+        self.request = DETAIL
+        self._resolved()
 
     def after_input(self, receipt):
         """Enforce source time. A sent receipt never proves a state transition."""
@@ -261,6 +269,21 @@ class Locator:
             raise ValueError("wrong game")
 
         def result(status, reason, node=None):
+            if status == "external_review" and self.advisor is not None:
+                rule = self.config.views[self.current].recovery if self.current else LOAD
+                trigger = "exhausted" if self.attempts >= rule.limit else "timeout"
+                # Advisory result only. This locator remains blocked until the owner
+                # can independently reacquire the page. Never clear pending actions.
+                self.advice = self.advisor.review(
+                    f.window.game,
+                    self.current or "acquire",
+                    trigger,
+                    self.attempts,
+                    rule.limit,
+                    f.pixels,
+                    pending=self.after > self.last_verified,
+                    issues=obs.issues,
+                )
             mode = self.config.views[node].mode if node else None
             return Location(prior, node, status, reason, self.attempts, self.request, mode)
 

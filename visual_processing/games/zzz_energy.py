@@ -27,7 +27,22 @@ def energy(image, scene, ocr):
         return None
     (x, y, r, b), price, settings = METERS[scene]
     digits = image[y:b, x:r, 2]
-    if digits.max() < 215 or max(digits[:, 0].max(), digits[:, -1].max()) > 140:
+    peak = int(digits.max())
+    if peak < 215:
+        # HIA fades in from black. Use the price digits as the white point
+        # only in known HIA views. Never infer a balance from the last debit.
+        if scene == "YIXUAN_TEAM" and peak >= 160:
+            settings = ((3, 175), (4, 185))
+        elif scene == "CHECK_POWER" and peak >= 64:
+            # The low balance is red, the /100 price is white.
+            green = image[y:b, x:r, 1].astype(float)
+            if np.count_nonzero((digits > peak * 0.45) & (green < digits * 0.25)) < 25:
+                return None
+            settings = ((3, 120), (4, 125))
+        else:
+            return None
+        digits = cv2.convertScaleAbs(digits, alpha=255 / peak)
+    if max(digits[:, 0].max(), digits[:, -1].max()) > 140:
         return None
     strip = cv2.copyMakeBorder(digits, 4, 4, 10, 10, cv2.BORDER_CONSTANT, value=0)
     pixels = cv2.cvtColor(np.tile(strip, (1, 2)), cv2.COLOR_GRAY2BGRA)

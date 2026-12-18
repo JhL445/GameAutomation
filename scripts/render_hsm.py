@@ -147,7 +147,10 @@ class Map:
             (title, 24 if not self.number else 21, -5, True),
             (info, 18 if not self.number else 16, 24, False),
         ):
-            size = min(size, int((w - 16) / max(1, sum(1 if ord(c) > 255 else 0.61 for c in txt))))
+            size = min(
+                size,
+                int((w - 16) / max(1, sum(1 if ord(c) > 255 else 0.61 for c in txt))),
+            )
             t = add(
                 group,
                 "text",
@@ -213,7 +216,12 @@ class Map:
             (ex - 13 * dx + 6 * dy, ey - 13 * dy + 6 * dx),
             (ex - 13 * dx - 6 * dy, ey - 13 * dy - 6 * dx),
         ]
-        add(self.svg, "polygon", points=" ".join(f"{xx},{yy}" for xx, yy in tip), fill=color)
+        add(
+            self.svg,
+            "polygon",
+            points=" ".join(f"{xx},{yy}" for xx, yy in tip),
+            fill=color,
+        )
         style = (
             f"endArrow=block;rounded=0;strokeWidth=2.5;strokeColor={color};"
             f"exitX={(p0[0] - x) / w};exitY={(p0[1] - y) / h};entryX={(ex - u) / s};entryY={(ey - v) / t};"
@@ -338,24 +346,52 @@ def master(game):
 
     def box(key, col, y, title, detail, role="task"):
         diagram.box(
-            key, 56 + 480 * col, y, 328, 110, title, detail, role, key if key.isdigit() else None
+            key,
+            56 + 480 * col,
+            y,
+            328,
+            110,
+            title,
+            detail,
+            role,
+            key if key.isdigit() else None,
         )
 
     arrow = diagram.arrow
     if z:
         # Startup fans out. Only the local energy gate can enter either paid child.
         box("A1", 0, 210, "启动完整任务", "读取同一档案的上次培养快照", "event")
-        box("01", 1, 137, "01   日常任务", "签到 · 400 活跃 · 四档奖励")
-        box("plan", 1, 282, "Ext Agent   /   一次规划", "养成分析 · 副本 · 筛选规则", "periodic")
-        box("select", 2, 210, "冻结本轮方案", "外部方案 → 成功历史 → 默认素材")
+        box("01", 1, 137, "01   免费日常", "400 活跃 · 四档已领 · 保存结果")
+        box(
+            "plan",
+            1,
+            282,
+            "Ext Agent   /   一次规划",
+            "养成分析 · 副本 · 筛选规则",
+            "periodic",
+        )
+        box("select", 2, 210, "核实电量后冻结方案", "外部方案 → 成功历史 → 默认素材")
         arrow("A1", "01", "启动游戏", [(220, 192)], caption=(458, 180))
         arrow("A1", "plan", "异步请求", [(220, 337)], caption=(458, 325))
         arrow("01", "select", "日常已核实", [(1180, 192)], caption=(940, 180))
-        arrow("plan", "select", "选本时取答复", [(1100, 337)], caption=(935, 325), ports=(0, -80))
+        arrow(
+            "plan",
+            "select",
+            "选本时取答复",
+            [(1100, 337)],
+            caption=(935, 325),
+            ports=(0, -80),
+        )
         diagram.rect(26, 424, 1348, 405, "#F5F8FC")
         diagram.label(56, 463, "清电量养成", 23, INK, True)
         diagram.label(
-            1100, 463, "按冻结方案二选一。每场都核对实际扣电和产出。", 18, LINE, False, "end"
+            1100,
+            463,
+            "按冻结方案二选一。每场都核对实际扣电和产出。",
+            18,
+            LINE,
+            False,
+            "end",
         )
         box("budget", 2, 567, "电量与预算", "余额、单价、上限 → 场次", "event")
         box("02", 1, 492, "02   素材本", "实战模拟 · 材料数量")
@@ -367,20 +403,35 @@ def master(game):
         arrow("select", "budget", ports=(58, 58))
         for key, y, label in (("02", 547, "素材"), ("03", 697, "驱动盘")):
             arrow("budget", key, label, [(1100, y)], caption=(940, y - 12), ports=(-80, 0))
-            arrow(key, "balance", "核实产出", [(300, y)], caption=(460, y - 12), ports=(0, 80))
-        arrow("balance", "budget", "素材本还有场次", [(220, 790), (1180, 790)], caption=(700, 780))
-        arrow("balance", "refresh", "批次结束", ports=(-80, -80), caption=(80, 831))
+            arrow(
+                key,
+                "balance",
+                "核实产出",
+                [(300, y)],
+                caption=(460, y - 12),
+                ports=(0, 80),
+            )
+        arrow(
+            "balance",
+            "budget",
+            "素材本还有场次",
+            [(220, 790), (1180, 790)],
+            caption=(700, 780),
+        )
+        arrow("balance", "refresh", "结束或留盘", ports=(-80, -80), caption=(80, 831))
         arrow(
             "budget",
             "refresh",
-            "不足一场",
+            "不足一场或入场前电量不明",
             [(1260, 851), (300, 851)],
             ports=(80, 80),
             caption=(700, 843),
         )
-        arrow("refresh", "archive", "新证据")
+        arrow("refresh", "archive", "核实或沿用")
         arrow("archive", "A7", "归档")
-        foot = "仅日常入口核实奖励后结束。完整任务不自动补电。新目标留给下轮，迟到的外部方案不改变本轮副本。"
+        foot = (
+            "免费日常不刷本补分。完整任务不自动补电。未决扣费或标记先停手，未知新盘保留并结束批次。"
+        )
     else:
         box("start", 0, 190, "当日记录核对", "核实账号档案、游戏日和未决动作", "event")
         box("skip", 0, 370, "跳过启动", "保留已核实的完成记录", "exit")
@@ -403,7 +454,12 @@ def master(game):
         arrow("start", "skip", "已核实", ports=(-80, -80))
         arrow("start", "01", "需要执行")
         arrow(
-            "start", "plan", "并行请求", [(300, 338), (700, 338)], caption=(492, 326), ports=(80, 0)
+            "start",
+            "plan",
+            "并行请求",
+            [(300, 338), (700, 338)],
+            caption=(492, 326),
+            ports=(80, 0),
         )
         arrow("01", "02", "世界就绪")
         diagram.rect(50, 531, 1305, 216, "#F5F8FC")
@@ -445,7 +501,11 @@ def master(game):
         arrow("03", "04", "预算通过")
         arrow("04", "05", "结算" if rail else "通关")
         arrow(
-            "05", "02", "返回复核剩余任务", [(26, 655), (26, 137), (1180, 137)], caption=(700, 160)
+            "05",
+            "02",
+            "返回复核剩余任务",
+            [(26, 655), (26, 137), (1180, 137)],
+            caption=(700, 160),
         )
         box(
             "refresh",
@@ -466,7 +526,7 @@ def master(game):
         arrow("refresh", "archive", "已核实")
         arrow("archive", "D7", "归档")
         foot = (
-            "星铁   /   网络故障仅重启本轮自启实例。遗器标记只认逐件回读，目标变更不会带入旧装备。"
+            "星铁   /   入场先检查列车补给，世界画面连续 5 秒才可跳过。重启仅限本轮自启实例。"
             if rail
             else "鸣潮   /   波片与日常合并执行。声骸由游戏管理，无音区只保留规划分支。电台至培养页仍待连续实机验证。"
         )
@@ -483,14 +543,21 @@ def master(game):
         False,
         "end",
     )
-    box("interrupt", 0, offset + 715, "中断或阻塞", "interrupted → D1    /    blocked → D4", "stop")
+    box(
+        "interrupt",
+        0,
+        offset + 715,
+        "中断或阻塞",
+        "interrupted → D1    /    blocked → D4",
+        "stop",
+    )
     k = "04" if z else "06"
     box(
         k,
         1,
         offset + 715,
-        k + "   本地复核",
-        "只读检查 · 至多 3 次" if z else "恢复并核对成功后返回 02",
+        k + "   状态自检与 Terra",
+        "保留步骤 · 只读核对新帧" if z else "恢复并核对成功后返回 02",
         "stop",
     )
     box(
@@ -522,9 +589,27 @@ def planning(g):
     )
     m.section(
         "入场画面",
-        "按实际提示核对日赠，未出现时可直接进入世界。",
-        ["A2.entry " + ("A2.supply" if rail else "A2.monthly") + " A2.gift A2.world"],
-        ["A2.entry " + ("A2.supply" if rail else "A2.monthly") + " A2.gift A2.world"],
+        (
+            "进入游戏后检查月卡。领取后复核结果，未见弹窗需连续 5 秒稳定世界画面，地图名可缺失。"
+            if rail
+            else "连续 3 秒世界 HUD 可通过。点过日赠后必须核对结果，禁止重复领取。"
+        ),
+        (
+            ["A2.entry A2.supply A2.gift A2.world", "- A2.world@skip"]
+            if rail
+            else ["A2.entry A2.monthly A2.gift A2.world", "- A2.world@skip"]
+        ),
+        (
+            [
+                "A2.entry A2.supply:入场 A2.gift:领取 A2.world:已关闭",
+                "A2.supply A2.world@skip:稳定5秒",
+            ]
+            if rail
+            else [
+                "A2.entry A2.monthly:检查 A2.gift:领取 A2.world:已关闭",
+                "A2.monthly A2.world@skip:稳定3秒",
+            ]
+        ),
         visual=True,
     )
     m.save(
@@ -557,29 +642,49 @@ def daily(g):
         + ([] if rail else ["B2@free B1@again:免费补齐"]),
     )
     m.arrow(
-        "B2", "B4@out", "已有方案", [(426, 329), (172, 329)], caption=(300, 317), ports=(-98, 0)
+        "B2",
+        "B4@out",
+        "已有方案",
+        [(426, 329), (172, 329)],
+        caption=(300, 317),
+        ports=(-98, 0),
     )
     if rail:
         m.section(
             "实训与活动",
-            "领取后必须回读档位。实训、勋礼任务和勋礼奖励分别验收。",
-            ["A2.world B1.events B1.daily B1.gift", "B1.guide B1.daily@r B1.world B1.phone"],
-            ["A2.world B1.events B1.daily B1.gift", "B1.guide B1.daily@r B1.world B1.phone"],
+            "有可领先领取，未满仅按实训缺口选本。双帧确认 500 与五档后才打开勋礼。",
+            [
+                "A2.world B1.events B1.daily B1.gift",
+                "B1.guide B1.daily@r B1.world B1.phone",
+            ],
+            [
+                "A2.world B1.events B1.daily B1.gift",
+                "B1.guide B1.daily@r B1.world:满五档 B1.phone",
+            ],
             visual=True,
         )
         m.section(
             "勋礼",
             "相同编号表示返回同一个状态。",
             ["B1.phone@r B1.missions B1.honor B1.back", "- B1.gift@r B1.daily@back"],
-            ["B1.phone@r B1.missions B1.honor B1.back", "B1.missions B1.gift@r B1.daily@back"],
+            [
+                "B1.phone@r B1.missions B1.honor B1.back",
+                "B1.missions B1.gift@r B1.daily@back",
+            ],
             visual=True,
         )
     else:
         m.section(
             "行迹与电台",
-            "电台与签到可各自返回活跃页。补充任务以新一帧活跃为准。",
-            ["A2.world B1.guide B1.daily B1.pass", "- B1.daily@r B1.events B1.daily@back"],
-            ["A2.world B1.guide B1.daily B1.pass B1.daily@back", "B1.daily B1.events B1.daily@r"],
+            "优先领任务与宝箱，双帧核实活跃与五档再查电台。确认满级就跳过。",
+            [
+                "A2.world B1.events A2.world@r B1.guide",
+                "- A2.world@back B1.pass B1.daily",
+            ],
+            [
+                "A2.world B1.events A2.world@r:返回 B1.guide B1.daily",
+                "B1.daily B1.pass:满五档 A2.world@back",
+            ],
             visual=True,
         )
     if rail:
@@ -599,7 +704,7 @@ def daily(g):
     else:
         m.section(
             "退出前 · 培养档案",
-            "复查电台后只返回一次，核实大世界再进指南。此段仍待连续实机验证。",
+            "电台若退到终端，先退出终端。核实大世界再进指南，仍待连续实机验证。",
             ["B1.pass@exit A2.world@exit B1.guide@exit A6.target"],
             ["B1.pass@exit A2.world@exit B1.guide@exit A6.target"],
             visual=True,
@@ -687,8 +792,14 @@ def battle(g):
         m.section(
             "支援画面",
             "同一编队界面，替换前后对应不同的节点。",
-            ["C1.team C1.support C2.swap C4.team", "- C3.vacant C3.replace C4.team@alt"],
-            ["C1.team C1.support C2.swap C4.team", "C1.support C3.vacant C3.replace C4.team@alt"],
+            [
+                "C1.team C1.support C2.swap C4.team",
+                "- C3.vacant C3.replace C4.team@alt",
+            ],
+            [
+                "C1.team C1.support C2.swap C4.team",
+                "C1.support C3.vacant C3.replace C4.team@alt",
+            ],
             visual=True,
         )
         m.section(
@@ -738,7 +849,7 @@ def settlement(g):
         )
         m.section(
             "任务分支",
-            "每核实一件都返回 C5，整批确认后才更新预算。",
+            "先核对波次和扣费。仅掉落范围未读全时，三组双帧一致可保留整批，另记待复核。",
             ["C5 C6 B1@out", "C7 C5@r"],
             ["C5 C6:已核实 B1@out:返回", "C5 C7:有新遗器 C5@r:已核对"],
         )
@@ -748,10 +859,12 @@ def settlement(g):
             [
                 "C5.result C7.item C5.marked C6.leave",
                 "C7.item@next C5.marked@more B1.daily C6.world",
+                "C5.result@partial C6.leave@skip B1.daily@after",
             ],
             [
                 "C5.result C7.item C5.marked C6.leave C6.world B1.daily",
                 "C5.marked@more C7.item@next:下一件",
+                "C5.result@partial C6.leave@skip:未筛选 B1.daily@after:复查",
             ],
             visual=True,
         )
@@ -788,27 +901,45 @@ def recover(g):
     m = Map(
         g,
         4 if z else 6,
-        ("04" if z else "06") + "   本地复核与停止",
+        ("04" if z else "06") + "   状态自检与 Terra 恢复",
         "普通节点可因中断转入 D1，因阻塞转入 D4。存在未决输入时只核实结果，不重发动作。",
     )
     if z:
         m.section(
             "只读复核",
-            "D2 可重试，最多进入三次。没有自动恢复到清电路线的边。",
+            "重复冲突或节点超时后交 Terra。仅本地新证据可恢复原步骤。未决领取、出战、标记转 D4。",
             ["D1 D2 D6", "D4 D6@r"],
             ["D1 D2:复查 D6:失败", "D4 D6@r:留证"],
         )
-        m.save("出口    D6  停止并等待复核。保留未决证据，禁止靠重复操作确认结果。")
+        m.section(
+            "可恢复的日常画面",
+            "重新确认街区后由本地决定是否首次打开 F2。作战页只切换标签，400 活跃和四档奖励单独核实。",
+            ["daily.WORLD daily.F2_COMBAT daily.DONE"],
+            ["daily.WORLD daily.F2_COMBAT:打开手册 daily.DONE:四档已领"],
+            visual=True,
+        )
+        m.save(
+            "出口    保留现场或报告 D6。仅启动期可重启本轮实例，最多 3 次。任何阶段都禁止重复提交。"
+        )
         return
     m.section(
         "可恢复异常",
-        "D2 最多进入三次。未能对账转 D6。",
-        ["D1 D2 D3 B1@out", "- D6 D6@r"],
+        (
+            "连续冲突、未知超限或节点超时交 Terra。新证据允许恢复，重启仍受实例身份和预算限制。"
+            if rail
+            else "登录期可重启本轮实例，最多 3 次。战斗超时只观察通关证据，未核实波片扣费时禁止再次领取。"
+        ),
+        (
+            ["D1 D2 D3 B1@out", "D3@loc D6 D6@r", "B1@local"]
+            if rail
+            else ["D1 D2 D3 B1@out", "- D6 D6@r"]
+        ),
         [
-            "D1 D2:" + ("确认断网" if rail else "暂停") + " D3:恢复 B1@out:已核实",
+            "D1 D2:" + ("重启" if rail else "暂停") + " D3:恢复 B1@out:已核实",
             "D2 D6:失败",
             "D3 D6@r:未解决",
-        ],
+        ]
+        + (["D1 D3@loc:重新定位 B1@local:已核实", "D3@loc D6:保留"] if rail else []),
     )
     m.section(
         "阻塞与归档",
@@ -816,10 +947,18 @@ def recover(g):
         ["D4 D5 D6@log D8", "- D7 D9@out D9"],
         ["D4 D5 D6@log D8 D9", "D7 D9@out"],
     )
+    if g == "wuthering":
+        m.section(
+            "战后独立复核",
+            "图标方向只用于寻奖。出现领取提示才交互，核对余额和倍率后支付，扣费与结算分别验证。",
+            ["C4.seek C4.interact C4.cost C5.result"],
+            ["C4.seek C4.interact:靠近 C4.cost:交互 C5.result:核对"],
+            visual=True,
+        )
     if rail:
         m.section(
             "异常画面",
-            "只有已确认断网且本轮启动的实例才可重启。满包直接停止消耗。",
+            "异常建议不能代替游戏回执。未决领取、扣费或标记时只保留现场并报告。",
             ["D1.network A2.entry - D4.full"],
             ["D1.network A2.entry"],
             visual=True,
@@ -838,7 +977,7 @@ def zzz():
     )
     m.section(
         "入场与手册",
-        "手册若停在作战页，只切换日常标签。F2_COMBAT 可转入任一活跃分支。",
+        "街区短暂出现后仍可检查月卡。F2 若停在作战页，只切换日常标签。四档核实后才允许清电。",
         ["ENTRY READY WORLD F2_COMBAT", "- MONTHLY WORLD@r DONE"],
         [
             "ENTRY READY WORLD F2_COMBAT",
@@ -861,7 +1000,7 @@ def zzz():
                 "确认奖励后返回世界。",
                 "核对免费次数与售罄状态。",
                 "检查昨日经营、宣传员与录像带，开店后回到世界。",
-                "活跃达到 400 且四档均已领，才允许任务层验收。",
+                "400 且四档已领才保存每日。动画已过时直接核实两帧，不重发领取。",
             ],
         )
     ):
@@ -876,13 +1015,19 @@ def zzz():
         "完整任务 · 选本",
         "A1 并行请求规划，日常已核实才取答复。无及时答复时查历史和本地保底。",
         ["A1 routine select hia@out", "- - patrol@out"],
-        ["A1 routine:并行启动 select:四档已核实 hia@out:素材", "select patrol@out:驱动盘"],
+        [
+            "A1 routine:并行启动 select:四档已核实 hia@out:素材",
+            "select patrol@out:驱动盘",
+        ],
     )
     m.section(
         "完整任务 · 刷新",
-        "余额不足也要更新 F2 培养目标。两帧一致才更新特训信息，面板沿用原采集时间。",
+        "余额不足或入场前电量未明均跳过。F2 目标三组仍读不清时保留旧快照。",
         ["select@low refresh A7", "balance refresh@r A7@r"],
-        ["select@low refresh:不足一场 A7:已归档", "balance refresh@r:批次结束 A7@r:已归档"],
+        [
+            "select@low refresh:不足一场 A7:已归档",
+            "balance refresh@r:批次结束 A7@r:已归档",
+        ],
     )
     m.save("出口    完整任务由主状态机分派副本后统一收尾。仅日常入口不消耗电量。")
     m = Map(
@@ -893,7 +1038,7 @@ def zzz():
     )
     m.section(
         "单场实战模拟",
-        "确认出战位后进入连续控制。素材无需逐件筛选。",
+        "两次核实出战电量。换人间隔不足只等候，结算核对素材和返回余额。",
         ["preset team fight result", "preset@r power team@r"],
         ["preset team fight result", "team power:待核实 preset@r", "power team@r"],
         visual=True,
@@ -916,7 +1061,7 @@ def zzz():
     )
     m.section(
         "逐件回读",
-        "每件回到结算页，已确认的标记不重复发送。规则未知时暂时保留。",
+        "四词条需两组证据。同一新盘三组仍缺词条时保留，返回后不再战。标记冲突停手。",
         ["result@r detail marked result@back", "stage@r result@next opening@r"],
         [
             "result@r detail marked result@back",
@@ -926,12 +1071,12 @@ def zzz():
         visual=True,
         prefix="disc.",
     )
-    m.save("出口    每场回读电量与标记，预算内再战。批次结束回主状态机更新培养档案。")
+    m.save("出口    保留待复核的盘只记录已核实扣电，不写成功历史。未决标记和扣费不得跳过。")
     recover("zzz")
 
 
 def render():
-    from PyQt5.QtGui import QGuiApplication, QFontDatabase
+    from PyQt5.QtGui import QFontDatabase, QGuiApplication
 
     app = QGuiApplication.instance() or QGuiApplication(["hsm"])
     if FONT not in QFontDatabase().families():

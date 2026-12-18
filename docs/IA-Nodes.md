@@ -23,8 +23,8 @@
 | A7 | 无需启动 | 事件 | 无 / 0 | `skipped` → D7 | 复查上游证据，3 次 |
 | A8 | 记录启动错误 | 事件 | 无 / 0 | `logged` → D6 | 停止并记录 |
 | A9 | 新目标仅供下轮 | 事件 | 无 / 0 | `deferred` → D7 | 复查上游证据，3 次 |
-| B1 | 核对实训、勋礼、签到和已领状态 | 事件 | L3 / 2 | `checked` → B2 | 只复核结果，禁止重复提交，3 次 |
-| B2 | 核实实训与勋礼 | 事件 | 无 / 0 | `all_verified` → B3、`incomplete` → A3、`repeat` → B4 | 复查上游证据，3 次 |
+| B1 | 实训五档后查勋礼 | 事件 | L3 / 2 | `checked` → B2 | 只复核结果，禁止重复提交，3 次 |
+| B2 | 核实领奖与实训缺口 | 事件 | 无 / 0 | `all_verified` → B3、`incomplete` → A3、`repeat` → B4 | 复查上游证据，3 次 |
 | B3 | 核实目标、面板和六件装备 | 事件 | L3 / 2 | `saved` → D7、`target_changed` → A9、`unresolved` → D6 | 只复核结果，禁止重复提交，3 次 |
 | B4 | 周一且确认剩余次数 | 事件 | L2 / 3 | `monday_available` → B5、`ordinary` → B6 | 重读关键区域，3 次 |
 | B5 | 目标周本或已确认无需材料的首行 | 事件 | L3 / 2 | `selected` → B7 | 重读关键区域，3 次 |
@@ -35,10 +35,10 @@
 | C2 | 同名好友互换 | 事件 | L3 / 2 | `swapped` → C4 | 只复核结果，禁止重复提交，3 次 |
 | C3 | 复核末位空缺及首位好友 | 事件 | L3 / 2 | `replaced` → C4 | 只复核结果，禁止重复提交，3 次 |
 | C4 | 确认支援和开战，等待自动战斗 | 周期 | L1 / 2 | `result_visible` → C5 | 等世界界面稳定，4 次 |
-| C5 | 校验结算、扣费及本轮掉落 | 事件 | L3 / 2 | `check_items` → C7、`verified` → C6 | 只复核结果，禁止重复提交，3 次 |
+| C5 | 核实扣费与掉落范围 | 事件 | L3 / 2 | `check_items` → C7、`verified` → C6 | 只复核结果，禁止重复提交，3 次 |
 | C6 | 返回并按结算次数扣预算 | 事件 | L2 / 3 | `returned` → B1 | 只复核结果，禁止重复提交，3 次 |
 | C7 | 逐件核对标记，未知保留 | 事件 | L3 / 2 | `item_checked` → C5 | 只复核结果，禁止重复提交，3 次 |
-| D1 | 确认断网，其他故障停止 | 事件 | L2 / 3 | `network_verified` → D2、`unresolved` → D6 | 重读关键区域，3 次 |
+| D1 | 状态自检与外部复核 | 事件 | L2 / 3 | `network_verified` → D2、`restart` → D2、`recovered` → D3、`unresolved` → D6 | 重读关键区域，3 次 |
 | D2 | 本轮自启实例至多重启三次 | 周期 | L1 / 2 | `recovered` → D3、`retry` → D2、`failed` → D6 | 核对未决操作后恢复，3 次 |
 | D3 | 重新核对进度和预算 | 事件 | L3 / 2 | `reconciled` → B1、`unresolved` → D6 | 只复核结果，禁止重复提交，3 次 |
 | D4 | 背包满 | 事件 | L2 / 3 | `confirmed` → D5 | 停止并记录 |
@@ -53,7 +53,7 @@
 | ID | 定位依据 | 模式 | VP / FPS | 允许到达的下一个画面节点 | 本地预案 |
 |---|---|---|---|---|---|
 | A2.entry | 登录入口 | 事件 | L2 / 3 | A2.supply、A2.world | 等加载和前台稳定，4 次 / 120 秒 |
-| A2.supply | 有效列车补给 | 事件 | L2 / 3 | A2.gift、A2.world | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| A2.supply | 检查列车补给 | 事件 | L2 / 3 | A2.gift、A2.world | 只复核结果，禁止重复提交，3 次 / 30 秒 |
 | A2.gift | 登录补给结果 | 事件 | L2 / 3 | A2.world | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | A2.world | 入场后的大世界 | 事件 | L2 / 3 | A2.supply、B1.daily、B1.events、A6.plan、B1.phone、B1.guide | 等世界界面稳定，4 次 / 150 秒 |
 | A6.plan | 培养计划 | 事件 | L3 / 2 | A6.character、B1.daily、B6.cavern、B7.stage、B5.weekly、B1.guide | 重读关键区域，3 次 / 14 秒 |
@@ -104,8 +104,8 @@
 | A7 | 无需启动 | 事件 | 无 / 0 | `skipped` → D7 | 复查上游证据，3 次 |
 | A8 | 记录启动错误 | 事件 | 无 / 0 | `logged` → D6 | 停止并记录 |
 | A9 | 新目标仅供下轮 | 事件 | 无 / 0 | `deferred` → D7 | 复查上游证据，3 次 |
-| B1 | 活跃行迹、签到、电台和任务领取 | 事件 | L3 / 2 | `checked` → B2 | 只复核结果，禁止重复提交，3 次 |
-| B2 | 核实活跃与电台 | 事件 | 无 / 0 | `all_verified` → B3、`incomplete` → A3、`repeat` → B4、`supplement` → B1 | 复查上游证据，3 次 |
+| B1 | 活跃五档后查电台 | 事件 | L3 / 2 | `checked` → B2 | 只复核结果，禁止重复提交，3 次 |
+| B2 | 核实活跃与奖励 | 事件 | 无 / 0 | `all_verified` → B3、`incomplete` → A3、`repeat` → B4、`supplement` → B1 | 复查上游证据，3 次 |
 | B3 | 双帧复核目标与材料 | 事件 | L3 / 2 | `saved` → D7、`target_changed` → A9、`unresolved` → D6 | 只复核结果，禁止重复提交，3 次 |
 | B4 | 判断声骸或素材缺口 | 事件 | L3 / 2 | `echo_needed` → B5、`material_needed` → B6 | 重读关键区域，3 次 |
 | B5 | 无音区与掉落预览 | 事件 | L3 / 2 | `selected` → B7 | 重读关键区域，3 次 |
@@ -121,8 +121,8 @@
 | C6 | 返回活跃页并复查 | 事件 | L2 / 3 | `returned` → B1 | 只复核结果，禁止重复提交，3 次 |
 | C7 | 声骸由游戏管理 | 事件 | 无 / 0 | `recorded` → C6 | 复查上游证据，3 次 |
 | C8 | 缺少已验证连招，暂停挑战 | 事件 | 无 / 0 | `stopped` → D6 | 停止并记录 |
-| D1 | 队伍或画面异常 | 事件 | L2 / 3 | `paused` → D2 | 重读关键区域，3 次 |
-| D2 | 本地重认场景 | 周期 | L3 / 2 | `recovered` → D3、`retry` → D2、`failed` → D6 | 核对未决操作后恢复，3 次 |
+| D1 | 暂停输入并检查状态 | 事件 | L2 / 3 | `paused` → D2 | 重读关键区域，3 次 |
+| D2 | 本地复核与 Terra 裁决 | 周期 | L3 / 2 | `recovered` → D3、`retry` → D2、`failed` → D6 | 核对未决操作后恢复，3 次 |
 | D3 | 核对进度与未决动作 | 事件 | L3 / 2 | `reconciled` → B1、`unresolved` → D6 | 只复核结果，禁止重复提交，3 次 |
 | D4 | 背包满或无进展 | 事件 | L2 / 3 | `confirmed` → D5 | 停止并记录 |
 | D5 | 保留证据与反馈 | 事件 | 无 / 0 | `stopped` → D6 | 停止并记录 |
@@ -136,7 +136,7 @@
 | ID | 定位依据 | 模式 | VP / FPS | 允许到达的下一个画面节点 | 本地预案 |
 |---|---|---|---|---|---|
 | A2.entry | 登录入口 | 事件 | L2 / 3 | A2.monthly、A2.world | 等加载和前台稳定，4 次 / 120 秒 |
-| A2.monthly | 月相观测卡日赠 | 事件 | L2 / 3 | A2.gift、A2.world | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| A2.monthly | 检查月相观测卡 | 事件 | L2 / 3 | A2.gift、A2.world | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | A2.gift | 日赠结果 | 事件 | L2 / 3 | A2.world | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | A2.world | 入场后大世界 | 事件 | L2 / 3 | A2.monthly、B1.guide、B1.daily、A6.target、B1.events、B1.pass | 等世界界面稳定，4 次 / 150 秒 |
 | A6.target | 培养目标和材料 | 事件 | L3 / 2 | B1.daily、B6.domain、C6.world、B1.guide、A2.world | 重读关键区域，3 次 / 14 秒 |
@@ -169,17 +169,17 @@
 |---|---|---|---|---|---|
 | A1 | 完整任务入口，或独立调用子状态机 | 事件 | 无 / 0 | `full` → routine、`daily` → daily、`materials` → material、`patrol` → disc | 复查上游证据，3 次 |
 | routine | 启动并行规划，日常四档复核 | 事件 | L2 / 3 | `daily_verified` → select | 只复核结果，禁止重复提交，3 次 |
-| select | 冻结养成方案，核对电量 | 事件 | L3 / 2 | `material` → hia、`disc` → patrol、`insufficient` → refresh | 重读关键区域，3 次 |
+| select | 冻结养成方案，核对电量 | 事件 | L3 / 2 | `material` → hia、`disc` → patrol、`insufficient` → refresh、`deferred` → refresh | 重读关键区域，3 次 |
 | hia | 实战模拟，核对素材与电量 | 事件 | L2 / 3 | `settled` → balance | 只复核结果，禁止重复提交，3 次 |
-| patrol | 区域巡防，核对新盘与电量 | 事件 | L2 / 3 | `settled` → balance | 只复核结果，禁止重复提交，3 次 |
+| patrol | 区域巡防，核对新盘与电量 | 事件 | L2 / 3 | `settled` → balance、`deferred` → refresh | 只复核结果，禁止重复提交，3 次 |
 | balance | 核算剩余预算 | 事件 | 无 / 0 | `material` → hia、`finished` → refresh | 复查上游证据，3 次 |
-| refresh | 训练页双帧更新目标与状态 | 事件 | L3 / 2 | `saved` → A7 | 只复核结果，禁止重复提交，3 次 |
+| refresh | 训练页复查目标与状态 | 事件 | L3 / 2 | `saved` → A7、`preserved` → A7 | 只复核结果，禁止重复提交，3 次 |
 | daily | 核对活跃与四档奖励 | 事件 | L2 / 3 | `verified` → A7 | 只复核结果，禁止重复提交，3 次 |
 | material | 已授权的单场素材本 | 事件 | L2 / 3 | `verified` → A7 | 只复核结果，禁止重复提交，3 次 |
 | disc | 已授权的区域巡防和新盘复核 | 事件 | L2 / 3 | `verified` → A7 | 只复核结果，禁止重复提交，3 次 |
 | A7 | 当前任务已复核 | 事件 | 无 / 0 | 结束 | 停止并归档 |
 | D1 | 暂停输入，检查异常 | 事件 | L2 / 3 | `recheck` → D2、`failed` → D6 | 重读关键区域，3 次 |
-| D2 | 只读复核，不补发动作 | 周期 | L3 / 2 | `retry` → D2、`failed` → D6 | 核对未决操作后恢复，3 次 |
+| D2 | 本地复核与 Terra 裁决 | 周期 | L3 / 2 | `retry` → D2、`failed` → D6 | 核对未决操作后恢复，3 次 |
 | D4 | 保留未决操作及证据 | 事件 | 无 / 0 | `logged` → D6 | 停止并记录 |
 | D6 | 停止，等待复核 | 事件 | 无 / 0 | 结束 | 停止并归档 |
 
@@ -191,7 +191,7 @@
 | daily.ENTRY | 登录入口 | 事件 | L2 / 3 | daily.READY | 等加载和前台稳定，4 次 / 120 秒 |
 | daily.READY | 进入游戏 | 事件 | L2 / 3 | daily.WORLD、daily.MONTHLY | 等加载和前台稳定，4 次 / 120 秒 |
 | daily.MONTHLY | 月卡提示 | 事件 | L2 / 3 | daily.WORLD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
-| daily.WORLD | 世界与日常入口 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE、daily.F2_COMBAT | 等世界界面稳定，4 次 / 150 秒 |
+| daily.WORLD | 世界与日常入口 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE、daily.F2_COMBAT、daily.MONTHLY | 等世界界面稳定，4 次 / 150 秒 |
 | daily.DAILY_START | 初始活跃 | 事件 | L2 / 3 | daily.CAFE_COUNTER | 重读关键区域，3 次 / 14 秒 |
 | daily.CAFE_COUNTER | 咖啡店柜台 | 事件 | L2 / 3 | daily.CAFE_DIALOG | 重读关键区域，3 次 / 14 秒 |
 | daily.CAFE_DIALOG | 咖啡店对话 | 事件 | L2 / 3 | daily.CAFE_CHOICES | 重读关键区域，3 次 / 14 秒 |
@@ -217,7 +217,7 @@
 | daily.READY_STORE | 准备开店 | 事件 | L2 / 3 | daily.CONFIRM_STORE | 重读关键区域，3 次 / 14 秒 |
 | daily.CONFIRM_STORE | 确认开店 | 事件 | L2 / 3 | daily.OPENED | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | daily.OPENED | 营业结果 | 事件 | L2 / 3 | daily.WORLD | 重读关键区域，3 次 / 14 秒 |
-| daily.DAILY_FULL | 400 活跃待领取 | 事件 | L3 / 2 | daily.DAILY_REWARD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| daily.DAILY_FULL | 400 活跃待领取 | 事件 | L3 / 2 | daily.DAILY_REWARD、daily.DONE | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | daily.DAILY_REWARD | 领取结果 | 事件 | L2 / 3 | daily.DONE | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | daily.DONE | 400 且四档已领 | 事件 | L3 / 2 | disc.training | 重读关键区域，3 次 / 14 秒 |
 

@@ -137,6 +137,21 @@ class GrowthTests(TestCase):
         self.assertEqual(state["current"]["refresh"], "unverified")
         self.assertEqual(self.rail_task().planning.job.request["target"], "目标乙")
 
+    def test_ambiguous_alias_does_not_replace_verified_monitor_snapshot(self):
+        original = {"target": "星神★阿哈", "checked_at": "已核实", "equipped": [{"slot": "头部"}]}
+        self.rail.refresh_snapshot(original)
+        task = self.rail_task(local_only=True)
+        mirror(
+            self.root,
+            {
+                **task.snapshot,
+                "status": "REVIEW",
+                "message": "读数不完整",
+                "build": {"target": "星神女阿哈"},
+            },
+        )
+        self.assertEqual(self.rail.view()["snapshot"], original)
+
     def test_rail_history_matches_version_and_target(self):
         row = {
             "result": "COMPLETE",

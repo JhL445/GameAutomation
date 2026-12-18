@@ -50,6 +50,8 @@ def _local(obs):
         if all(i == "refresh_unreadable" or _CARD_TEXT.fullmatch(i) for i in problems):
             return partial(obs, "daily_progress_only", DAILY_PROGRESS.fields)
     if obs.scene == "WORLD" and problems == {"latency_unreadable"}:
+        if obs.facts.get("world_hud") is True and "area" not in obs.requested:
+            return partial(obs, "world_hud_only", ("world_hud",))
         return partial(obs, "world_area_only", ("area",))
     return None
 

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from ext_intf.reference import model_view, target_matches
 import time
 
+from ext_intf.reference import model_view, target_matches
 from ext_intf import FrameCapture, LaunchError
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
@@ -74,10 +74,11 @@ PRESETS = {
 }
 
 
-def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None):
+def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None, entry=None):
     """Never click through a transition, or click the same step twice."""
     game = profile.game
     seen = set()
+    frame = name = None
     previous = receipt = before = None
     focused = False
     until = time.monotonic() + timeout
@@ -85,8 +86,16 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None)
         FrameCapture(profile, reference_1080=True, fps=4) as cam,
         InputController(profile, allow_elevation=True) as ctrl,
     ):
-        while time.monotonic() < until:
+        while True:
             check()
+            if time.monotonic() >= until:
+                if entry and entry.recover(frame, name, "timeout"):
+                    until = time.monotonic() + entry.review.duration
+                    previous = None
+                    continue
+                if entry:
+                    entry.review.unresolved()
+                break
             try:
                 frame = cam.read()
             except LaunchError as exc:
@@ -115,7 +124,20 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None)
                 validate_after(receipt, before, frame)
                 if frame.captured_ns - receipt.completed_ns < 750_000_000:
                     continue
-            name = identify(frame.pixels)
+            name = identify(frame) if entry else identify(frame.pixels)
+            if entry and w.is_foreground:
+                outcome = entry.observe(frame, name)
+                if outcome == "finish":
+                    entry.capture(frame, "WORLD")
+                    return
+                if outcome == "wait":
+                    continue
+                if outcome != "send":
+                    if outcome == "conflict" and entry.recover(frame, name, outcome):
+                        until = time.monotonic() + entry.review.duration
+                        continue
+                    entry.review.unresolved()
+                    raise LaunchError("ENTRY_REVIEW", outcome)
             if not name or name in seen:
                 previous = None
                 continue
@@ -137,7 +159,7 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None)
                 focused = True
                 previous = None
                 continue
-            if (
+            if not entry and (
                 not previous
                 or previous[0] != name
                 or previous[1] + 1 != frame.frame_id
@@ -147,31 +169,35 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None)
                 continue
             if enabled():
                 emit("bridge", frame, scene=name)
-            if (
-                game == "wuthering"
-                and name == "monthly_card"
-                and route == (game, "WORLD")
-                and seen == {game}
-            ):
-                route = (game, "monthly_card", "monthly_received", "WORLD")
             if name == route[-1]:
                 return
-            if name != route[len(seen)]:
+            if not entry and name != route[len(seen)]:
                 raise LaunchError("UNEXPECTED_PAGE", "未核实页面顺序")
             x, y = MOVES[name]
             check()
             cmd = Command.for_frame(frame, "click_element", (x - 4, y - 4, x + 4, y + 4))
             emit("step", frame, info={"intent": name}, command=cmd)
-            receipt = ctrl.perform(frame, cmd)
+            if entry:
+                entry.capture(frame, entry.scene(name))
+            receipt = (
+                entry.trace.send(ctrl, cmd, name)
+                if entry and entry.trace
+                else ctrl.perform(frame, cmd)
+            )
             if enabled():
                 from dataclasses import asdict
 
                 emit("receipt", data=asdict(receipt))
             if name == "RANDOM_3" and toggled:
                 toggled()
+            if entry:
+                entry.sent_once(name)
+                until = time.monotonic() + (24 if "monthly_card" in entry.sent else 120)
             seen.add(name)
             previous = None
             before = frame
+    if entry:
+        raise LaunchError("ROUTE_TIMEOUT", entry.review.node)
     raise LaunchError("ROUTE_TIMEOUT", f"未确认页面 {route[len(seen)]}")
 
 
@@ -183,10 +209,12 @@ def login(port, check):
         TRACES / game / "field-calibration", game, port.model.version, {game: LOGIN[game]}
     )
 
-    def identify(im):
+    def identify(source):
+        im = source
         if game == "wuthering":
-            label = port.steps.identify(im)
-            if label in ("monthly_card", "monthly_received"):
+            im = source.pixels
+            label = asyncio.run(login_prompt(source, port.steps, vp))
+            if label:
                 return label
         if port.reader.scene(im) == "world":
             return "WORLD"
@@ -194,7 +222,31 @@ def login(port, check):
             return game
         return None
 
-    travel(port.profile, port.owner, identify, (game, "WORLD"), check, timeout=180)
+    if game == "wuthering":
+        from apps.recovery import Supervisor
+        import asyncio
+        from apps.wuthering.supervision import Entry, login_prompt
+        from visual_processing import VisualProcessor
+
+        from visual_processing.demonstration import Trace
+
+        def evidence():
+            return Trace(port.path("entry"), game, source="local", version=port.model.version)
+
+        vp = VisualProcessor()
+
+        supervisor = getattr(port, "supervisor", None) or Supervisor(game, check=check)
+        travel(
+            port.profile,
+            port.owner,
+            identify,
+            (game, "WORLD"),
+            check,
+            timeout=120,
+            entry=Entry(supervisor, evidence),
+        )
+    else:
+        travel(port.profile, port.owner, identify, (game, "WORLD"), check, timeout=180)
 
 
 def training(profile, owner, root, version, check, *, toggled=None):

@@ -36,6 +36,15 @@ ACTIVITY = {
     "STARTING": "检查本地策略和模型",
     "LAUNCH": "核对版本并等待游戏窗口",
     "READY": "等待可识别的游戏界面",
+    "CHECK_SUPPLY": "检查列车补给",
+    "SUPPLY_CHECKED": "已通过入场检查",
+    "CLAIM_SUPPLY": "等待列车补给结果",
+    "CLOSE_SUPPLY": "返回游戏世界",
+    "SELF_CHECK": "状态自检异常",
+    "TERRA_DECISION": "收到 Terra 恢复决策",
+    "ALTERNATE_HUD": "独立核对界面图标",
+    "RECOVERY_VERIFIED": "已核实恢复目标",
+    "RECOVER_WORLD": "退出手机菜单",
     "ENTER": "等待进入游戏",
     "ACK_NETWORK": "重新连接游戏",
     "OPEN_GUIDE": "打开指南",
@@ -109,6 +118,9 @@ def load(path):
 
 
 def honor_status(data):
+    if data.get("honor_max"):
+        return "已核对"
+
     def checked(key):
         tab = data.get(key, {})
         badge = "missions_badge" if key == "missions" else "rewards_badge"
@@ -169,6 +181,11 @@ def publish(snapshot, status, message, root=ROOT, *, run_only=False):
             "decisions",
             "version",
             "rewards",
+            "supply",
+            "supply_check",
+            "self_check",
+            "external_reviews",
+            "disposition",
         )
         if k in data
     }
@@ -176,6 +193,8 @@ def publish(snapshot, status, message, root=ROOT, *, run_only=False):
     run["equipped_count"] = len(data.get("equipped", []))
     if not run_only:
         old = load(root / "build.json")
+        from .growth import uncertain_alias
+
         if data.get("build_verified_at"):
             if data["build_verified_at"] != old.get("build_verified_at"):
                 write(
@@ -193,9 +212,16 @@ def publish(snapshot, status, message, root=ROOT, *, run_only=False):
                         if k in data
                     },
                 )
-        elif run["target"] and (
-            run["target"] != old.get("build", {}).get("target")
-            or data.get("account", "starrail") != old.get("account", "starrail")
+        elif (
+            data.get("build_refresh") != "unverified"
+            and run["target"]
+            and (
+                (
+                    run["target"] != old.get("build", {}).get("target")
+                    and not uncertain_alias(run["target"], old.get("build", {}).get("target"))
+                )
+                or data.get("account", "starrail") != old.get("account", "starrail")
+            )
         ):
             # A newly seen target invalidates old equipment, even if reading the new panel fails.
             write(

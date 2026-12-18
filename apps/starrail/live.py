@@ -10,13 +10,26 @@ import sys
 import time
 
 from ext_intf import LaunchError, VisualInterface, load_profile
-from ext_intf.control import InputController
+from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
 from visual_processing import VisualProcessor, inspection
 from visual_processing.trace import record_frame
-from .agent import FriendSupport, ReviewDrops
+from apps.state_watch import ProgressClock, StateWatch
+from .agent import FriendSupport, ReviewDrops, Step
+from .supervision import (
+    SupplyCheck,
+    SUPPLY_TIMEOUT,
+    alternate_world,
+    contradicts,
+    pending,
+    phase_bound,
+    RecoverySession,
+    transition_hint,
+    world_evidence,
+)
 from .controller import animation_pending
 from .route import DailyRoute
+from .policy import game_day
 
 
 def _signature(obs):
@@ -27,10 +40,50 @@ def _signature(obs):
         if k not in ("latency_ms", "message", "refresh_in_minutes")
     }
     if obs.scene == "WORLD":
-        return obs.scene, facts.get("area")
+        return obs.scene, bool(world_evidence(obs))
     if obs.facts.get("message") == "队伍角色已满":
         facts["blocked"] = True
     return (obs.scene, facts, obs.issues, obs.elements)
+
+
+async def _recheck_honor(camera, processor, task, blocked, step, check_stop):
+    """Only helper code 16 precedes mouse-down. Rebind to a new, identical pair."""
+    first = blocked.frame
+    previous = first
+    for _ in range(2):
+        if check_stop:
+            check_stop()
+        frame = camera.capture(timeout=2)
+        if (
+            frame.origin != "WGC"
+            or not frame.input_ready
+            or not frame.window.is_foreground
+            or frame.session_id != first.session_id
+            or frame.window.display_key != first.window.display_key
+            or (frame.window.pid, frame.window.hwnd) != (first.window.pid, first.window.hwnd)
+            or frame.captured_ns <= previous.captured_ns
+            or frame.frame_id <= previous.frame_id
+            or (
+                previous is not first
+                and (
+                    frame.frame_id != previous.frame_id + 1
+                    or frame.captured_ns - previous.captured_ns > 1_300_000_000
+                )
+            )
+        ):
+            raise LaunchError("UNVERIFIED", "勋礼受阻后窗口或连续帧不符")
+        obs = await processor.process(frame)
+        if (
+            obs.status != "ok"
+            or obs.scene != "NAMELESS_HONOR"
+            or _signature(obs) != _signature(blocked)
+            or game_day(task.clock()) != task.day
+        ):
+            raise LaunchError("UNVERIFIED", "勋礼受阻后目标已变，停止重试")
+        previous = frame
+    return obs, Step(
+        step.intent, Command.for_frame(frame, "click_element", step.command.box_client)
+    )
 
 
 async def run_task(
@@ -48,22 +101,94 @@ async def run_task(
     focus_result=None,
     check_stop=None,
     intercept=None,
+    advisor=None,
+    owned=False,
+    checkpoint=None,
 ):
     """One foreground task. A submitted input cannot repeat while waiting for proof."""
+    from apps.terra import Recheck
+
     receipt = before = old = None
     last_intent = None
     refocused = set()
+    daily = isinstance(task, DailyRoute)
+    admission = SupplyCheck()
+    recovery = RecoverySession()
+    timer = ProgressClock()
+    after_action = None
+
+    def note(event, reading=None, **data):
+        if checkpoint:
+            checkpoint(event, reading, data)
+
     for _ in range(max_steps):
         budget, expected = (waits or {}).get(last_intent, (timeout, None))
-        deadline = time.monotonic() + budget
+        started = time.monotonic()
+        deadline = started + budget
+        if daily:
+            deadline = min(deadline, phase_bound(timer, task, started))
+        watch = StateWatch()
+        inspecting = (
+            daily
+            and not (task.trial or task.refresh_only)
+            and task.phase in ("entry", "world", "supply_result", "after_supply")
+        )
+        target = None
+        trigger_reason = "timeout"
+        proof = None
         previous = None
+        previous_obs = None
         confirmed = False
         failed_reads = 0
+        grid_reads, grid_signature = 0, None
         obs = None
+        recheck = Recheck(advisor)
+
+        def escalate(trigger):
+            nonlocal deadline, previous, expected, target, trigger_reason, failed_reads
+            trigger_reason = trigger
+            if recheck.result:
+                return False
+            if check_stop:
+                check_stop()
+            note("SELF_CHECK", obs, reason=trigger, attempts=failed_reads, intent=last_intent)
+            if not advisor or obs is None or not daily:
+                return False
+            outcome = recovery.consult(
+                task,
+                obs,
+                recheck,
+                trigger=trigger,
+                attempts=failed_reads,
+                intent=last_intent,
+                expected=expected,
+                started=started,
+                deadline=deadline,
+                owned=owned,
+                inspecting=inspecting,
+                admission=admission,
+                check_stop=check_stop,
+                note=note,
+            )
+            if not outcome:
+                return False
+            if isinstance(outcome, str):
+                target, expected = outcome, {outcome}
+            choice = recheck.result["choice"]
+            deadline = time.monotonic() + (30 if choice == "wait" else 12)
+            previous = None
+            failed_reads = 0
+            admission.frames.clear()
+            watch.reset()
+            return True
+
         while True:
             if time.monotonic() >= deadline:
+                if escalate("timeout"):
+                    continue
                 if (
-                    not inspection.enabled()
+                    advisor
+                    or not inspection.enabled()
                     or inspection.review(
                         f"{last_intent or 'START'} 等待画面超时",
                         observe=True,
@@ -79,8 +204,10 @@ async def run_task(
             try:
                 frame = camera.capture(timeout=min(4.0, max(0.01, deadline - time.monotonic())))
             except LaunchError as exc:
-                if exc.code == "FRAME_TIMEOUT" and inspection.enabled():
+                if exc.code == "FRAME_TIMEOUT" and (inspection.enabled() or advisor):
                     previous = None
+                    admission.frames.clear()
+                    watch.reset()
                     continue
                 if exc.code not in ("LAYOUT_CHANGED", "DISPLAY_RECOVERING", "WINDOW_MOVING"):
                     raise
@@ -88,7 +215,7 @@ async def run_task(
                 previous = None
                 await asyncio.sleep(min(0.2, max(0, deadline - time.monotonic())))
                 continue
-            if not frame.input_ready:
+            if not frame.input_ready or not recheck.fresh(frame):
                 previous = None
                 continue
             passive = (
@@ -118,7 +245,65 @@ async def run_task(
                     refocused.add(last_intent)
                     focus_result(frame)
                 continue
-            if not interrupt and intercept and intercept(frame, obs.scene):
+            if after_action:
+                note("BOUNDARY", obs, intent=after_action, position="first_after")
+                after_action = None
+            if daily and not interrupt:
+                # Unknown is a failed observation unless a separate detector can
+                # account for an animation. A hint never authorizes a command.
+                original = obs
+                obs = alternate_world(obs, recheck.result)
+                if original is not obs:
+                    if not proof:
+                        note("ALTERNATE_HUD", original, verified="four_hud_icons")
+                    proof = "four_hud_icons"
+                hint = transition_hint(obs, task.phase)
+                if (
+                    (getattr(task, "resume_login", False) or task.snapshot.get("local_relogin"))
+                    and last_intent in ("ENTER", "ACK_DISCONNECT")
+                    and obs.scene == "UNKNOWN"
+                    and obs.issues == ["insufficient_anchors"]
+                ):
+                    hint = True  # Bound by the original entry deadline; never send input on this frame.
+                if (
+                    obs.scene == "UNKNOWN"
+                    and not hint
+                    and task.phase in ("battle", "world", "entry", "exited", "to_stage")
+                    and isinstance(processor, VisualProcessor)
+                ):
+                    detail = await processor.process(frame, level="L3")
+                    hint = transition_hint(detail, task.phase)
+                relocating = target and obs.scene == target
+                conflict = not relocating and contradicts(
+                    task, obs, admission, last_intent, expected, old
+                )
+                failure_kind = watch.check(frame, obs.scene, conflict=conflict, waiting=hint)
+                if failure_kind:
+                    failed_reads = watch.attempts
+                    if escalate(failure_kind):
+                        continue
+                    break
+                if conflict:
+                    previous = None
+                    admission.frames.clear()
+                    continue
+                if inspecting or (relocating and target == "WORLD"):
+                    entering, accepted = admission.observe(task, obs, note)
+                    if entering and not recheck.result:
+                        deadline = time.monotonic() + SUPPLY_TIMEOUT
+                    if not accepted:
+                        previous = None
+                        continue
+                if target and not relocating:
+                    previous = None
+                    continue
+            if (
+                not interrupt
+                and not target
+                and intercept
+                and (not inspecting or admission.passed)
+                and intercept(frame, obs.scene)
+            ):
                 # A menu detour consumes its own frames and receipts. Never act
                 # on the stale WORLD observation after returning from it.
                 previous = None
@@ -146,7 +331,7 @@ async def run_task(
             )
             if (
                 obs.scene in ("LOADING", "UNKNOWN")
-                or (signature == old and not persistent_error)
+                or (signature == old and not persistent_error and not target)
                 or expected
                 and obs.scene not in expected
                 and not interrupt
@@ -158,12 +343,31 @@ async def run_task(
                 and signature == previous[0]
                 and frame.session_id == previous[1]
                 and frame.frame_id == previous[2] + 1
-                and frame.captured_ns > previous[3]
+                and 0 < frame.captured_ns - previous[3] <= 1_300_000_000
                 and time.monotonic() < deadline
             ):
                 # Re-evaluate an uncertain decision on disjoint pairs of fresh frames.
                 # Only the real step below may advance the route or dispatch input.
-                if inspection.enabled() and isinstance(task, DailyRoute) and not interrupt:
+                if not recheck.agrees(obs.scene):
+                    trigger_reason = "disagreement"
+                    break
+                if target:
+                    if not (
+                        obs.scene == target
+                        and (world_evidence(obs) if target == "WORLD" else obs.status == "ok")
+                    ):
+                        break
+                    confirmed = True
+                    break
+                if (
+                    daily
+                    and not interrupt
+                    and (
+                        advisor
+                        or inspection.enabled()
+                        or task.phase in ("daily", "daily_tab", "battle", "missions", "rewards")
+                    )
+                ):
                     reason = task.preview_review(obs)
                     if reason:
                         failed_reads += 1
@@ -176,17 +380,57 @@ async def run_task(
                             reason=reason,
                             intent=last_intent or "START",
                         )
+                        if (
+                            task.phase == "battle"
+                            and not task.trial
+                            and obs.scene == "BATTLE_RESULT"
+                            and set(obs.issues) == {"incomplete_drop_grid"}
+                        ):
+                            grid_reads = grid_reads + 1 if grid_signature == signature else 1
+                            grid_signature = signature
+                            if grid_reads == 3:
+                                task.defer_grid = True
+                                if not task.preview_review(obs):
+                                    confirmed = True
+                                    break
+                                task.defer_grid = False
                         if failed_reads < 3:
                             previous = None
                             continue
+                        if escalate("exhausted"):
+                            continue
+                        if advisor:
+                            break
                 confirmed = True
                 break
             previous = signature, frame.session_id, frame.frame_id, frame.captured_ns
+            previous_obs = obs
         if not confirmed:
             if failure and obs is not None:
                 failure(obs)
-            raise LaunchError("UNVERIFIED", "未见连续两帧一致的新状态，停止输入。")
-        step = task.step(obs)
+            if daily and recheck.result:
+                choice = recheck.result["choice"]
+                if choice == "restart":
+                    return Step("RESTART_REQUESTED", reason=recheck.result["reason"])
+                if choice in ("abort", "escalate"):
+                    return task.stop(f"Terra {choice} · " + recheck.result.get("reason", ""))
+            raise LaunchError(
+                "UNVERIFIED", f"{trigger_reason} · 未见连续两帧一致的新状态，停止输入。"
+            )
+        if target:
+            # Only these pre-declared, reversible navigation actions exist.
+            # Never reissue an old command or reinterpret a receipt as progress.
+            if game_day(task.clock()) != task.day or pending(task, last_intent):
+                raise LaunchError("UNCONFIRMED", "恢复前的游戏日或未决动作发生变化")
+            note("RECOVERY_VERIFIED", obs, destination=target, proof=proof or "local_pair")
+            if target == "PHONE":
+                step = task._key(obs, "entry", "RECOVER_WORLD")
+                admission.reset()
+            else:
+                task.phase = "entry" if target == "ENTRY" else "world"
+                step = task.step(obs)
+        else:
+            step = task.step(obs)
         if report:
             report(obs, step)
         if step.command is None:
@@ -194,10 +438,48 @@ async def run_task(
         before, old = frame, signature
         if check_stop:
             check_stop()
-        receipt = control.perform(frame, step.command)
+        try:
+            receipt = control.perform(frame, step.command)
+        except LaunchError as exc:
+            if (
+                not daily
+                or exc.code != "POINT_BLOCKED"
+                or step.intent != "CLAIM_HONOR"
+                or task.pending != ("honor", "任务")
+                or task.snapshot.get("honor_input_retried")
+            ):
+                raise
+            task.snapshot["honor_input_retried"] = True
+            note("NOT_SENT", obs, intent=step.intent, reason=exc.code)
+            obs, step = await _recheck_honor(camera, processor, task, obs, step, check_stop)
+            before = frame = obs.frame
+            old = _signature(obs)
+            if report:
+                report(obs, step)
+            if check_stop:
+                check_stop()
+            receipt = control.perform(frame, step.command)
         last_intent = step.intent
+        if daily:
+            recovery.submitted(last_intent, obs.scene, task.phase)
+        if daily and last_intent in ("ENTER", "ACK_NETWORK", "ACK_DISCONNECT", "RECOVER_WORLD"):
+            admission.reset()
+            task.snapshot.pop("supply_check", None)
         if sent:
             sent(receipt)
+        if daily and last_intent in (
+            "ENTER",
+            "CLAIM_SUPPLY",
+            "CLOSE_SUPPLY",
+            "CLAIM_TASK",
+            "CLAIM_MILESTONES",
+            "CLAIM_HONOR",
+            "START_BATTLE",
+        ):
+            # Persist the extra context after the timely input and its receipt.
+            # Never collect a continuous image stream.
+            note("BOUNDARY", previous_obs, intent=last_intent, position="pair_start")
+            after_action = last_intent
     return task.stop("超出本轮动作上限")
 
 

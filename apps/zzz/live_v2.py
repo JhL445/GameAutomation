@@ -11,6 +11,7 @@ from dataclasses import asdict
 from uuid import uuid4
 
 from apps.menu_rewards import MenuRewards, review, rewards
+from apps.recovery import Supervisor
 from apps.vision_events import VisionEvents
 from apps.vision_triage import Assessment, step
 from dataset_paths import DATASET
@@ -27,6 +28,7 @@ from . import vision_policy
 from .controller import reward_source
 from .daily import STATE, installed
 from .submachines import LocalAgent
+from .supervision import RouteWatch, pending
 
 ASSETS = DATASET
 BASE = ASSETS / "zzz"
@@ -92,6 +94,7 @@ def check_pending():
         row = json.loads(p.read_text(encoding="utf8"))
         if (
             (p == LEDGER and row.get("state") == "running")
+            or row.get("restore_random")
             or row.get("farm_pending")
             or row.get("pending")
             or row.get("rewards", {}).get("pending")
@@ -186,6 +189,7 @@ class Live:
             status,
         )
         self.campaign = None
+        self.supervisor = Supervisor("zzz", owned=True, check=self.check)
         self.stop_at = time.monotonic() + 600
         self.after = 0
         self.focused = False
@@ -194,6 +198,9 @@ class Live:
     def persist(self):
         # The run summary is a final snapshot. Only the interlock needs
         # synchronous updates while a capture session is open.
+        self.supervisor.archive(self.status)
+        if self.campaign:
+            self.supervisor.archive(self.campaign.run)
         save(LEDGER, self.status)
 
     def prepare(self, row):
@@ -214,6 +221,9 @@ class Live:
     def check(self):
         if self.campaign:
             self.campaign.check_day()
+            cancel = getattr(self.supervisor.advisor, "cancel", None)
+            if cancel is not None and cancel.is_set():
+                raise LaunchError("CANCELLED", "已停止队列")
         if (self.folder / "stop").exists() or time.monotonic() >= self.stop_at:
             raise LaunchError("STOPPED", "人工停止或联测达到时限")
 
@@ -246,8 +256,31 @@ class Live:
         from .submachines import stable
 
         stream.request(vision_policy.DETAIL)
-        cutoff = last.frame.captured_ns
-        for _ in range(2):
+        o, f = last, last.frame
+        cutoff = f.captured_ns
+        verified_pairs = 1
+        window = self.supervisor.window("select" if last.scene == "DONE" else "balance")
+        for attempt in range(3):
+            if attempt == 2:
+                if last.scene == "DONE" and verified_pairs == 3 and not pending(self.status):
+                    # No spend has started. Defer optional farming only if
+                    # the actual daily page stayed positively identified.
+                    stats["meter_exhausted"] = True
+                    return None
+                # The original terminal pair and two new pairs all failed.
+                if not window.ask(
+                    f,
+                    "exhausted",
+                    scene=o.scene,
+                    expected=[last.scene],
+                    pending=pending(self.status),
+                    attempts=3,
+                    level="L3",
+                    issues=["energy_not_verified"],
+                    targets={"retry": {last.scene}},
+                ):
+                    break
+                cutoff = time.perf_counter_ns()
             self.check()
             pair = []
             for _ in range(2):
@@ -255,16 +288,29 @@ class Live:
                 o = item.observation
                 f = o.frame
                 check_window(self.owner, f)
+                if f.captured_ns <= cutoff:
+                    raise LaunchError("STALE_FRAME", "电量复核帧未更新")
                 if not f.input_ready or not f.window.is_foreground:
                     raise LaunchError("NOT_FOREGROUND", "复核电量时失去焦点")
                 cutoff = f.captured_ns
-                if item.decision.kind == "accept" and o.scene == last.scene and not o.issues:
+                if (
+                    window.fresh(f)
+                    and window.agrees(o.scene)
+                    and item.decision.kind == "accept"
+                    and o.scene == last.scene
+                    and not o.issues
+                    and o.facts == last.facts
+                    and f.session_id == last.frame.session_id
+                ):
                     pair.append(o)
             if len(pair) == 2 and stable(*pair, "meter"):
+                verified_pairs += 1
+                stats.setdefault("meter_rechecks", []).append([o.frame.frame_id for o in pair])
                 power = pair_energy(*pair)
                 if power is not None:
                     stats["meter_frames"] = [o.frame.frame_id for o in pair]
                     return power
+        window.unresolved()
         raise LaunchError("POWER_UNKNOWN", "无法确认结算后电量，停止清电")
 
     def drive(self, agent, stats, stream, ctrl, log):
@@ -274,6 +320,8 @@ class Live:
         before = receipt = None
         stale = meter_misses = 0
         last = None
+        watch = RouteWatch(self.supervisor, agent)
+        self.supervisor.context.update(route=route)
         deadline = time.monotonic() + 130
 
         def read_menu():
@@ -317,6 +365,8 @@ class Live:
                 continue
             if receipt:
                 validate_after(receipt, before, f)
+            if not watch.window.fresh(f):
+                continue
             loc = locator.observe(o, item.decision)
             # Hold the detailed request during unresolved pages. Drop the
             # override when a reliable scene determines the next rate again.
@@ -344,8 +394,27 @@ class Live:
                     loc.reason,
                     flush=True,
                 )
+            trigger = watch.inspect(o, loc, time.monotonic())
+            if trigger:
+                log.record(item, loc, trigger=trigger)
+                if not watch.recover(o, loc, trigger, self.status):
+                    raise LaunchError("LOCAL_REVIEW", trigger + " / " + loc.reason)
+                self.persist()
+                stream.request(vision_policy.DETAIL)
+                self.after = time.perf_counter_ns()
+                watch.extended = time.monotonic() + watch.window.duration
+                deadline = watch.extended + 8
+                continue
+            if (
+                watch.window.attempted
+                and loc.status in ("enter", "tick", "hold", "partial")
+                and not watch.window.agrees(o.scene)
+            ):
+                log.record(item, loc, error="external_review_disagreement")
+                watch.window.unresolved()
+                raise LaunchError("LOCAL_REVIEW", "复核结果与新帧不符")
             checked = time.perf_counter_ns()
-            if menu and menu.signin(f, o.scene):
+            if menu and not watch.window.attempted and menu.signin(f, o.scene):
                 log.record(item, loc, detour="signin")
                 agent.previous = None
                 self.after = time.perf_counter_ns()
@@ -361,29 +430,75 @@ class Live:
             if self.campaign and route == "disc":
                 self.campaign.observe_patrol(agent.controller.rounds, agent.controller.history)
             handling = {"proposal": asdict(proposal) if proposal else None}
+            if route == "disc" and agent.controller.unreadable and o.scene == "DISC_DETAIL":
+                handling["unreadable_pairs"] = len(agent.controller.unreadable)
+                if proposal:
+                    handling["deferred"] = "disc_attributes_unreadable"
+            if route == "disc" and agent.controller.item and agent.controller.mark_waits:
+                handling["mark_rechecks"] = len(agent.controller.mark_waits)
             if prior is not None and (proposal or done):
                 handling["basis"] = prior.frame.frame_id
             if agent.reason:
+                # A hard veto (e.g. a different disc after marking) remains
+                # binding. A reviewer may record it but cannot lift it.
+                if self.supervisor.advisor:
+                    watch.window.ask(
+                        f,
+                        "invariant",
+                        scene=o.scene,
+                        pending=True,
+                        level=o.detail,
+                        issues=[agent.reason],
+                    )
+                    watch.window.unresolved()
                 log.record(item, loc, error=agent.reason)
                 raise LaunchError("LOCAL_REVIEW", agent.reason + " / " + loc.reason)
             if not (proposal or done):
                 log.record(item, loc, **handling)
                 continue
-            if self.campaign and route != "disc" and (done or o.scene in ("EXP_4", "YIXUAN_TEAM")):
+            if done and route == "daily":
+                # Four checks are a receipt for the free task. Meter OCR,
+                # planning and an optional dungeon must not delay this commit.
+                if receipt:
+                    actions[-1].update(result=o.scene, result_frame=f.frame_id)
+                    handling["after_input"] = receipt.frame_id
+                    self.status.pop("pending", None)
+                    receipt = before = None
+                self.status.update(
+                    daily_verified=True, activity_reward_source=reward_source(actions)
+                )
+                if self.campaign:
+                    self.campaign.run["activity_reward_source"] = self.status[
+                        "activity_reward_source"
+                    ]
+                    self.campaign.verify_daily(
+                        daily=True, pending=bool(self.status.get("pending") or pending(self.status))
+                    )
+                self.persist()
+            if self.campaign and (
+                (route == "daily" and done and self.campaign.can_farm)
+                or (route == "material" and (done or o.scene in ("EXP_4", "YIXUAN_TEAM")))
+            ):
                 from visual_processing.games.zzz_energy import pair_energy
 
                 from .disc_sweep import verify_power
 
                 value = pair_energy(prior, o)
                 if value is None and done:
-                    if route == "daily":
-                        self.campaign.run["daily"] = True
                     value = self.terminal_power(stream, o, stats)
-                    handling["meter_frames"] = stats["meter_frames"]
-                if value is None:
+                    handling["meter_rechecks"] = stats.get("meter_rechecks", [])
+                    handling["meter_exhausted"] = stats.get("meter_exhausted", False)
+                if value is None and not done:
                     meter_misses += 1
                     log.record(item, loc, error="meter_unconfirmed", **handling)
                     if meter_misses >= 3:
+                        if self.supervisor.advisor and not watch.window.attempted:
+                            watch.exhausted = True
+                            agent.offer = agent.previous = None
+                            stream.request(vision_policy.DETAIL)
+                            self.after = time.perf_counter_ns()
+                            continue
+                        watch.window.unresolved()
                         raise LaunchError("POWER_UNKNOWN", "出战电量无法确认")
                     agent.previous = None
                     continue
@@ -410,10 +525,6 @@ class Live:
             if done:
                 log.record(item, loc, terminal=True, **handling)
                 if menu:
-                    self.status.update(
-                        daily_verified=True,
-                        activity_reward_source=reward_source(actions),
-                    )
                     if menu.report["signin"] == "unchecked":
                         menu.report["signin"] = "unverified"
                         review(menu.report, "signin_not_observed")
@@ -483,7 +594,11 @@ class Live:
                         **handling,
                     )
                     self.persist()
-                    if stale <= 2:
+                    if stale == 3 and self.supervisor.advisor and not watch.window.attempted:
+                        # Pre-emit expiration is known. Ask on a new frame,
+                        # never on the expired frame and never replay its command.
+                        watch.exhausted = True
+                    if stale <= 2 or watch.exhausted:
                         agent.offer = agent.previous = None
                         self.after = time.perf_counter_ns()
                         continue
@@ -504,7 +619,8 @@ class Live:
             self.persist()
             before = f
             self.after = receipt.completed_ns
-            deadline = time.monotonic() + max(35, locator.config.views[loc.node].recovery.timeout)
+            watch.sent(o.scene, proposal.intent)
+            deadline = time.monotonic() + 130
             print("  SENT", proposal.intent, receipt.action, flush=True)
         raise LaunchError("NO_PROGRESS", "未看到核准的下一步，未重发")
 
@@ -519,10 +635,14 @@ def full_task(live, vp, ctrl, campaign):
     daily = live.run(vp, "daily", ctrl)
     campaign.authorize(
         daily=status.get("daily_verified"),
-        pending=bool(status.get("pending") or rewards(status)["pending"]),
+        pending=bool(
+            status.get("pending") or status.get("farm_pending") or rewards(status)["pending"]
+        ),
         power=daily.get("power_after"),
+        meter_exhausted=daily.get("meter_exhausted", False),
     )
-    status["plan"] = asdict(campaign.selection)
+    if campaign.selection:
+        status["plan"] = asdict(campaign.selection)
     status["campaign"] = campaign.run
     live.persist()
     while campaign.workflow.current in ("hia", "patrol"):
@@ -539,18 +659,27 @@ def full_task(live, vp, ctrl, campaign):
             )
         else:
             stats = live.run(vp, "disc", ctrl, batch=campaign.limit)
-            campaign.settle(
-                stats["settlements"],
-                rewards=stats["marks"],
-                marks=stats["marks"],
-                review=stats["review"],
-            )
+            if (
+                stats["review"] is True
+                and stats.get("verified") is True
+                and not status.get("pending")
+                and not rewards(status)["pending"]
+            ):
+                campaign.defer_patrol(stats["settlements"], stats["marks"])
+            else:
+                campaign.settle(
+                    stats["settlements"],
+                    rewards=stats["marks"],
+                    marks=stats["marks"],
+                    review=stats["review"],
+                )
         status["farm_pending"] = False
         live.persist()
     snapshot = close_tasks(live, vp, ctrl, campaign, check_window)
     campaign.run["rewards"] = {
         k: rewards(status)[k] for k in ("signin", "battle_pass", "pass_rewards")
     }
+    live.supervisor.archive(campaign.run)
     campaign.finish(snapshot)
 
 
@@ -602,7 +731,40 @@ def experiment(
 
             campaign = Campaign(Monitor(STATE, account, VERSION), budget=budget, production=True)
             campaign.start(provider)
-            return _run_owned(manager, vp, ctrl, folder, status, campaign)
+            for attempt in range(4):
+                campaign.check_day()
+                cancel = getattr(provider, "cancel", None)
+                if cancel is not None and cancel.is_set():
+                    raise LaunchError("CANCELLED", "已停止队列")
+                status["restarts"] = attempt
+                code = _run_owned(manager, vp, ctrl, folder, status, campaign)
+                if status.get("disposition") != "restart":
+                    return code
+                if (
+                    not status.get("closed")
+                    or attempt >= 3
+                    or manager.status()["state"] != "NOT_RUNNING"
+                    or installed(p) != VERSION
+                ):
+                    campaign.stop("RESTART_BLOCKED")
+                    return 1
+                campaign.run.pop("disposition", None)
+                # Every attempt has its own evidence folder and window identity.
+                run_id = uuid4().hex
+                folder = RUNS / run_id
+                status = {
+                    k: status[k]
+                    for k in (
+                        "game",
+                        "version",
+                        "mode",
+                        "extra",
+                        "probe_menus",
+                        "executable",
+                        "external_reviews",
+                    )
+                }
+                status.update(run_id=run_id, state="starting")
         return _run_owned(manager, vp, ctrl, folder, status)
 
 
@@ -612,7 +774,7 @@ def _run_owned(manager, vp, ctrl, folder, status, campaign=None):
     from . import strategy
 
     p, extra = manager.p, status["extra"]
-    owner = None
+    owner = live = None
     try:
         save(LEDGER, status)
         result = manager.launch()
@@ -640,6 +802,10 @@ def _run_owned(manager, vp, ctrl, folder, status, campaign=None):
         )
         live = Live(p, w, folder, status)
         if campaign:
+            live.supervisor.restarts = status.get("restarts", 0)
+            live.supervisor.reviews = list(status.get("external_reviews", []))
+            live.supervisor.advisor = campaign.advisor
+            live.supervisor.context.update(day=str(campaign.day), budget=campaign.cap)
             full_task(live, vp, ctrl, campaign)
         else:
             live.run(vp, "daily", ctrl)
@@ -672,15 +838,25 @@ def _run_owned(manager, vp, ctrl, folder, status, campaign=None):
             code=getattr(exc, "code", type(exc).__name__),
             message=str(exc),
         )
+        if live:
+            if live.supervisor.advisor and status["code"] not in {"CANCELLED", "STOPPED"}:
+                # An uncaught driver failure is not approval to close or retry.
+                live.supervisor.disposition = live.supervisor.disposition or "hold"
+            live.supervisor.archive(status)
         if campaign:
-            campaign.stop(status["code"])
+            if live:
+                live.supervisor.archive(campaign.run)
+            if status.get("disposition") != "restart":
+                campaign.stop(status["code"])
         print("review", status["code"], str(exc), flush=True)
         if not isinstance(exc, LaunchError):
             import traceback
 
             traceback.print_exc()
     finally:
-        if owner:
+        if owner and live and live.supervisor.preserve:
+            status.update(closed=False, retained=True)
+        elif owner:
             try:
                 if manager.status()["state"] != "NOT_RUNNING":
                     current = WindowManager(p).get_info()
@@ -722,7 +898,16 @@ if __name__ == "__main__":
         choices=("material", "disc"),
         help="Explicitly allow one additional 100 or 60 energy stage",
     )
+    parser.add_argument("--terra", action="store_true", help="由 Terra 规划养成和复核异常")
+    parser.add_argument("--terra-session", help="常驻 Terra 私有会话 ID")
     args = parser.parse_args()
+    if (args.terra and not args.full) or (args.terra_session and not args.terra):
+        parser.error("--terra-session 需要 --terra，--terra 仅用于 --full")
+    provider = None
+    if args.terra:
+        from apps.terra import Terra
+
+        provider = Terra.configured("live", session=args.terra_session)
     with windows.launch_lock("zzz.daily"):
         raise SystemExit(
             experiment(
@@ -732,5 +917,6 @@ if __name__ == "__main__":
                 full=args.full,
                 account=args.account,
                 budget=args.budget,
+                provider=provider,
             )
         )

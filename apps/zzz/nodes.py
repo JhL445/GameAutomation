@@ -17,10 +17,10 @@ from apps.node_control import (
     view,
 )
 from visual_processing.games.zzz import POINTS
+from visual_processing.levels.zzz import ROLES
 
 from . import vision_policy as policy
 from .vision_policy import COMBAT, DETAIL, STANDARD
-from visual_processing.levels.zzz import ROLES
 
 # Names are stable IDs exposed by the existing v1 detector. Only the IA owns edges.
 DAILY = {
@@ -76,7 +76,10 @@ def daily_nodes():
             edges[a].append("daily." + b)
     # F2 may show a different tab. Preserve all the normal daily destinations.
     nodes = {"daily.F2_COMBAT": view("手册作战页转日常", STANDARD, " ".join(edges["WORLD"]))}
-    edges["WORLD"].append("daily.F2_COMBAT")
+    edges["WORLD"].extend(("daily.F2_COMBAT", "daily.MONTHLY"))
+    # The reward animation may end between observations. DONE still requires
+    # two fresh frames with all four checks and 400 points.
+    edges["DAILY_FULL"].append("daily.DONE")
     # Shared screen. A route must also be explicitly selected by the planner.
     edges["DONE"].append("disc.training")
     for scene, title in DAILY.items():
@@ -161,19 +164,26 @@ TASKS = {
         "启动并行规划，日常四档复核", STANDARD, daily_verified="select", recovery=VERIFY
     ),
     "select": task(
-        "冻结养成方案，核对电量", DETAIL, material="hia", disc="patrol", insufficient="refresh"
+        "冻结养成方案，核对电量",
+        DETAIL,
+        material="hia",
+        disc="patrol",
+        insufficient="refresh",
+        deferred="refresh",
     ),
     "hia": task("实战模拟，核对素材与电量", STANDARD, settled="balance", recovery=VERIFY),
-    "patrol": task("区域巡防，核对新盘与电量", STANDARD, settled="balance", recovery=VERIFY),
+    "patrol": task(
+        "区域巡防，核对新盘与电量", STANDARD, settled="balance", deferred="refresh", recovery=VERIFY
+    ),
     "balance": task("核算剩余预算", material="hia", finished="refresh"),
-    "refresh": task("训练页双帧更新目标与状态", DETAIL, saved="A7", recovery=VERIFY),
+    "refresh": task("训练页复查目标与状态", DETAIL, saved="A7", preserved="A7", recovery=VERIFY),
     "daily": task("核对活跃与四档奖励", STANDARD, verified="A7", recovery=VERIFY),
     "material": task("已授权的单场素材本", STANDARD, verified="A7", recovery=VERIFY),
     "disc": task("已授权的区域巡防和新盘复核", STANDARD, verified="A7", recovery=VERIFY),
     "A7": task("当前任务已复核"),
     "D1": task("暂停输入，检查异常", STANDARD, recheck="D2", failed="D6"),
     "D2": task(
-        "只读复核，不补发动作",
+        "本地复核与 Terra 裁决",
         DETAIL,
         mode=PERIODIC,
         recovery=RETRY,

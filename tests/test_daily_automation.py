@@ -66,9 +66,7 @@ class Planning(TestCase):
         args.demo_default = False
         provider.assert_not_called()
         self.assertEqual(quick.snapshot["selection"]["source"], "local_default")
-        self.assertEqual(
-            quick.step(obs("DAILY_TRAINING", daily(0), "build_tab")).intent, "CLOSE_DAILY"
-        )
+        self.assertEqual(quick.step(obs("DAILY_TRAINING", daily(0), "build_tab")).intent, "REVIEW")
         self.assertNotIn("build_verified_at", quick.snapshot)
         normal = worker.prepare(args, self.root, lambda: NOW)
         self.assertEqual(
@@ -160,6 +158,16 @@ class Planning(TestCase):
         )
 
 
+def deficit(used=0, target=180):
+    task = dict(
+        title=f"累计消耗{target}点开拓力",
+        progress=dict(current=used, target=target),
+        button="前往",
+        reward_activity=200,
+    )
+    return daily(100, tasks=[task])
+
+
 class Route(TestCase):
     def test_changed_target_keeps_frozen_plan_and_partial_read_does_not_certify(self):
         for grade in ("S", None):
@@ -178,28 +186,24 @@ class Route(TestCase):
 
     def test_replan_after_each_settlement_and_stop_on_stagnation(self):
         task = route()
-        task.snapshot.update(
-            daily=daily(100), missions=dict(honor("任务"), spent_daily=dict(current=0, target=180))
-        )
         for i in range(3):
-            task.phase, task.final = "rewards", bool(i)
+            task.phase, task.final = "daily", bool(i)
             task.snapshot["battles"] = [{}] * i
-            step = task.step(obs("NAMELESS_HONOR", honor("奖励")))
-            self.assertEqual(step.intent, "REVIEW" if i == 2 else "CLOSE_HONOR")
+            step = task.step(obs("DAILY_TRAINING", deficit(), "build_tab"))
+            self.assertEqual(step.intent, "REVIEW" if i == 2 else "OPEN_BUILD")
             self.assertEqual(task.runs, 5)
         self.assertIn("连续两场", step.reason)
 
     def test_rolling_weekly_goal_cannot_trigger_extra_spending(self):
-        task = route()
-        task.snapshot.update(
-            daily=daily(100), missions=dict(honor("任务"), spent_week=dict(current=0, target=40))
-        )
-        task.phase = "rewards"
-        self.assertEqual(task.step(obs("NAMELESS_HONOR", honor("奖励"))).intent, "CLOSE_HONOR")
-        task.final, task.phase = True, "rewards"
-        task.snapshot["battles"].append({})
-        task.snapshot["missions"]["spent_week"] = dict(current=40, target=80)
-        self.assertEqual(task.step(obs("NAMELESS_HONOR", honor("奖励"))).intent, "REVIEW")
+        for spent, goal in [(0, 40), (40, 80)]:
+            task = route()
+            task.snapshot.update(
+                daily=daily(100),
+                missions=dict(honor("任务"), spent_week=dict(current=spent, target=goal)),
+            )
+            task.phase = "rewards"
+            self.assertEqual(task.step(obs("NAMELESS_HONOR", honor("奖励"))).intent, "REVIEW")
+            self.assertEqual(task.runs, 0)
 
     def test_finish_before_considering_remaining_budget(self):
         task = route()
@@ -267,14 +271,16 @@ class Route(TestCase):
         self.assertEqual(
             task.step(obs("DAILY_TRAINING", claim, "milestone_100")).intent, "CLAIM_MILESTONES"
         )
-        self.assertEqual(task.step(obs("DAILY_TRAINING", daily(100))).intent, "CLOSE_DAILY")
+        self.assertEqual(task.step(obs("DAILY_TRAINING", daily(100))).intent, "REVIEW")
+        self.assertEqual(task.snapshot["claims"], [["milestone", 100]])
+        task = route()
         for count in range(2):
-            task.phase, task.final = "rewards", bool(count)
-            task.snapshot.update(
-                battles=[{}] * count,
-                missions=dict(honor("任务"), spent_daily=dict(current=40 * count, target=80)),
+            task.phase, task.final = "daily", bool(count)
+            task.snapshot["battles"] = [{}] * count
+            self.assertEqual(
+                task.step(obs("DAILY_TRAINING", deficit(count * 40, 80), "build_tab")).intent,
+                "OPEN_BUILD",
             )
-            self.assertEqual(task.step(obs("NAMELESS_HONOR", honor("奖励"))).intent, "CLOSE_HONOR")
             self.assertEqual(task.runs, 2)
         self.assertEqual(task.no_progress, 0)
 
@@ -377,7 +383,10 @@ class Interruptions(TestCase):
         task = route()
         task.phase = "daily"
         task.pending = ("task", 100)
-        frames = [obs("DAILY_TRAINING", daily(99 if i < 5 else 100), n=i) for i in range(1, 7)]
+        frames = [
+            obs("DAILY_TRAINING", daily(99) if i < 5 else deficit(), "build_tab", n=i)
+            for i in range(1, 7)
+        ]
         camera, processor, control = Mock(), Mock(), Mock()
         camera.capture.side_effect = [o.frame for o in frames]
         processor.process = AsyncMock(side_effect=frames)

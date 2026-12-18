@@ -1,6 +1,5 @@
 """Run a field daily. Default mode is offline. Live requires a pre-opened foreground game."""
 
-from dataset_paths import DATASET
 import argparse
 import hashlib
 import json
@@ -8,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from dataset_paths import DATASET
 from apps.field_policy import GAMES
 from apps.field_routine import NotSent, Review, Routine
 
@@ -193,6 +193,65 @@ class Journal:
         tmp.replace(self.file)
 
 
+def validate_wuthering_event_handoff(report, route, owner, request, answer):
+    """Validate an interrupted navigation, not a claim or a payment."""
+    from apps.terra import validate
+    from visual_processing.demonstration import events, load_image
+
+    validate(request, answer)
+    if (
+        report.get("game") != "wuthering"
+        or report.get("mode") != "production"
+        or report.get("pending") != "open_signin"
+        or report.get("spent") != 0
+        or report.get("daily")
+        or report.get("selection") is not None
+        or report.get("events") != [{"action": "open_signin"}]
+        or request.get("mode") != "live"
+        or request.get("kind") != "plan"
+        or request.get("game") != "wuthering"
+        or answer.get("choice") != "adopt"
+        or request.get("identity", {}).get("day") != report.get("day")
+        or request.get("identity", {}).get("version") != report.get("version")
+    ):
+        raise Review("event_handoff_context")
+    rows = events(route / "007-view")
+    decisions = [x for x in rows if x.get("event") == "decision"]
+    receipts = [x for x in rows if x.get("event") == "receipt"]
+    frames = [x for x in rows if x.get("event") == "frame"]
+    if len(decisions) != 1 or len(receipts) != 1 or len(frames) < 2:
+        raise Review("event_handoff_receipt")
+    d, r, frame = decisions[0], receipts[0], frames[-1]
+    meta = frame["frame"]
+    load_image(route / "007-view", frame)
+    if (
+        d.get("intent") != "inspect_events"
+        or d.get("command", {}).get("operation") != "click_element"
+        or r.get("state") != "SENT"
+        or r.get("action") != "reviewed_click"
+        or r.get("frame_id") != meta.get("frame_id")
+        or r.get("session_id") != meta.get("session_id")
+        or (meta.get("pid"), meta.get("hwnd")) != owner[:2]
+        or meta.get("source") != "WGC"
+        or not frame.get("input_ready")
+        or meta.get("ready_ns", 0) > r.get("completed_ns", 0)
+    ):
+        raise Review("event_handoff_identity")
+    after = events(route / "008-view")
+    later = [x for x in after if x.get("event") == "frame"]
+    if not later or any(x.get("event") in ("decision", "receipt") for x in after):
+        raise Review("event_handoff_extra_input")
+    last = later[-1]
+    load_image(route / "008-view", last)
+    if (
+        (last["frame"].get("pid"), last["frame"].get("hwnd")) != owner[:2]
+        or last["frame"].get("session_id") != r.get("session_id")
+        or last["frame"].get("captured_ns", 0) <= r.get("completed_ns", 0)
+    ):
+        raise Review("event_handoff_result")
+    return r
+
+
 def live(
     args,
     *,
@@ -256,10 +315,31 @@ def live(
         folder = DATASET / game / "daily" / journal.run_id
         with startup:
             port = LivePort(game, folder, guard, not args.require_points, farm=farm)
+            port.advisor = getattr(args, "advisor", None)
+            if game == "wuthering":
+                from apps.recovery import Supervisor
+
+                port.supervisor = getattr(args, "supervisor", None) or Supervisor(
+                    game, port.advisor
+                )
+                if port.supervisor.game != game:
+                    raise Review("review_game_changed")
+                # Supervised continuations and the normal entry must use one
+                # binding. Never silently switch to a different reviewer.
+                if port.supervisor.advisor is None:
+                    port.supervisor.advisor = port.advisor
+                elif port.advisor is not None and port.supervisor.advisor is not port.advisor:
+                    raise Review("review_session_changed")
+                port.advisor = port.supervisor.advisor
+                port.supervisor.check = guard
+                port.supervisor.context.update(day=str(day), budget=budget)
+                port.external_reviews = port.supervisor.reviews
             if ready:
                 ready(port, guard)
 
         def save(report):
+            if game == "wuthering":
+                port.supervisor.archive(report)
             journal.save(report)
             if progress:
                 progress(report)
@@ -287,6 +367,8 @@ def main(argv=None):
         action="store_true",
         help="已登录游戏前台，允许任务输入及限额内普通体力支付",
     )
+    cli.add_argument("--terra-session", help="常驻 Terra 会话 ID")
+    cli.add_argument("--terra", action="store_true", help="鸣潮由本机指定的 Terra 会话规划和复核")
     cli.add_argument("--local-only", action="store_true", help="鸣潮只使用本地历史和默认策略")
     cli.add_argument("--account", help="本机账号别名")
     cli.add_argument("--day", help="服务器游戏日 YYYY-MM-DD")
@@ -294,6 +376,10 @@ def main(argv=None):
     cli.add_argument("--budget", type=int, help="本游戏日普通体力累计支出上限")
     cli.add_argument("--require-points", action="store_true", help="原神必须识别长效历练点")
     args = cli.parse_args(argv)
+    if args.terra_session and not args.terra:
+        cli.error("--terra-session 需要 --terra")
+    if args.terra and (not args.execute or args.game != "wuthering" or args.local_only):
+        cli.error("--terra 仅用于鸣潮正式每日，不与 --local-only 并用")
     if args.execute:
         limit = 120 if args.game == "genshin" else 240
         if (
@@ -306,7 +392,11 @@ def main(argv=None):
         ):
             cli.error(f"实机需要 --account --day --utc-offset --budget (0..{limit})")
         try:
-            report = live(args)
+            if args.terra:
+                from apps.terra import Terra
+
+                args.advisor = Terra.configured("live", session=args.terra_session)
+            report = live(args, provider=getattr(args, "advisor", None))
         except Exception as exc:  # noqa: BLE001 - CLI boundary, never replay a failed command
             reason = (
                 str(exc) if isinstance(exc, Review) else getattr(exc, "code", type(exc).__name__)
@@ -323,12 +413,6 @@ def main(argv=None):
         or args.require_points
     ):
         cli.error("实机参数只适用于 --execute")
-        ok = report["evidence"]["stop"] == "verified_segments" and all(
-            report[k]["daily"]
-            and report[k]["spent"] == 0
-            and report[k]["stop"] == "missing_evidence_open_pass"
-            for k in ("daily", "after_daily")
-        )
     else:
         try:
             report = simulate(args.game, args.scenario or "normal")

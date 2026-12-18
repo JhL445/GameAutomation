@@ -1,5 +1,7 @@
 # 绝区零日常与养成决策流程
 
+最新版见[完整任务](ZZZ-Campaign.md)和[回放边界](ZZZ-IA-Replay.md#local-recovery)。先核实免费日常，再决定是否清电。入场前电量不明可跳过刷本，已提交的扣费和标记必须复核。
+
 本页保留早期任务图与验收记录。当前的启动规划、首次选本与退出刷新见[绝区零主状态机及子图](IA-States.md#绝区零)和[统一监控](Growth-Monitor.md)。
 
 [HSM 主状态机与子图](IA-States.md#绝区零) · [放大主图](hsm/ZZZ-00.svg)

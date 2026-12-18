@@ -107,6 +107,7 @@ class VisionEvents:
                     "error",
                     "after_input",
                     "before_input",
+                    "trigger",
                     "detour",
                 )
             )

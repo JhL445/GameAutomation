@@ -69,6 +69,7 @@ class WavePlanning:
             "refresh": "pending",
             "planner": "pending" if self.job else "disabled",
         }
+        self.startup_record = initial
         self.store.update(initial)
         try:
             yield
@@ -164,6 +165,9 @@ def record(report, planner="legacy", target=None, analysis=None):
         "target": target or selection.get("target"),
         "rules": "game_managed",
         "planner": "unused" if final and planner == "pending" else planner,
+        "external_reviews": report.get("external_reviews", []),
+        "disposition": report.get("disposition"),
+        "restarts": report.get("restarts", 0),
         "analysis": analysis,
         "refresh": report.get("refresh")
         if not final or report.get("refresh") == "verified"

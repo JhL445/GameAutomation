@@ -20,12 +20,12 @@
   <text x="1350" y="149" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">B2 首次有缺口进入 A3。已有冻结方案才可直接回到 B4。</text>
   <g id="B1">
     <rect x="47" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="15" fill="#1B3045">活跃行迹、签到、电台和任务领取</text>
+    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">活跃五档后查电台</text>
     <text x="172.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B1  ·  L3 / 2</text>
   </g>
   <g id="B2">
     <rect x="399" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实活跃与电台</text>
+    <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实活跃与奖励</text>
     <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B2  ·  事件</text>
   </g>
   <g id="B3">
@@ -60,12 +60,12 @@
   </g>
   <g id="B2@free">
     <rect x="47" y="496" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="172.0" y="534.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实活跃与电台</text>
+    <text x="172.0" y="534.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实活跃与奖励</text>
     <text x="172.0" y="563.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B2  ·  事件</text>
   </g>
   <g id="B1@again">
     <rect x="399" y="496" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="524.0" y="534.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="15" fill="#1B3045">活跃行迹、签到、电台和任务领取</text>
+    <text x="524.0" y="534.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">活跃五档后查电台</text>
     <text x="524.0" y="563.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B1  ·  L3 / 2</text>
   </g>
   <g id="D6@out">
@@ -107,38 +107,38 @@
   <text x="300" y="317" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已有方案</text>
   <rect x="24" y="612" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="644" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">行迹与电台</text>
-  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">电台与签到可各自返回活跃页。补充任务以新一帧活跃为准。</text>
+  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">优先领任务与宝箱，双帧核实活跃与五档再查电台。确认满级就跳过。</text>
   <g id="A2.world">
     <rect x="47" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">入场后大世界</text>
     <text x="172.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.world  ·  L2 / 3</text>
   </g>
-  <g id="B1.guide">
+  <g id="B1.events">
     <rect x="399" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="524.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">指南分类</text>
-    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.guide  ·  L2 / 3</text>
+    <text x="524.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">活动与签到</text>
+    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.events  ·  L2 / 3</text>
   </g>
-  <g id="B1.daily">
+  <g id="A2.world@r">
     <rect x="751" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="876.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">活跃行迹</text>
-    <text x="876.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.daily  ·  L3 / 2</text>
+    <text x="876.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">入场后大世界</text>
+    <text x="876.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.world  ·  L2 / 3</text>
+  </g>
+  <g id="B1.guide">
+    <rect x="1103" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">指南分类</text>
+    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.guide  ·  L2 / 3</text>
+  </g>
+  <g id="A2.world@back">
+    <rect x="399" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="874.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">入场后大世界</text>
+    <text x="524.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.world  ·  L2 / 3</text>
   </g>
   <g id="B1.pass">
-    <rect x="1103" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="1228.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">电台任务</text>
-    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.pass  ·  L2 / 3</text>
-  </g>
-  <g id="B1.daily@r">
-    <rect x="399" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="524.0" y="874.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">活跃行迹</text>
-    <text x="524.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.daily  ·  L3 / 2</text>
-  </g>
-  <g id="B1.events">
     <rect x="751" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="876.0" y="874.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">活动与签到</text>
-    <text x="876.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.events  ·  L2 / 3</text>
+    <text x="876.0" y="874.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">电台任务</text>
+    <text x="876.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.pass  ·  L2 / 3</text>
   </g>
-  <g id="B1.daily@back">
+  <g id="B1.daily">
     <rect x="1103" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="1228.0" y="874.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">活跃行迹</text>
     <text x="1228.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.daily  ·  L3 / 2</text>
@@ -147,17 +147,19 @@
   <polygon points="399.0,725.0 386.0,731.0 386.0,719.0" fill="#48647A" />
   <polyline points="649.0,725.0 751.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="751.0,725.0 738.0,731.0 738.0,719.0" fill="#48647A" />
+  <text x="700.0" y="714.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">返回</text>
   <polyline points="1001.0,725.0 1103.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1103.0,725.0 1090.0,731.0 1090.0,719.0" fill="#48647A" />
   <polyline points="1228.0,768.0 1228.0,836.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1228.0,836.0 1234.0,823.0 1222.0,823.0" fill="#48647A" />
-  <polyline points="876.0,768.0 876.0,836.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="876.0,836.0 882.0,823.0 870.0,823.0" fill="#48647A" />
+  <polyline points="1103.0,879.0 1001.0,879.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1001.0,879.0 1014.0,873.0 1014.0,885.0" fill="#48647A" />
+  <text x="1052.0" y="868.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">满五档</text>
   <polyline points="751.0,879.0 649.0,879.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="649.0,879.0 662.0,873.0 662.0,885.0" fill="#48647A" />
   <rect x="24" y="952" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="984" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">退出前 · 培养档案</text>
-  <text x="1350" y="983" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">复查电台后只返回一次，核实大世界再进指南。此段仍待连续实机验证。</text>
+  <text x="1350" y="983" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">电台若退到终端，先退出终端。核实大世界再进指南，仍待连续实机验证。</text>
   <g id="B1.pass@exit">
     <rect x="47" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">电台任务</text>

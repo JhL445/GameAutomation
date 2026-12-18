@@ -35,7 +35,7 @@
   </g>
   <g id="C5@out">
     <rect x="1103" y="188" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
-    <text x="1228.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="19" fill="#1B3045">校验结算、扣费及本轮掉落</text>
+    <text x="1228.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实扣费与掉落范围</text>
     <text x="1228.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">C5  ·  L3 / 2</text>
   </g>
   <g id="C3">

@@ -76,6 +76,18 @@ def _loading(frame):
     )
 
 
+async def _resumed_entry(reader):
+    prompt = await reader.lines("entry_resumed", (800, 790, 1130, 875))
+    if (
+        len(prompt) == 1
+        and compact(prompt[0].text) == "开始游戏"
+        and await reader.text("resumed_settings", (1760, 175, 1900, 230)) == "设置"
+        and "星穹列车" in await reader.text("resumed_server", (780, 875, 1140, 946))
+    ):
+        return prompt
+    return []
+
+
 def _badge(frame, x, y):
     """Require a red marker with a white interior near the tile's corner."""
     import cv2
@@ -171,6 +183,63 @@ async def _world(reader: Reader):
             )
 
 
+def field_icons(pixels):
+    """Independent HUD regions, in the same normalized client space as OCR."""
+
+    def icon(x, y, w, h, light, shadow=0.08):
+        rgb = pixels[y : y + h, x : x + w, :3]
+        return (rgb.min(axis=2) > 204).mean() >= light and (rgb.max(axis=2) < 90).mean() >= shadow
+
+    return {
+        "phone": icon(27, 50, 32, 46, 0.32),
+        "guide": icon(1482, 25, 60, 57, 0.21),
+        "menu": icon(1580, 29, 39, 39, 0.29),
+        "chat": icon(28, 948, 43, 43, 0.24, 0.05),
+    }
+
+
+async def field_scene(reader, brief):
+    """Non-combat areas can hide the party/status panel. Map text is optional."""
+    out = reader.result
+    icons = field_icons(out.frame.pixels)
+    if not (icons["chat"] and icons["phone"] and (icons["guide"] or icons["menu"])):
+        return False
+    text = await reader.text("chat_key", (68, 949, 172, 1004), scale=3, invert=True)
+    reader.note("field_icons", method="multi_region_contrast", **icons)
+    if text != "Enter":
+        # A separate signal for a scoped external re-location, never sufficient alone.
+        if all(icons.values()) and not brief:
+            out.facts["world_hint"] = "four_hud_icons"
+        return False
+    out.scene = "WORLD"
+    out.facts["world_hud"] = True
+    area = await reader.text("field_area", (55, 6, 190, 43), scale=3, invert=True)
+    if re.fullmatch(r"[\u4e00-\u9fffA-Za-z0-9·]{2,12}", area):
+        out.facts["area"] = area
+    if not brief:
+        await _world(reader)
+    return True
+
+
+async def train_supply(reader):
+    """Recognize an already active login benefit, never a store or renewal page."""
+    title = await reader.text("supply.title", (849, 43, 1071, 163))
+    match = re.fullmatch(r"列车补给剩余:([1-9][0-9]{0,2})天", title)
+    if not match:
+        return False
+    out = reader.result
+    out.scene = "TRAIN_SUPPLY"
+    out.facts["supply_days"] = int(match[1])
+    box = (824, 894, 1104, 969)
+    text = await reader.text("supply.today", box)
+    verify = await reader.text("supply.verify", (854, 901, 1076, 958), scale=3, invert=True)
+    if text == verify == "点击领取今日补给":
+        out.elements.append({"id": "supply_today", "box_client": box, "label": text})
+    else:
+        out.issues.append("supply_prompt_unverified")
+    return True
+
+
 async def extract(reader: Reader, *, brief=False):
     result = reader.result
     if not brief and await interruption(reader):
@@ -193,7 +262,13 @@ async def extract(reader: Reader, *, brief=False):
     daily = guide and await reader.text("guide_tab", DAILY) == "每日实训"
     prompt = await reader.lines("entry", ENTRY)
     entry = len(prompt) == 1 and compact(prompt[0].text) == "点击进入"
-    if sum((world, menu, guide, entry)) > 1 or (world and ("背包" in row or assignments == "委托")):
+    resumed_prompt = await _resumed_entry(reader) if not entry else []
+    resumed_entry = bool(resumed_prompt)
+    if (
+        sum((world, menu, guide, entry)) > 1
+        or (resumed_entry and (world or menu or guide or entry))
+        or (world and ("背包" in row or assignments == "委托"))
+    ):
         result.issues.append("conflicting_anchors")
     elif menu:
         result.scene = "PHONE"
@@ -212,6 +287,11 @@ async def extract(reader: Reader, *, brief=False):
     ):
         result.scene = "ENTRY"
         result.elements.append(dict(id="enter", label="点击进入", box_client=prompt[0].box_client))
+    elif resumed_entry:
+        result.scene = "ENTRY"
+        result.elements.append(
+            dict(id="enter", label="开始游戏", box_client=resumed_prompt[0].box_client)
+        )
     elif (
         not (entry or guide)
         and await reader.text("update_check", UPDATE_CHECK) == "正在检查数据更新"
@@ -233,6 +313,12 @@ async def extract(reader: Reader, *, brief=False):
         or await progress_panel(reader, brief)
         or await additional_panel(reader, brief)
     ):
+        if not guide and not brief and await train_supply(reader):
+            return
+        if not (brief or guide or entry or menu or result.issues) and await field_scene(
+            reader, brief
+        ):
+            return
         result.issues.append("unsupported_guide_tab" if guide else "insufficient_anchors")
     if not brief and reader.guide is not None:
         await navigation(reader)

@@ -1,5 +1,7 @@
 # Windows 接口与运行指南
 
+[状态恢复](IA-Recovery.md)和[可选 Terra 适配器](Terra.md)由 IA 管理。视觉接口仍只提供画面，控制接口只执行本地核准的一步。恢复必须取得新帧，外部答复不能直接触发输入。
+
 [组件台账](Components.md) · [视觉处理](Visual-Processing.md) · [运行与隐私](../SECURITY.md)
 
 Ext. Intf. 由 03 和 04 构成。下表保留与其他模块协作时使用的接口编号。GUI、命令行和任务程序共用同一套窗口、采集和控制代码。

@@ -42,11 +42,20 @@ def tab_balance(model, image, counter):
         region = cv2.cvtColor(enhanced, cv2.COLOR_GRAY2BGR)
         return counter.read(region, (0, 0, 57, 17), r"([0-9]{1,3})/200")
     if model.game == "wuthering" and model.match(image, "LILY", 0.91):
-        return counter.read(image, (652, 19, 727, 45), r"([0-9]{1,3})/240")
+        value = counter.read(image, (652, 19, 727, 45), r"([0-9]{1,3})/240")
+        if value is None:
+            # At the cap this client omits /240.  Do not mistake the denominator
+            # of an unreadable fraction for the balance: its left side must be empty.
+            import cv2
+
+            candidate = counter.read(image, (652, 19, 727, 45), r"([0-9]{1,3})")
+            left = cv2.cvtColor(patch(image, (652, 23, 680, 42)), cv2.COLOR_BGR2GRAY)
+            value = 240 if candidate == 240 and int((left > 200).sum()) == 0 else None
+        return value if type(value) is int and 0 <= value <= 240 else None
     return None
 
 
-def read_balance(p, owner, model, folder):
+def read_balance(p, owner, model, folder, *, supervisor=None, settling=False):
     """Open only the reviewed tab, require stable OCR and return to the daily page."""
     agent, _, _, maximum = _route(p, model)
     counter = Counter()
@@ -64,13 +73,17 @@ def read_balance(p, owner, model, folder):
             return "DAILY", agent.TARGET[1][1] if index == 0 else None, model.daily(im)
         return None
 
-    traverse(p, owner, model, [("DAILY", None)] * 3, Path(folder), decide=check)
+    route = [("DAILY", None), ("BALANCE", None), ("DAILY", None)]
+    kwargs = dict(supervisor=supervisor, settling=settling) if supervisor else {}
+    traverse(p, owner, model, route, Path(folder), decide=check, **kwargs)
     if balance is None:
         raise LaunchError("UNVERIFIED", "未核实普通体力余额")
     return balance
 
 
-def run_one(p, owner, model, folder, *, stage, balance, cost=40, multiplier=1, guard=None):
+def run_one(
+    p, owner, model, folder, *, stage, balance, cost=40, multiplier=1, guard=None, supervisor=None
+):
     """One attempt per directory. Return only independently verified settlements."""
     agent, level, currency, maximum = _route(p, model)
     expected_stage, difficulty, opener = field_match.STAGES[p.game, level]
@@ -90,7 +103,8 @@ def run_one(p, owner, model, folder, *, stage, balance, cost=40, multiplier=1, g
 
     # This independently rules out an already completed day. Only the caller's
     # task-level observations can authorize an unfinished one.
-    frame = traverse(p, owner, model, (("DAILY", None),), folder / "check")
+    options = dict(supervisor=supervisor) if supervisor and p.game == "wuthering" else {}
+    frame = traverse(p, owner, model, (("DAILY", None),), folder / "check", **options)
     if model.daily(frame.pixels).get("complete") is True:
         raise LaunchError("DAILY_COMPLETE", "已确认当日完成，无需开本")
     if p.game == "wuthering":
@@ -100,6 +114,7 @@ def run_one(p, owner, model, folder, *, stage, balance, cost=40, multiplier=1, g
             model,
             (("DAILY", agent.TARGET[1][1]), ("TARGET", None)),
             folder / "target",
+            **options,
         )
 
     # trial checks the actual level, roster and opener before combat, and
@@ -113,6 +128,7 @@ def run_one(p, owner, model, folder, *, stage, balance, cost=40, multiplier=1, g
         folder / "one",
         expected_balance=balance,
         guard=guard,
+        **options,
         **({"multiplier": multiplier} if multiplier == 2 else {}),
     )
     if (
@@ -121,7 +137,13 @@ def run_one(p, owner, model, folder, *, stage, balance, cost=40, multiplier=1, g
         or result.get("multiplier", 1) != multiplier
     ):
         raise LaunchError("UNVERIFIED", "未核实本场领奖，禁止自动重试")
-    after = read_balance(p, owner, model, folder / "after_balance")
+    after = read_balance(
+        p,
+        owner,
+        model,
+        folder / "after_balance",
+        **(dict(**options, settling=True) if options else {}),
+    )
     paid_from = result.get("payment_balance", balance)
     if paid_from != balance and not (p.game == "wuthering" and payment_matches(balance, paid_from)):
         raise LaunchError("UNVERIFIED_SETTLEMENT", "支付前余额来源不明")

@@ -118,7 +118,29 @@ class Wuthering(Templates):
             target = self.target(image)
             # Inventory changes after each claim. Verify the material family,
             # target, denominator and entry instead of freezing the numerator.
-            return bool(target and super().match(image, "ASH_MATERIAL", 0.96))
+            if not target:
+                return False
+            if super().match(image, "ASH_MATERIAL", 0.96):
+                return True
+            # The gold icon can vary slightly with inventory/animation. Preserve
+            # the other three independent anchors and verify the required count.
+            import cv2
+
+            anchors = self.templates["ASH_MATERIAL"]
+            scores = [
+                float(cv2.matchTemplate(patch(image, rect), ref, cv2.TM_CCOEFF_NORMED)[0, 0])
+                for rect, ref in anchors
+            ]
+            if scores[0] < 0.95 or min(scores[1:]) < 0.96:
+                return False
+            from .resource import Counter
+
+            if not hasattr(self, "_target_counter"):
+                self._target_counter = Counter()
+            return (
+                self._target_counter.read(image, (728, 152, 758, 169), r"([0-9]{1,3})/46")
+                is not None
+            )
         if key == "GUIDE" and super().match(image, "PAGE", threshold):
             return True
         return super().match(image, key, threshold)
@@ -216,3 +238,19 @@ class Wuthering(Templates):
             if slot and self.match(im, "HUD", 0.65):
                 return "FIGHT", slot
         return None, slot
+
+    def remaining_enemy(self, im):
+        """Only on a combat timeout. Do not run OCR in the reflex loop."""
+        import asyncio
+        import re
+        from types import SimpleNamespace
+        from ..visual import WindowsOCR
+
+        if not hasattr(self, "_combat_text"):
+            self._combat_text = WindowsOCR()
+        box = (25, 244, 293, 317)
+        roi = SimpleNamespace(pixels=im[244:317, 25:293, :3], rect=box)
+        lines = asyncio.run(self._combat_text.read(roi, scale=2))
+        text = "".join("".join(line.text.split()) for line in lines)
+        match = re.fullmatch(r"限时击败敌人[：:]([0-4])/4", text)
+        return 4 - int(match[1]) if match else None

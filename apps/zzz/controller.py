@@ -6,7 +6,7 @@ def reward_source(actions):
     claims = [row for row in actions if row.get("scene") == "DAILY_FULL"]
     if not claims:
         return "already_claimed"
-    if any(row.get("result") == "DAILY_REWARD" for row in claims):
+    if any(row.get("result") in {"DAILY_REWARD", "DONE"} for row in claims):
         return "claimed_this_run"
     return "verified"
 

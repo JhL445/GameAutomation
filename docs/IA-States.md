@@ -1,5 +1,7 @@
 # 本地 IA 分层状态机
 
+[状态自检与恢复](IA-Recovery.md)区分画面定位、业务节点、无进展计时和外部恢复。星铁和鸣潮的 01、06 子图及绝区零的 01、04 子图展示各自的入场检查和 Terra 分支。
+
 [星铁](#星铁) · [鸣潮](#鸣潮) · [绝区零](#绝区零) · [全部节点和条件](IA-Nodes.md) · [历史图与验证范围](#历史图与验证范围)
 
 **完整任务的共同约定**　先从同一档案取上轮培养快照，启动时并行发出一次请求。首次选本时读取答复，本轮后续批次复用已核实方案。退出前独立刷新下轮快照。见[规划与 Monitor](Growth-Monitor.md)和[同帧升档对照](VP-IA-Regression.md)。
@@ -14,7 +16,7 @@
 
 ## 星铁
 
-01 在启动时并行规划。02 核实签到、实训与勋礼，确认有缺口才进入 03。04 核实支援位并等待自动战斗，05 逐件回读遗器标记。返回 02 后依据实际进度判断是否继续。退出前交叉核对培养目标、面板和六件装备。06 处理异常。
+01 在启动时并行规划。02 检查签到、实训任务和档位，有实训缺口才进入 03。确认 500 活跃和五档已领后再查勋礼。04 核实支援位并等待自动战斗，05 逐件回读遗器标记。返回 02 后依据实际进度判断是否继续。退出前交叉核对培养目标、面板和六件装备。06 处理异常。
 
 [放大 SVG](hsm/StarRail-00.svg) · [PNG](hsm/StarRail-00.png) · [编辑 draw.io](hsm/StarRail-00.drawio) · [节点表](IA-Nodes.md#星铁) · [原任务流程](StarRail-Control-Flow.md)
 
@@ -66,11 +68,11 @@
 </details>
 
 <details>
-<summary>06　本地复核与停止</summary>
+<summary>06　状态自检与 Terra 恢复</summary>
 
 [放大 SVG](hsm/StarRail-06.svg) · [PNG](hsm/StarRail-06.png) · [编辑 draw.io](hsm/StarRail-06.drawio)
 
-![星铁 · 本地复核与停止](hsm/StarRail-06.png)
+![星铁 · 状态自检与 Terra 恢复](hsm/StarRail-06.png)
 
 </details>
 
@@ -128,17 +130,17 @@
 </details>
 
 <details>
-<summary>06　本地复核与停止</summary>
+<summary>06　状态自检与 Terra 恢复</summary>
 
 [放大 SVG](hsm/Wuthering-06.svg) · [PNG](hsm/Wuthering-06.png) · [编辑 draw.io](hsm/Wuthering-06.drawio)
 
-![鸣潮 · 本地复核与停止](hsm/Wuthering-06.png)
+![鸣潮 · 状态自检与 Terra 恢复](hsm/Wuthering-06.png)
 
 </details>
 
 ## 绝区零
 
-[完整任务](ZZZ-Campaign.md)先执行 01 日常，同时从 Monitor 读取上次培养档案并请求一次外部决策。四档已领且没有未决奖励时核对电量，第二阶段按冻结的方案分派 02 素材或 03 驱动盘。预算不足、结算完成时转向 F2 档案更新。04 处理异常。仅日常入口不清电。
+[完整任务](ZZZ-Campaign.md)先执行 01 免费日常，预算允许时同时从 Monitor 读取上次培养档案并请求一次规划。400 活跃、四档已领且没有未决奖励时先保存每日完成记录，再核实电量。第二阶段按冻结的方案分派 02 素材或 03 驱动盘。预算不足、入场前电量读不清或批次结束时转向 F2 档案更新。04 处理异常。仅日常入口不清电。见[本地恢复回归](ZZZ-IA-Replay.md#local-recovery)。
 
 [放大 SVG](hsm/ZZZ-00.svg) · [PNG](hsm/ZZZ-00.png) · [编辑 draw.io](hsm/ZZZ-00.drawio) · [节点表](IA-Nodes.md#绝区零) · [原任务流程](ZZZ-Control-Flow.md)
 
@@ -172,11 +174,11 @@
 </details>
 
 <details>
-<summary>04　本地复核与停止</summary>
+<summary>04　状态自检与 Terra 恢复</summary>
 
 [放大 SVG](hsm/ZZZ-04.svg) · [PNG](hsm/ZZZ-04.png) · [编辑 draw.io](hsm/ZZZ-04.drawio)
 
-![绝区零 · 本地复核与停止](hsm/ZZZ-04.png)
+![绝区零 · 状态自检与 Terra 恢复](hsm/ZZZ-04.png)
 
 </details>
 

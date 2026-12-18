@@ -273,8 +273,10 @@ class ZZZNodeTests(TestCase):
                 self.assertIn(b, p.views[a].edges)
         daily, links = chart("ZZZ")
         self.assertEqual(set(daily.values()), DAILY.keys())
-        # The older daily diagram omits the optional combat tab detour.
-        detour = {("WORLD", "F2_COMBAT")} | {("F2_COMBAT", b) for a, b in links if a == "WORLD"}
+        # V2 allows a delayed monthly, the F2 detour and a missed reward animation.
+        detour = {("WORLD", "F2_COMBAT"), ("WORLD", "MONTHLY"), ("DAILY_FULL", "DONE")} | {
+            ("F2_COMBAT", b) for a, b in links if a == "WORLD"
+        }
         self.assertEqual(
             links | detour,
             {

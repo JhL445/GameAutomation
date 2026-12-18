@@ -47,10 +47,23 @@ def next_step(s):
     if type(n) is not int or not 0 <= n <= 5:
         return "inspect_activity"
     if n == 5:
-        return "finish" if s.get("complete") is True else "inspect_activity"
+        return (
+            "finish"
+            if s.get("complete") is True
+            and type(s.get("activity")) is int
+            and s["activity"] >= 100
+            and s.get("claimable") is False
+            else "inspect_activity"
+        )
     a = s.get("activity")
     if type(a) is not int or a < 0:
         return "inspect_activity"
+    if (
+        a < 100
+        and s.get("task_ready") is True
+        and s.get("ready_task") in ("liberation", "waveplate")
+    ):
+        return "claim_activity"
     if s.get("claimable") is True:
         return "claim_tiers"
     if s.get("task_ready") is True:

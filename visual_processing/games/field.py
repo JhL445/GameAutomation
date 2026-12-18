@@ -52,7 +52,7 @@ class Templates:
         return minimum
 
     def match(self, image, key, threshold=0.87):
-        if getattr(self, "game", None) in ("wuthering", "zzz"):
+        if getattr(self, "game", None) in ("wuthering", "zzz", "genshin", "nte"):
             return self.accepted_score(image, key, threshold) >= threshold
         return self.score(image, key) >= threshold
 

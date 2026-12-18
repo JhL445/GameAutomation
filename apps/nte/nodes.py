@@ -1,0 +1,221 @@
+"""NTE. Check login, rewards, paid batches and pass tasks independently."""
+
+from apps.action_nodes import recovery_tasks, screens
+from apps.node_control import (
+    CONTINUOUS,
+    DETAIL,
+    EVENT,
+    FIGHT,
+    LOAD,
+    MENU,
+    PERIODIC,
+    READ,
+    STOP,
+    TRACK,
+    VERIFY,
+    WORLD,
+    Profile,
+    Recovery,
+    task,
+)
+
+from . import vision_policy as policy
+
+NETWORK = Recovery("登录中连续重连满 60 秒才评估重启", 3, 2, 120, 60)
+MARKER = Recovery("停走等遮挡消失，再核对方向", 3, 0.6, 8, 3)
+TASKS = {
+    "A1": task("核对版本与实例", ready="login"),
+    "login": task("入场与月卡", MENU, mode=PERIODIC, recovery=LOAD, stable="world", reconnect="D1"),
+    "world": task("世界与活动检查", MENU, checked="daily"),
+    "daily": task("每日进度与领取", MENU, shortfall="plan", claimable="boxes", verified="pass"),
+    "plan": task("目标与关卡", DETAIL, selected="entry"),
+    "entry": task("关卡与普通体力", DETAIL, shortfall="supply", authorized="combat"),
+    "supply": task("备用或道具", DETAIL, recovery=VERIFY, reconciled="entry"),
+    "combat": task("队伍与战斗", policy.COMBAT, mode=CONTINUOUS, recovery=FIGHT, cleared="seek"),
+    "seek": task("纪念品定位", policy.SEEK, mode=CONTINUOUS, recovery=MARKER, prompt="pay"),
+    "pay": task(
+        "倍率与实际扣费",
+        DETAIL,
+        recovery=VERIFY,
+        new_items="drops",
+        settled="daily",
+        next_batch="entry",
+    ),
+    "drops": task("复核本批新卡带", DETAIL, recovery=VERIFY, checked="daily", next_batch="entry"),
+    "boxes": task("积分与五档", MENU, recovery=VERIFY, changed="daily"),
+    "pass": task("赏令任务核验", DETAIL, checked="done"),
+    "done": task("归档每日证据"),
+    **recovery_tasks(restart=True),
+}
+VIEWS = screens(
+    {
+        "login.ENTRY": ("登录界面", MENU, "MONTHLY WORLD DOOR", PERIODIC, LOAD),
+        "login.MONTHLY": ("月卡", MENU, "MONTHLY_RECEIPT WORLD", EVENT, VERIFY),
+        "login.MONTHLY_RECEIPT": ("月卡到账", MENU, "WORLD DOOR", EVENT, VERIFY),
+        "world.WORLD": (
+            "世界界面",
+            MENU,
+            "PHONE INDEX PASS LOGIN_TASK DAILY20 DAILY_DONE DOOR",
+            PERIODIC,
+            WORLD,
+        ),
+        "world.PHONE": (
+            "手机",
+            MENU,
+            "GIFTS_DONE EVENT_UNKNOWN WORLD DOOR",
+            EVENT,
+            READ,
+        ),
+        "world.GIFTS_DONE": ("签到已领", MENU, "PHONE", EVENT, READ),
+        "world.EVENT_UNKNOWN": ("活动待确认", MENU, "PHONE", EVENT, READ),
+        "daily.PASS": (
+            "赏令入口",
+            MENU,
+            "TASKS_READY TASKS_OPEN TASKS_RETURN TASKS_FINAL PASS_DONE",
+            EVENT,
+            READ,
+        ),
+        "daily.TASKS_READY": ("初始任务可领取", MENU, "TASKS_OPEN", EVENT, VERIFY),
+        "daily.TASKS_OPEN": (
+            "每日任务入口",
+            MENU,
+            "LOGIN_TASK DAILY20 TASKS_EARNED",
+            EVENT,
+            READ,
+        ),
+        "daily.LOGIN_TASK": (
+            "登录积分",
+            MENU,
+            "DAILY20 TARGET TOTAL UNKNOWN_TARGET",
+            EVENT,
+            VERIFY,
+        ),
+        "daily.DAILY20": (
+            "活跃缺口",
+            MENU,
+            "MATERIALS TARGET TOTAL UNKNOWN_TARGET",
+            EVENT,
+            READ,
+        ),
+        "daily.TASKS_RETURN": (
+            "返回检查任务",
+            MENU,
+            "TASKS_EARNED BOXES DAILY_DONE",
+            EVENT,
+            READ,
+        ),
+        "boxes.TASKS_EARNED": ("领取任务积分", MENU, "BOXES", EVENT, VERIFY),
+        "boxes.BOXES": ("五档可领取", MENU, "PRIZES DAILY_DONE", EVENT, VERIFY),
+        "boxes.PRIZES": ("奖励动画", MENU, "DAILY_DONE", PERIODIC, VERIFY),
+        "daily.DAILY_DONE": (
+            "满活跃与五档已领",
+            DETAIL,
+            "TASKS_FINAL PASS_DONE TARGET TOTAL UNKNOWN_TARGET WORLD",
+            EVENT,
+            VERIFY,
+        ),
+        "pass.TASKS_FINAL": ("领取赏令任务", MENU, "PASS_DONE", EVENT, VERIFY),
+        "pass.PASS_DONE": ("赏令已核实", DETAIL, "WORLD DOOR", EVENT, VERIFY),
+        "plan.INDEX": (
+            "指南首页",
+            MENU,
+            "TARGET TOTAL UNKNOWN_TARGET DAILY_DONE",
+            EVENT,
+            READ,
+        ),
+        "plan.TARGET": ("培养目标", MENU, "TOTAL", EVENT, READ),
+        "plan.TOTAL": ("材料需求", DETAIL, "OLIVE TAPE WORLD DOOR", EVENT, READ),
+        "plan.UNKNOWN_TARGET": ("目标待核", MENU, "WORLD DOOR", EVENT, READ),
+        "plan.OLIVE": ("材料来源", MENU, "DOVE", EVENT, LOAD),
+        "plan.TAPE": ("卡带来源", MENU, "CLOCK", EVENT, LOAD),
+        "plan.MATERIALS": ("资源列表", MENU, "MAP", EVENT, READ),
+        "entry.MAP": ("传送", MENU, "ARRIVED DOOR", PERIODIC, LOAD),
+        "entry.ARRIVED": ("靠近入口", MENU, "DOOR", PERIODIC, TRACK),
+        "entry.DOOR": (
+            "交互入口",
+            MENU,
+            "BOOK COIN PASS PHONE INDEX DAILY_DONE WORLD",
+            EVENT,
+            READ,
+        ),
+        "entry.BOOK": ("副本列表", MENU, "COIN", EVENT, READ),
+        **{
+            "entry." + scene: (title, DETAIL, "RESERVE VIAL FIGHT", EVENT, LOAD)
+            for scene, title in [
+                ("COIN", "资源关卡"),
+                ("DOVE", "材料关卡"),
+                ("CLOCK", "卡带关卡"),
+            ]
+        },
+        "supply.RESERVE": (
+            "备用体力",
+            DETAIL,
+            "VIAL RESTORED COIN DOVE CLOCK",
+            EVENT,
+            VERIFY,
+        ),
+        "supply.VIAL": (
+            "体力道具",
+            DETAIL,
+            "RESERVE RESTORED COIN DOVE CLOCK",
+            EVENT,
+            VERIFY,
+        ),
+        "supply.RESTORED": ("补充待对账", MENU, "COIN DOVE CLOCK", EVENT, VERIFY),
+        "combat.FIGHT": (
+            "战斗与槽位",
+            policy.COMBAT,
+            "VICTORY LOOT",
+            CONTINUOUS,
+            FIGHT,
+        ),
+        "seek.VICTORY": ("通关与方向标", policy.SEEK, "LOOT", CONTINUOUS, MARKER),
+        "seek.LOOT": ("纪念品交互", policy.SEEK, "PAY", EVENT, VERIFY),
+        "pay.PAY": (
+            "核对领取倍率",
+            DETAIL,
+            "SINGLE DOUBLE DOVE40 DOVE80 DROPS",
+            EVENT,
+            VERIFY,
+        ),
+        **{
+            "pay." + scene: (title, DETAIL, "FIGHT WORLD DOOR", EVENT, VERIFY)
+            for scene, title in [
+                ("SINGLE", "资源单倍"),
+                ("DOUBLE", "资源双倍"),
+                ("DOVE40", "材料单倍"),
+                ("DOVE80", "材料双倍"),
+            ]
+        },
+        "pay.DROPS": ("卡带结算", DETAIL, "DETAIL FIGHT WORLD DOOR", EVENT, VERIFY),
+        "drops.DETAIL": ("卡带与标记", DETAIL, "DROPS", EVENT, VERIFY),
+        "D1.RECONNECT": (
+            "网络重连",
+            MENU,
+            "ENTRY MONTHLY WORLD DOOR",
+            PERIODIC,
+            NETWORK,
+        ),
+        "D4.FULL": ("背包已满", MENU, "", EVENT, STOP),
+    }
+)
+BY_SCENE = {key.split(".")[1]: key for key in VIEWS}
+
+
+def classify(o, facts, prior):
+    if o.scene == "LOOT" and facts.get("interaction_prompt") is not True:
+        return None
+    return BY_SCENE.get(o.scene)
+
+
+def watch(o, d, prior):
+    if (
+        o.scene == "VICTORY"
+        and d.reason == "marker_occluded"
+        and o.confidence.scene == "high"
+        and not o.confidence.reasons
+    ):
+        return "seek.VICTORY"
+
+
+PROFILE = Profile(policy, TASKS, VIEWS, classify, watch)

@@ -40,7 +40,7 @@ IMAGES.update(
 # Only deterministic diagrams emitted by scripts.render_hsm belong here.
 IMAGES.update(
     f"docs/hsm/{game}-{index:02}.png"
-    for game, last in (("StarRail", 6), ("Wuthering", 6), ("ZZZ", 4))
+    for game, last in (("StarRail", 6), ("Wuthering", 6), ("ZZZ", 4), ("Genshin", 3), ("NTE", 3))
     for index in range(last + 1)
 )
 SENSITIVE = re.compile(

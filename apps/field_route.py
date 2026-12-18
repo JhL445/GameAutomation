@@ -47,6 +47,16 @@ def traverse(
             previous_ns = None
             world_since = None
             window = f = None
+            guide = None
+            if (
+                p.game == "genshin"
+                and scene == "BOOK"
+                and receipt
+                and receipt.action == "field_guide"
+            ):
+                from apps.genshin.controller import GuideRecovery
+
+                guide = GuideRecovery()
             if supervisor:
                 from apps.wuthering.supervision import claim_scope
 
@@ -111,6 +121,21 @@ def traverse(
                     ok = value is not None
                 else:
                     ok = model.match(f.pixels, scene, 0.82)
+                if guide:
+                    status = guide.check(f, ok, model.match(f.pixels, "WORLD", 0.82))
+                    ok = status == "book"
+                    if status in ("reread", "review"):
+                        trace.append(
+                            "recheck",
+                            node="daily.BOOK",
+                            reason="world_after_guide",
+                            attempt=guide.checks,
+                            status=status,
+                        )
+                    if status == "review":
+                        raise LaunchError(
+                            "GUIDE_NOT_OPEN", "手册未打开，保留当前进度，未重复发送 F1"
+                        )
                 if combat and ok:
                     if (p.game, scene) in field_match.STAGES:
                         value = field_match.stage(model, f.pixels)

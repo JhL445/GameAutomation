@@ -4,7 +4,7 @@
 
 ## 分级观测
 
-星铁、鸣潮与绝区零已接入 [VP v2](Visual-Levels.md)。适配器返回场景、读数、坐标和证据质量。[各游戏 IA](Local-Control.md)结合当前任务与历史选择观测档位与频率。原神和异环沿用专用读图路径。
+五款游戏已接入 [VP v2](Visual-Levels.md)。适配器返回场景、读数、坐标和证据质量。[各游戏 IA](Local-Control.md)结合当前任务与历史选择观测档位与频率。[原神与异环](Field-Nodes.md)保留各自的读取规则和字段。
 
 [持续读图](Visual-Stream.md) · [置信度与 OOD](Visual-Quality.md) · [字段可用性与本地复核](Visual-Handlers.md) · [实机联测](Visual-Live.md) · [状态机](IA-States.md)
 

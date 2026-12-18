@@ -56,6 +56,11 @@ class LivePort:
             raise Review("version_changed")
         self.reader = FieldTasks(self.model)
         self.steps = Steps(root, game, self.model.version)
+        if game == "genshin":
+            from visual_processing.processor import VisualProcessor
+
+            self.processor = VisualProcessor()
+            self.processor.prepare(game)
         if game == "wuthering":
             from visual_processing.games.wuthering_daily import MenuEvidence
 
@@ -95,6 +100,12 @@ class LivePort:
             self.game, self.advisor, reviews=self.external_reviews, check=self.guard
         )
         phase = owner.context.get("phase", "B1.daily")
+        gate = None
+        if self.game == "genshin":
+            from apps.paired_control import PairGate
+
+            gate = PairGate("genshin")
+            phase = "daily.DAILY"
         window = owner.window(phase)
         previous = frame = None
         scene_hint = "UNKNOWN"
@@ -166,22 +177,37 @@ class LivePort:
                 a, page, scene = previous
                 if (
                     (page, scene) == (label, name)
-                    and (
-                        self.game != "wuthering"
-                        or (a.session_id == frame.session_id and a.frame_id + 1 == frame.frame_id)
-                    )
+                    and a.session_id == frame.session_id
+                    and a.frame_id + 1 == frame.frame_id
                     and a.window.display_key == frame.window.display_key
                     and (0 < frame.captured_ns - a.captured_ns < 1_000_000_000)
                 ):
-                    facts = menu_pair(
-                        self.reader,
-                        self.steps,
-                        getattr(self, "menu_evidence", None),
-                        a.pixels,
-                        frame.pixels,
-                        label,
-                        scope,
-                    )
+                    if gate:
+                        import asyncio
+
+                        status = asyncio.run(gate.inspect(self.processor, (a, frame)))
+                        trace.append("node", node=gate.locator.current, status=status)
+                        if status in ("external_review", "blocked", "stop"):
+                            raise Review("unverified_genshin_page")
+                        if status != "verified":
+                            previous = None
+                            continue
+                        seen = gate.last.scene.lower()
+                        if seen in ("door", "interact"):
+                            seen = "world"
+                        facts = self.steps.merge(
+                            label, dict(self.reader._empty(seen), **gate.last.facts)
+                        )
+                    else:
+                        facts = menu_pair(
+                            self.reader,
+                            self.steps,
+                            getattr(self, "menu_evidence", None),
+                            a.pixels,
+                            frame.pixels,
+                            label,
+                            scope,
+                        )
                     if not facts or (
                         expected
                         and label != expected
@@ -250,7 +276,9 @@ class LivePort:
     def start(self):
         from ext_intf import FrameCapture
 
-        with FrameCapture(self.profile, reference_1080=True, fps=4) as cam:
+        with FrameCapture(
+            self.profile, reference_1080=True, fps=3 if self.game == "genshin" else 4
+        ) as cam:
             return self._observe(cam)[0]
 
     def training_target(self, last):
@@ -362,13 +390,10 @@ class LivePort:
                 guard=self.guard,
                 supervisor=vars(self).get("supervisor"),
             )
-            if self.game == "wuthering":
-                if vars(self).get("supervisor"):
-                    self.supervisor.context.update(phase="B1.daily", intent="verify_after_payment")
-                # run_one already re-read the balance and returned to the daily tab.
-                # Persist that settlement before the optional, more detailed OCR.
-                return dict(**result, ack=action, read_daily=True)
-            return dict(**result, ack=action, view=self.start())
+            if self.game == "wuthering" and vars(self).get("supervisor"):
+                self.supervisor.context.update(phase="B1.daily", intent="verify_after_payment")
+            # Persist a reconciled payment even if the daily tab is still animating.
+            return dict(**result, ack=action, read_daily=True)
         route = self.steps.routes.get((action, before.get("label")))
         if not route:
             if action == "open_signin":

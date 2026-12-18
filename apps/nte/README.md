@@ -1,5 +1,7 @@
 # 异环开发入口
 
+[主状态机](../../docs/IA-States.md#异环) · [观测和恢复](../../docs/Field-Nodes.md#异环) · [节点配置](nodes.py) · [分级识别](../../visual_processing/levels/nte.py)
+
 [开发状态](../../docs/Development.md#nte) · [任务图](../../docs/NTE-Control-Flow.md) · [保底策略](../../docs/Daily-Fallback.md)
 
 - [会话](session.py)负责登录过程、重连和目标窗口。[每日](agent.py)核实活跃、领奖和副本进度。

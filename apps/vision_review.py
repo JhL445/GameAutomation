@@ -68,6 +68,36 @@ def validate(labels, game):
             or labels["mark"] not in ("new", "discard", "lock", "uncertain")
         ):
             raise ValueError("invalid disc mark")
+    elif game in ("nte", "genshin"):
+        from apps.node_control import profile
+
+        scenes = {key.split(".")[1] for key in profile(game).views}
+        if labels["scene"] not in scenes | {"UNKNOWN"}:
+            raise ValueError("unknown game screen")
+        counters = (
+            {
+                "commission_rewards": ({"DAILY"}, 4),
+                "resin_progress": ({"DAILY"}, 120),
+                "resin_balance": ({"RESIN"}, 200),
+            }
+            if game == "genshin"
+            else {
+                "energy": (
+                    {"COIN", "CLOCK", "DOVE", "DROPS", "SINGLE", "DOUBLE", "DOVE40", "DOVE80"},
+                    360,
+                ),
+                "activity": ({"DAILY20", "DAILY_DONE"}, 100),
+                "boxes": ({"DAILY_DONE"}, 5),
+            }
+        )
+        allowed.update(counters)
+        for name, (views, limit) in counters.items():
+            if name in labels and (
+                labels["scene"] not in views
+                or type(labels[name]) is not int
+                or not 0 <= labels[name] <= limit
+            ):
+                raise ValueError("invalid reviewed counter")
     elif game == "wuthering":
         allowed.update(("activity", "active_slot", "marker_present"))
         if "activity" in labels and (
@@ -105,6 +135,8 @@ class ReviewInbox:
             "starrail",
             "wuthering",
             "zzz",
+            "genshin",
+            "nte",
         ):
             raise ValueError("unexpected source")
         ok, buf = cv2.imencode(".png", f.pixels, [cv2.IMWRITE_PNG_COMPRESSION, 1])

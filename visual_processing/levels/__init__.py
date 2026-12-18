@@ -15,7 +15,7 @@ from ..observation import Observation, Reader
 from .confidence import Confidence
 
 SCHEMA = "gameautomation.observation.v2"
-GAMES = {"starrail": ".starrail", "wuthering": ".wuthering", "zzz": ".zzz"}
+GAMES = {game: "." + game for game in ("starrail", "wuthering", "zzz", "genshin", "nte")}
 
 
 @dataclass

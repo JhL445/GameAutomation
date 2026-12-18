@@ -113,8 +113,24 @@ class VisualLevels(TestCase):
         self.assertIsNone(sample(5, 50, "other")["scene_changed"])
         self.assertLess(h.last["starrail"][5].size, 20000)
 
+    def test_genshin_public_banks_without_capture_archive(self):
+        frame = replace(
+            self.frame,
+            window=replace(self.frame.window, game="genshin"),
+            origin="REPLAY",
+            input_ready=False,
+        )
+        result = asyncio.run(self.p.process(frame, level="L2"))
+        self.assertEqual(result.as_dict()["game_schema"], "genshin.observation.v2")
+        self.assertEqual(result.scene, "UNKNOWN")
+        self.assertIn("unrecognized_layout", result.confidence.reasons)
+
+    def test_nte_requires_site_calibration(self):
+        with self.assertRaisesRegex(ValueError, "unverified NTE reference"):
+            self.p.prepare("nte")
+
     def test_other_games_stay_on_existing_paths(self):
-        other = replace(self.frame, window=replace(self.frame.window, game="genshin"))
+        other = replace(self.frame, window=replace(self.frame.window, game="silverpalace"))
         with self.assertRaises(LaunchError) as ctx:
             asyncio.run(self.p.process(other, level="L1"))
         self.assertEqual(ctx.exception.code, "UNSUPPORTED_GAME")

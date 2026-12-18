@@ -11,6 +11,8 @@ GAMES = {
     "starrail": ("StarRail", "星铁"),
     "wuthering": ("Wuthering", "鸣潮"),
     "zzz": ("ZZZ", "绝区零"),
+    "genshin": ("Genshin", "原神"),
+    "nte": ("NTE", "异环"),
 }
 PALETTE = {
     "event": ("#E3F1FC", "#22587B"),
@@ -1075,13 +1077,18 @@ def zzz():
     recover("zzz")
 
 
-def render():
+def render(games=None):
     from PyQt5.QtGui import QFontDatabase, QGuiApplication
 
     app = QGuiApplication.instance() or QGuiApplication(["hsm"])
     if FONT not in QFontDatabase().families():
         raise RuntimeError(f"Missing font for Chinese labels: {FONT}")
-    for game in GAMES:
+    for game in games or GAMES:
+        if game in ("genshin", "nte"):
+            from scripts.render_field_hsm import draw
+
+            draw(Map, game)
+            continue
         master(game)
         if game == "zzz":
             zzz()

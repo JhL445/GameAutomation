@@ -178,12 +178,14 @@ class Journal:
                 history.append(dict(r["selection"], mode="production", pending=False, settled=True))
         return max(0, limit - spent), tuple(history)
 
-    def waveplate_guard(self, day):
+    def progress_guard(self, day):
         """A fresh process cannot reset the same day's no-progress allowance."""
         for report in reversed(self.log.values()):
             if report.get("day") == day and report.get("spent", 0):
                 return report.get("progress_guard")
         return None
+
+    waveplate_guard = progress_guard
 
     def save(self, report):
         report["run_id"] = self.run_id
@@ -304,12 +306,9 @@ def live(
                     local_only=getattr(args, "local_only", False),
                 )
                 startup = planning.starting()
+        ctx.update(progress_guard=journal.progress_guard(day))
         if game == "wuthering":
-            ctx.update(
-                double_claim=True,
-                prefer_echo=True,
-                progress_guard=journal.waveplate_guard(day),
-            )
+            ctx.update(double_claim=True, prefer_echo=True)
         if proposal:
             ctx["target"] = proposal["snapshot"]
         folder = DATASET / game / "daily" / journal.run_id

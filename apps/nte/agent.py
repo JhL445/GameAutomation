@@ -91,10 +91,21 @@ class Routine:
     """The port owns the screen and action receipts. No simulated progress on failure."""
 
     def __init__(self, port, report, stage=STAGE, *, plan=None):
+        from apps.node_control import Workflow
+
+        self.flow = Workflow("nte")
         self.port = port
         self.report = report
         self.plan = plan
         self.stage = plan.key if plan else stage
+
+    def advance(self, event):
+        self.report(node=self.flow.signal(event))
+
+    def begin_daily(self):
+        # Routine starts only after the port has handed off a stable world.
+        for event in ("ready", "stable", "checked"):
+            self.advance(event)
 
     def step(self, step):
         self.report(action=step.name, pending=step.name if step.claim else None)
@@ -104,10 +115,23 @@ class Routine:
 
     def challenge(self, book="COIN", *, costs=COSTS):
         require(costs == COSTS or (book == "DOVE" and costs == (40,)), "BAD_BUDGET")
+        if self.flow.current == "A1":
+            # Standalone single-stage trials have no daily or login evidence.
+            self.flow.current = "entry"
+        else:
+            self.advance("shortfall")
+            self.advance("selected")
         if self.plan:
             from .refill import refill
 
-            before = refill(self.port, book, sum(costs), self.report)
+            def on_supply(**changes):
+                if changes.get("pending") == "refill" and self.flow.current == "entry":
+                    self.advance("shortfall")
+                if "stock_after" in changes and self.flow.current == "supply":
+                    self.advance("reconciled")
+                self.report(**changes)
+
+            before = refill(self.port, book, sum(costs), on_supply)
             self.port.s.vision.use_stage(book)
         else:
             before = self.port.balance(book)
@@ -117,9 +141,13 @@ class Routine:
         entry = ROUTE["COIN"]
         spent = 0
         for batch, cost in enumerate(costs, 1):
+            self.advance("authorized")
             self.step(entry)
             self.report(action="fight")
             require(self.port.battle(*self.stage) == "PAY", "NO_REWARD_DIALOG")
+            # The battle port returns only after victory and souvenir interaction.
+            self.advance("cleared")
+            self.advance("prompt")
             reward = "DOUBLE" if cost == 80 else "SINGLE"
             expected = {"COIN": reward, "DOVE": f"DOVE{cost}", "CLOCK": "DROPS"}[book]
             scene = self.step(
@@ -135,7 +163,11 @@ class Routine:
             spent += cost
             self.report(scene=scene, pending=None, balance=after, spent=spent)
             if book == "CLOCK":
+                self.advance("new_items")
                 self.port.process_drops(self.plan, str(batch))
+            self.advance(
+                "next_batch" if batch < len(costs) else "checked" if book == "CLOCK" else "settled"
+            )
             before = after
             entry = Step("repeat", (596, 466), ("FIGHT",))
         return self.step(Step("leave", (360, 465), ("WORLD", "DOOR")))
@@ -148,6 +180,7 @@ class Routine:
             "UNSUPPORTED_STAGE",
         )
         scene = "WORLD"
+        self.begin_daily()
         challenged = False
         daily = False
         for _ in range(30):
@@ -157,10 +190,16 @@ class Routine:
                     self.report(activity=100, boxes=5)
                     daily = True
                 require(daily, "CHECK_DAILY_BOXES")
+                if self.flow.current == "daily":
+                    self.advance("verified")
+                self.advance("checked")
                 self.report(pass_tasks=4)
                 return
             if scene == "DAILY_DONE":
                 daily = True
+                if self.flow.current == "boxes":
+                    self.advance("changed")
+                self.advance("verified")
                 self.report(activity=100, boxes=5)
             if scene == "DAILY20" and self.stage != STAGE and not challenged:
                 scene = self.port.travel(self.plan)
@@ -180,6 +219,8 @@ class Routine:
                 scene in ROUTE and not (challenged and scene == "DAILY20"),
                 "CHECK_PROGRESS",
             )
+            if scene in ("TASKS_EARNED", "BOXES") and self.flow.current == "daily":
+                self.advance("claimable")
             scene = self.step(ROUTE[scene])
             self.report(scene=scene, pending=None)
         raise LaunchError("LIMIT", "异环每日超出步骤预算")

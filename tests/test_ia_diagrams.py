@@ -66,6 +66,8 @@ class DiagramTests(TestCase):
             ("starrail", "StarRail", 6),
             ("wuthering", "Wuthering", 6),
             ("zzz", "ZZZ", 4),
+            ("genshin", "Genshin", 3),
+            ("nte", "NTE", 3),
         ):
             p = profile(game)
             nodes = {**p.tasks, **p.views}

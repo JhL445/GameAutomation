@@ -1,5 +1,7 @@
 # Windows 接口与运行指南
 
+[原神与异环](Field-Nodes.md)由 IA 决定观测档位，使用同一窗口的两张新帧复核结果。控制接口继续独立核验权限和帧时效。
+
 [状态恢复](IA-Recovery.md)和[可选 Terra 适配器](Terra.md)由 IA 管理。视觉接口仍只提供画面，控制接口只执行本地核准的一步。恢复必须取得新帧，外部答复不能直接触发输入。
 
 [组件台账](Components.md) · [视觉处理](Visual-Processing.md) · [运行与隐私](../SECURITY.md)

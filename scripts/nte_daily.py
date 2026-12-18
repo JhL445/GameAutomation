@@ -120,14 +120,19 @@ def attempt(manager, vision, policy, journal, account, external, *, trial=False)
         owner = (pid, w.hwnd, born, w.monitor, w.display_key)
         with (
             InputController(p, allow_elevation=True) as ctrl,
-            FrameCapture(p, reference_1080=True, fps=4) as camera,
+            FrameCapture(p, reference_1080=True, fps=20, realtime=True) as camera,
         ):
+            from visual_processing.processor import VisualProcessor
+
+            processor = VisualProcessor()
+            processor.prepare("nte")
             s = Session(
                 camera,
                 ctrl,
                 vision,
                 owner,
                 TRACES / ("dove" if trial else "daily") / str(time.time_ns()),
+                processor=processor,
             )
             port = Live(s, journal)
             if port.login(policy) == "restart":

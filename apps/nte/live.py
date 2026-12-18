@@ -16,25 +16,30 @@ class Live:
         self.counter = Counter()
 
     def login(self, policy):
+        from .nodes import TASKS
+
         # A brief world HUD can appear before the reconnect overlay.
-        until = time.monotonic() + 240
+        until = time.monotonic() + TASKS["login"].recovery.timeout
         last_seen = started = None
         last = None
         seen = set()
         blocked = False
         while time.monotonic() < until:
-            scene = self.s.observe(150)
+            scene = self.s.observe(until - time.monotonic())
             now = time.monotonic()
-            if scene == "ENTRY" and last_seen is not None and now - last_seen > 3:
-                # Unknown/loading time is not evidence of an unchanged entry page.
+            if now >= until:
+                break
+            if last_seen is not None and now - last_seen > 3:
+                # Gaps don't prove a continuous world HUD or 60 s of reconnect.
                 last = None
             last_seen = now
             if last != scene:
                 last, started = scene, now
                 self.report(scene=scene)
-            if scene in ("WORLD", "DOOR") and now - started >= 8:
+            elapsed = min(now - started, self.s.entry_streak.seconds)
+            if scene in ("WORLD", "DOOR") and elapsed >= 8:
                 return "ready"
-            decision = policy.decide(scene, owned=True, seconds=now - started)
+            decision = policy.decide(scene, owned=True, seconds=elapsed)
             if decision == "restart":
                 return decision
             require(decision != "review", "RECONNECT_LIMIT")
@@ -66,7 +71,15 @@ class Live:
         )
 
     def balance(self, scene):
-        return self.s.vision.balance(self.counter, scene, [f.pixels for f in self.s.pair])
+        for attempt in range(3):
+            value = self.s.vision.balance(self.counter, scene, [f.pixels for f in self.s.pair])
+            gate = getattr(self.s, "gate", None)
+            if type(value) is int and (not gate or value == gate.last.facts.get("energy")):
+                return value
+            if not gate or attempt == 2:
+                return None
+            self.report(recheck="energy", attempt=attempt + 1)
+            require(self.s.observe(8, expected=(scene,)) == scene, "CHECK_BALANCE")
 
     def battle(self, stage, level):
         return fight(self.s, "FIGHT", stage, level)

@@ -1,5 +1,7 @@
 # 原神
 
+[主状态机](../../docs/IA-States.md#原神) · [观测和恢复](../../docs/Field-Nodes.md#原神) · [节点配置](nodes.py) · [分级识别](../../visual_processing/levels/genshin.py)
+
 [开发状态](../../docs/Development.md#genshin) · [任务控制](../../docs/Local-Control.md)
 
 已验证特定队伍的两档秘境难度。每日状态机使用合成观测，圣遗物筛选只给建议。

@@ -2,13 +2,13 @@
 
 [分层状态机总览](IA-States.md) · [回放结果与接入说明](IA-Replay.md) · [公用状态机](../apps/node_control.py) · [生成脚本](../scripts/render_ia_nodes.py)
 
-三款游戏启动时并行规划。星铁与鸣潮先复核日常，首次需要挑战才取答复。后续批次复用冻结方案。B3 是退出前刷新，A6.* 保留原培养画面的编号。绝区零先做日常，再按电量分派副本。业务节点由上游已核实的事件驱动，画面节点根据新帧、局部特征和历史位置定位。非视觉任务不调用 VP。表中 FPS 是目标采样率。
+星铁、鸣潮与绝区零启动时并行规划。星铁与鸣潮首次需要挑战才取答复，后续批次复用冻结方案。绝区零先做日常，再按电量分派副本。原神核对委托与树脂，异环分别核对活跃、五档和赏令。业务节点由上游已核实的事件驱动，画面节点根据新帧、局部特征和历史位置定位。非视觉任务不调用 VP。表中 FPS 是目标采样率。
 
 所有普通任务还可因阻塞进入 D4，因异常进入 D1。有未核实输入时禁止正常推进和重启。D2 最多恢复三次。子节点可停留原处，只有目标证据成立才允许跨节点切换。等待和升档不增加有效失败次数，画面预案达到次数或时限即停下复核。
 
 ## 星铁
 
-[画面状态机](StarRail-IA-States.svg) · [任务流程](StarRail-Control-Flow.md) · [配置及判定条件](../apps/starrail/nodes.py)
+[主状态机](hsm/StarRail-00.svg) · [任务流程](StarRail-Control-Flow.md) · [配置及判定条件](../apps/starrail/nodes.py)
 
 ### 业务节点
 
@@ -89,7 +89,7 @@
 
 ## 鸣潮
 
-[画面状态机](Wuthering-IA-States.svg) · [任务流程](Wuthering-Control-Flow.md) · [配置及判定条件](../apps/wuthering/nodes.py)
+[主状态机](hsm/Wuthering-00.svg) · [任务流程](Wuthering-Control-Flow.md) · [配置及判定条件](../apps/wuthering/nodes.py)
 
 ### 业务节点
 
@@ -244,3 +244,141 @@
 | disc.result | 电量、结算及本场掉落 | 事件 | L3 / 2 | disc.detail、disc.opening、disc.stage | 只观察下一场入场或离开关卡，3 次 / 50 秒 |
 | disc.detail | 新盘、词条与标记 | 事件 | L3 / 2 | disc.marked、disc.result | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | disc.marked | 同一件盘的标记回读 | 事件 | L3 / 2 | disc.result | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+
+## 原神
+
+[主状态机](hsm/Genshin-00.svg) · [任务流程](Genshin-Control-Flow.md) · [配置及判定条件](../apps/genshin/nodes.py)
+
+### 业务节点
+
+| ID | 任务 | 模式 | VP / FPS | 已核实事件 → 下一节点 | 本地预案 |
+|---|---|---|---|---|---|
+| A1 | 核对版本与实例 | 事件 | 无 / 0 | `ready` → world | 复查上游证据，3 次 |
+| world | 世界与活动检查 | 周期 | L2 / 3 | `checked` → daily | 等世界界面稳定，4 次 |
+| daily | 委托与历练点 | 事件 | L3 / 2 | `shortfall` → plan、`claimable` → reward、`verified` → pass | 重读关键区域，3 次 |
+| reward | 领取委托或额外奖励 | 事件 | L3 / 2 | `changed` → daily | 只复核结果，禁止重复提交，3 次 |
+| plan | 核对目标与预算 | 事件 | L3 / 2 | `authorized` → entry | 重读关键区域，3 次 |
+| entry | 秘境与队伍 | 事件 | L2 / 3 | `matched` → combat | 等加载和前台稳定，4 次 |
+| combat | 连招与通关 | 连续 | L1 / 24 | `cleared` → seek | 中断连招并重认战斗状态，3 次 |
+| seek | 定位地脉古树 | 连续 | L1 / 8 | `prompt` → pay | 暂停移动并重找目标，3 次 |
+| pay | 普通树脂与结算 | 事件 | L3 / 2 | `settled` → daily、`new_items` → drops | 只复核结果，禁止重复提交，3 次 |
+| drops | 本批圣遗物 | 事件 | L3 / 2 | `checked` → daily | 只复核结果，禁止重复提交，3 次 |
+| pass | 纪行任务与奖励 | 事件 | L3 / 2 | `checked` → done | 重读关键区域，3 次 |
+| done | 归档每日证据 | 事件 | 无 / 0 | 结束 | 停止并归档 |
+| D1 | 仅重读当前步骤 | 周期 | L2 / 3 | `unresolved` → D4、`unsafe` → D6 | 只复核结果，禁止重复提交，3 次 |
+| D4 | 冻结现场待复核 | 事件 | 无 / 0 | 结束 | 停止并归档 |
+| D6 | 停止并记录 | 事件 | 无 / 0 | 结束 | 停止并归档 |
+
+### 画面节点
+
+| ID | 定位依据 | 模式 | VP / FPS | 允许到达的下一个画面节点 | 本地预案 |
+|---|---|---|---|---|---|
+| world.WORLD | 世界界面 | 周期 | L2 / 3 | world.SIGNIN、world.MENU、plan.PAIMON、daily.BOOK、daily.DAILY、entry.DOMAINS、entry.DOOR、entry.INTERACT、pass.PASS | 等世界界面稳定，4 次 / 150 秒 |
+| world.SIGNIN | 活动签到 | 事件 | L2 / 3 | world.WORLD、world.MENU | 重读关键区域，3 次 / 14 秒 |
+| world.MENU | 菜单 | 事件 | L2 / 3 | world.SIGNIN、pass.PASS、world.WORLD、daily.DAILY | 重读关键区域，3 次 / 14 秒 |
+| daily.BOOK | 手册 | 事件 | L2 / 3 | daily.DAILY、entry.DOMAINS、world.WORLD | 重读关键区域，3 次 / 14 秒 |
+| daily.DAILY | 委托进度与领取 | 事件 | L3 / 2 | world.WORLD、world.MENU、pass.PASS、entry.DOMAINS、daily.BOOK | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| plan.PAIMON | 培养入口 | 事件 | L2 / 3 | plan.LIST、world.WORLD | 重读关键区域，3 次 / 14 秒 |
+| plan.LIST | 培养目标 | 事件 | L3 / 2 | plan.TALENT、world.WORLD | 重读关键区域，3 次 / 14 秒 |
+| plan.TALENT | 天赋建议 | 事件 | L2 / 3 | plan.LEVEL、plan.LIST | 重读关键区域，3 次 / 14 秒 |
+| plan.LEVEL | 材料缺口 | 事件 | L3 / 2 | plan.TALENT、world.WORLD | 重读关键区域，3 次 / 14 秒 |
+| entry.DOMAINS | 秘境列表 | 事件 | L2 / 3 | entry.GUIDE_ACTIVE、entry.MAP、daily.DAILY、world.WORLD | 重读关键区域，3 次 / 14 秒 |
+| entry.GUIDE_ACTIVE | 指引页 | 事件 | L2 / 3 | entry.DOMAINS、daily.DAILY | 重读关键区域，3 次 / 14 秒 |
+| entry.MAP | 地图定位 | 周期 | L2 / 3 | world.WORLD、entry.DOOR、entry.INTERACT | 等加载和前台稳定，4 次 / 120 秒 |
+| entry.DOOR | 秘境门前 | 周期 | L2 / 3 | entry.INTERACT、world.WORLD、daily.BOOK、daily.DAILY、entry.DOMAINS | 暂停移动并重找目标，3 次 / 5 秒 |
+| entry.INTERACT | 进门提示 | 事件 | L2 / 3 | entry.LEVELS、world.WORLD、daily.DAILY、entry.DOMAINS | 等加载和前台稳定，4 次 / 120 秒 |
+| entry.LEVELS | 核对难度 | 事件 | L2 / 3 | entry.TEAM、world.WORLD | 重读关键区域，3 次 / 14 秒 |
+| entry.TEAM | 核对编队 | 事件 | L2 / 3 | entry.LEY、entry.INSIDE、entry.LEVELS | 等加载和前台稳定，4 次 / 120 秒 |
+| entry.LEY | 地脉异常提示 | 事件 | L2 / 3 | entry.INSIDE、entry.START | 重读关键区域，3 次 / 14 秒 |
+| entry.INSIDE | 靠近启动机关 | 周期 | L2 / 3 | entry.START、D4.EXIT | 暂停移动并重找目标，3 次 / 5 秒 |
+| entry.START | 开战提示与阵容 | 事件 | L2 / 3 | combat.FIGHT、combat.CLEAR | 重读关键区域，3 次 / 14 秒 |
+| combat.FIGHT | 战斗与槽位 | 连续 | L1 / 24 | combat.CLEAR、seek.SEEK | 中断连招并重认战斗状态，3 次 / 4 秒 |
+| combat.CLEAR | 通关提示 | 周期 | L1 / 8 | seek.SEEK、seek.TREE | 暂停移动并重找目标，3 次 / 5 秒 |
+| seek.SEEK | 寻找树干 | 连续 | L1 / 8 | seek.TREE、combat.CLEAR | 暂停移动并重找目标，3 次 / 5 秒 |
+| seek.TREE | 古树交互提示 | 事件 | L1 / 8 | pay.RESIN | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pay.RESIN | 支付页余额 | 事件 | L3 / 2 | pay.LOOT | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pay.LOOT | 掉落页待对账 | 事件 | L3 / 2 | drops.ARTIFACT、world.WORLD、entry.DOOR、entry.INTERACT | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| drops.ARTIFACT | 圣遗物详情 | 事件 | L3 / 2 | pay.LOOT、world.WORLD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pass.PASS | 纪行 | 事件 | L3 / 2 | world.WORLD、world.MENU | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| D4.ABORT | 挑战中断 | 事件 | L2 / 3 | 结束 | 停止并归档 |
+| D4.EXIT | 退出确认 | 事件 | L2 / 3 | 结束 | 停止并归档 |
+
+## 异环
+
+[主状态机](hsm/NTE-00.svg) · [任务流程](NTE-Control-Flow.md) · [配置及判定条件](../apps/nte/nodes.py)
+
+### 业务节点
+
+| ID | 任务 | 模式 | VP / FPS | 已核实事件 → 下一节点 | 本地预案 |
+|---|---|---|---|---|---|
+| A1 | 核对版本与实例 | 事件 | 无 / 0 | `ready` → login | 复查上游证据，3 次 |
+| login | 入场与月卡 | 周期 | L2 / 3 | `stable` → world、`reconnect` → D1 | 等加载和前台稳定，4 次 |
+| world | 世界与活动检查 | 事件 | L2 / 3 | `checked` → daily | 重读关键区域，3 次 |
+| daily | 每日进度与领取 | 事件 | L2 / 3 | `shortfall` → plan、`claimable` → boxes、`verified` → pass | 重读关键区域，3 次 |
+| plan | 目标与关卡 | 事件 | L3 / 2 | `selected` → entry | 重读关键区域，3 次 |
+| entry | 关卡与普通体力 | 事件 | L3 / 2 | `shortfall` → supply、`authorized` → combat | 重读关键区域，3 次 |
+| supply | 备用或道具 | 事件 | L3 / 2 | `reconciled` → entry | 只复核结果，禁止重复提交，3 次 |
+| combat | 队伍与战斗 | 连续 | L1 / 20 | `cleared` → seek | 中断连招并重认战斗状态，3 次 |
+| seek | 纪念品定位 | 连续 | L1 / 6 | `prompt` → pay | 停走等遮挡消失，再核对方向，3 次 |
+| pay | 倍率与实际扣费 | 事件 | L3 / 2 | `new_items` → drops、`settled` → daily、`next_batch` → entry | 只复核结果，禁止重复提交，3 次 |
+| drops | 复核本批新卡带 | 事件 | L3 / 2 | `checked` → daily、`next_batch` → entry | 只复核结果，禁止重复提交，3 次 |
+| boxes | 积分与五档 | 事件 | L2 / 3 | `changed` → daily | 只复核结果，禁止重复提交，3 次 |
+| pass | 赏令任务核验 | 事件 | L3 / 2 | `checked` → done | 重读关键区域，3 次 |
+| done | 归档每日证据 | 事件 | 无 / 0 | 结束 | 停止并归档 |
+| D1 | 仅重读当前步骤 | 周期 | L2 / 3 | `unresolved` → D4、`unsafe` → D6、`network_verified` → D2 | 只复核结果，禁止重复提交，3 次 |
+| D2 | 受控重登 | 事件 | L2 / 3 | `ready` → login、`failed` → D6 | 核对未决操作后恢复，3 次 |
+| D4 | 冻结现场待复核 | 事件 | 无 / 0 | 结束 | 停止并归档 |
+| D6 | 停止并记录 | 事件 | 无 / 0 | 结束 | 停止并归档 |
+
+### 画面节点
+
+| ID | 定位依据 | 模式 | VP / FPS | 允许到达的下一个画面节点 | 本地预案 |
+|---|---|---|---|---|---|
+| login.ENTRY | 登录界面 | 周期 | L2 / 3 | login.MONTHLY、world.WORLD、entry.DOOR | 等加载和前台稳定，4 次 / 120 秒 |
+| login.MONTHLY | 月卡 | 事件 | L2 / 3 | login.MONTHLY_RECEIPT、world.WORLD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| login.MONTHLY_RECEIPT | 月卡到账 | 事件 | L2 / 3 | world.WORLD、entry.DOOR | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| world.WORLD | 世界界面 | 周期 | L2 / 3 | world.PHONE、plan.INDEX、daily.PASS、daily.LOGIN_TASK、daily.DAILY20、daily.DAILY_DONE、entry.DOOR | 等世界界面稳定，4 次 / 150 秒 |
+| world.PHONE | 手机 | 事件 | L2 / 3 | world.GIFTS_DONE、world.EVENT_UNKNOWN、world.WORLD、entry.DOOR | 重读关键区域，3 次 / 14 秒 |
+| world.GIFTS_DONE | 签到已领 | 事件 | L2 / 3 | world.PHONE | 重读关键区域，3 次 / 14 秒 |
+| world.EVENT_UNKNOWN | 活动待确认 | 事件 | L2 / 3 | world.PHONE | 重读关键区域，3 次 / 14 秒 |
+| daily.PASS | 赏令入口 | 事件 | L2 / 3 | daily.TASKS_READY、daily.TASKS_OPEN、daily.TASKS_RETURN、pass.TASKS_FINAL、pass.PASS_DONE | 重读关键区域，3 次 / 14 秒 |
+| daily.TASKS_READY | 初始任务可领取 | 事件 | L2 / 3 | daily.TASKS_OPEN | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| daily.TASKS_OPEN | 每日任务入口 | 事件 | L2 / 3 | daily.LOGIN_TASK、daily.DAILY20、boxes.TASKS_EARNED | 重读关键区域，3 次 / 14 秒 |
+| daily.LOGIN_TASK | 登录积分 | 事件 | L2 / 3 | daily.DAILY20、plan.TARGET、plan.TOTAL、plan.UNKNOWN_TARGET | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| daily.DAILY20 | 活跃缺口 | 事件 | L2 / 3 | plan.MATERIALS、plan.TARGET、plan.TOTAL、plan.UNKNOWN_TARGET | 重读关键区域，3 次 / 14 秒 |
+| daily.TASKS_RETURN | 返回检查任务 | 事件 | L2 / 3 | boxes.TASKS_EARNED、boxes.BOXES、daily.DAILY_DONE | 重读关键区域，3 次 / 14 秒 |
+| boxes.TASKS_EARNED | 领取任务积分 | 事件 | L2 / 3 | boxes.BOXES | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| boxes.BOXES | 五档可领取 | 事件 | L2 / 3 | boxes.PRIZES、daily.DAILY_DONE | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| boxes.PRIZES | 奖励动画 | 周期 | L2 / 3 | daily.DAILY_DONE | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| daily.DAILY_DONE | 满活跃与五档已领 | 事件 | L3 / 2 | pass.TASKS_FINAL、pass.PASS_DONE、plan.TARGET、plan.TOTAL、plan.UNKNOWN_TARGET、world.WORLD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pass.TASKS_FINAL | 领取赏令任务 | 事件 | L2 / 3 | pass.PASS_DONE | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pass.PASS_DONE | 赏令已核实 | 事件 | L3 / 2 | world.WORLD、entry.DOOR | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| plan.INDEX | 指南首页 | 事件 | L2 / 3 | plan.TARGET、plan.TOTAL、plan.UNKNOWN_TARGET、daily.DAILY_DONE | 重读关键区域，3 次 / 14 秒 |
+| plan.TARGET | 培养目标 | 事件 | L2 / 3 | plan.TOTAL | 重读关键区域，3 次 / 14 秒 |
+| plan.TOTAL | 材料需求 | 事件 | L3 / 2 | plan.OLIVE、plan.TAPE、world.WORLD、entry.DOOR | 重读关键区域，3 次 / 14 秒 |
+| plan.UNKNOWN_TARGET | 目标待核 | 事件 | L2 / 3 | world.WORLD、entry.DOOR | 重读关键区域，3 次 / 14 秒 |
+| plan.OLIVE | 材料来源 | 事件 | L2 / 3 | entry.DOVE | 等加载和前台稳定，4 次 / 120 秒 |
+| plan.TAPE | 卡带来源 | 事件 | L2 / 3 | entry.CLOCK | 等加载和前台稳定，4 次 / 120 秒 |
+| plan.MATERIALS | 资源列表 | 事件 | L2 / 3 | entry.MAP | 重读关键区域，3 次 / 14 秒 |
+| entry.MAP | 传送 | 周期 | L2 / 3 | entry.ARRIVED、entry.DOOR | 等加载和前台稳定，4 次 / 120 秒 |
+| entry.ARRIVED | 靠近入口 | 周期 | L2 / 3 | entry.DOOR | 暂停移动并重找目标，3 次 / 5 秒 |
+| entry.DOOR | 交互入口 | 事件 | L2 / 3 | entry.BOOK、entry.COIN、daily.PASS、world.PHONE、plan.INDEX、daily.DAILY_DONE、world.WORLD | 重读关键区域，3 次 / 14 秒 |
+| entry.BOOK | 副本列表 | 事件 | L2 / 3 | entry.COIN | 重读关键区域，3 次 / 14 秒 |
+| entry.COIN | 资源关卡 | 事件 | L3 / 2 | supply.RESERVE、supply.VIAL、combat.FIGHT | 等加载和前台稳定，4 次 / 120 秒 |
+| entry.DOVE | 材料关卡 | 事件 | L3 / 2 | supply.RESERVE、supply.VIAL、combat.FIGHT | 等加载和前台稳定，4 次 / 120 秒 |
+| entry.CLOCK | 卡带关卡 | 事件 | L3 / 2 | supply.RESERVE、supply.VIAL、combat.FIGHT | 等加载和前台稳定，4 次 / 120 秒 |
+| supply.RESERVE | 备用体力 | 事件 | L3 / 2 | supply.VIAL、supply.RESTORED、entry.COIN、entry.DOVE、entry.CLOCK | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| supply.VIAL | 体力道具 | 事件 | L3 / 2 | supply.RESERVE、supply.RESTORED、entry.COIN、entry.DOVE、entry.CLOCK | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| supply.RESTORED | 补充待对账 | 事件 | L2 / 3 | entry.COIN、entry.DOVE、entry.CLOCK | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| combat.FIGHT | 战斗与槽位 | 连续 | L1 / 20 | seek.VICTORY、seek.LOOT | 中断连招并重认战斗状态，3 次 / 4 秒 |
+| seek.VICTORY | 通关与方向标 | 连续 | L1 / 6 | seek.LOOT | 停走等遮挡消失，再核对方向，3 次 / 8 秒 |
+| seek.LOOT | 纪念品交互 | 事件 | L1 / 6 | pay.PAY | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pay.PAY | 核对领取倍率 | 事件 | L3 / 2 | pay.SINGLE、pay.DOUBLE、pay.DOVE40、pay.DOVE80、pay.DROPS | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pay.SINGLE | 资源单倍 | 事件 | L3 / 2 | combat.FIGHT、world.WORLD、entry.DOOR | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pay.DOUBLE | 资源双倍 | 事件 | L3 / 2 | combat.FIGHT、world.WORLD、entry.DOOR | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pay.DOVE40 | 材料单倍 | 事件 | L3 / 2 | combat.FIGHT、world.WORLD、entry.DOOR | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pay.DOVE80 | 材料双倍 | 事件 | L3 / 2 | combat.FIGHT、world.WORLD、entry.DOOR | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pay.DROPS | 卡带结算 | 事件 | L3 / 2 | drops.DETAIL、combat.FIGHT、world.WORLD、entry.DOOR | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| drops.DETAIL | 卡带与标记 | 事件 | L3 / 2 | pay.DROPS | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| D1.RECONNECT | 网络重连 | 周期 | L2 / 3 | login.ENTRY、login.MONTHLY、world.WORLD、entry.DOOR | 登录中连续重连满 60 秒才评估重启，3 次 / 120 秒 |
+| D4.FULL | 背包已满 | 事件 | L2 / 3 | 结束 | 停止并归档 |

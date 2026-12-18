@@ -86,7 +86,7 @@ class Profile:
 
 
 def profile(game):
-    if game not in ("starrail", "wuthering", "zzz"):
+    if game not in ("starrail", "wuthering", "zzz", "genshin", "nte"):
         raise ValueError("no node policy")
     return import_module(f"apps.{game}.nodes").PROFILE
 

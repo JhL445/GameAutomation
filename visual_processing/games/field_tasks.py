@@ -117,12 +117,15 @@ class FieldTasks:
         }
 
     def read(self, im):
+        return asyncio.run(self.read_async(im))
+
+    async def read_async(self, im):
         result = self._empty(self.scene(im))
         if result["scene"] != "daily":
             return result
         known = self.model.daily(im)
         try:
-            numbers = asyncio.run(self._numbers(im))
+            numbers = await self._numbers(im)
         except _ConflictingReadings:
             return self._empty("unknown")
         except LaunchError as exc:

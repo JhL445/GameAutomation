@@ -196,9 +196,21 @@ class Routine:
     def _loop(self, port):
         r = self.report
         game = r["game"]
+        flow = None
+        if game == "genshin":
+            from apps.node_control import Workflow
+
+            flow = Workflow(game)
+
+        def advance(*events):
+            if flow:
+                for signal in events:
+                    r["node"] = flow.signal(signal)
+
         stalls = 0
-        prior = self.ctx.get("progress_guard") if game == "wuthering" else None
+        prior = self.ctx.get("progress_guard")
         s = port.start()
+        advance("ready")
         for _ in range(36):
             if s.get("game") != game or any(
                 s.get(k, r[k]) != r[k] for k in ("day", "account", "version")
@@ -226,15 +238,19 @@ class Routine:
             elif scene == "world" and not r["daily"]:
                 action = "open_daily"
             elif scene == "daily" and not r["daily"]:
+                if flow and flow.current == "world":
+                    advance("checked")
                 if r["signin"] == "unchecked":
                     # Already on the book page, e.g. a partial replay. Do not invent a login.
                     r["signin"] = "unverified"
                     r["review"].append("signin_unverified")
                 action = planned_action(game, s, self.assume_points, farm=self.farm)
                 if action == "finish":
+                    advance("verified")
                     r["daily"] = True
                     action = "open_pass"
                 elif action == "challenge":
+                    advance("shortfall")
                     if not self.plan:
                         if self.planning:
                             self.external = self.planning.freeze()
@@ -248,7 +264,11 @@ class Routine:
                             stalls = 0
                             r["progress_guard"] = None
                         elif prior.get("verify_first"):
-                            raise Review("verify_waveplate_progress")
+                            raise Review(
+                                "verify_resin_progress"
+                                if game == "genshin"
+                                else "verify_waveplate_progress"
+                            )
                         else:
                             stalls = prior["units"]
                         prior = None
@@ -280,6 +300,7 @@ class Routine:
                     challenge = Challenge(self.plan.stage, cost, multiplier)
                     if challenge.payment > min(balance, r["budget"] - r["spent"]):
                         raise Review("budget")
+                    advance("authorized")
                 elif game == "wuthering" and action in ("scan_tasks", "free_clear"):
                     if action in self.free_actions:
                         raise Review("free_task_stalled")
@@ -290,6 +311,8 @@ class Routine:
                     self.echo_attempted = True
                 elif action not in CLAIMS:
                     raise Review(action)
+                elif flow:
+                    advance("claimable")
             elif scene == "pass" and r["daily"]:
                 if game == "wuthering" and s.get("pass_max") is True:
                     r.update(battle_pass="skipped_max", pass_rewards="skipped_max")
@@ -311,6 +334,7 @@ class Routine:
                             action = "complete_pass_task"
                             break
                 if action is None:
+                    advance("checked")
                     return
                 if action == "complete_pass_task" and any(
                     e["action"] == action for e in r["events"]
@@ -331,10 +355,7 @@ class Routine:
             if result.get("ack") != action:
                 raise Review("unverified_action")
             read_back = (
-                game == "wuthering"
-                and action == "challenge"
-                and result.get("read_daily") is True
-                and "view" not in result
+                action == "challenge" and result.get("read_daily") is True and "view" not in result
             )
             if not read_back:
                 t = result["view"]
@@ -374,29 +395,38 @@ class Routine:
                 if paid_from != balance:
                     event["payment_balance"] = paid_from
                 self.batches.add(batch)
+                # The field port returns one atomic, independently reconciled
+                # challenge. No success edge is taken before the checks above.
+                advance("matched", "cleared", "prompt", "settled")
                 r["spent"] += challenge.payment
                 event.update(batch=batch, balance_after=end_balance, combo=result.get("combo"))
-                if game == "wuthering":
-                    # A verified deduction and an unreadable task are different facts.
-                    # A restart cannot buy a second attempt before proof of progress.
-                    r["pending"] = None
-                    event["settled"] = True
-                    r["progress_guard"] = {"units": stalls, "view": s, "verify_first": True}
-                    self.checkpoint()
-                    if read_back:
-                        for attempt in range(3):
-                            t = port.start()
-                            self._verify_context(t)
-                            if t.get("scene") != "daily":
-                                raise Review("missing_daily_after_settlement")
-                            if (
-                                t.get("claimable")
-                                or t.get("task_ready")
-                                or t.get("complete")
-                                or type(t.get("waveplate_task_remaining")) is int
+                # A verified deduction and an unreadable task are different facts.
+                # A restart cannot buy a second attempt before proof of progress.
+                r["pending"] = None
+                event["settled"] = True
+                r["progress_guard"] = {"units": stalls, "view": s, "verify_first": True}
+                self.checkpoint()
+                if read_back:
+                    for attempt in range(3):
+                        t = port.start()
+                        self._verify_context(t)
+                        if t.get("scene") != "daily":
+                            raise Review("missing_daily_after_settlement")
+                        if game == "genshin":
+                            if progress(game, s, t) or intent(game, t, self.assume_points) in (
+                                "finish",
+                                "claim_bonus",
+                                "claim_commissions",
                             ):
                                 break
-                            event["unreadable_pairs"] = attempt + 1
+                        elif (
+                            t.get("claimable")
+                            or t.get("task_ready")
+                            or t.get("complete")
+                            or type(t.get("waveplate_task_remaining")) is int
+                        ):
+                            break
+                        event["unreadable_pairs"] = attempt + 1
                 metric = "resin_progress" if game == "genshin" else "activity"
                 if type(t.get(metric)) is int and t[metric] < s[metric]:
                     raise Review("progress_regressed")
@@ -421,7 +451,16 @@ class Routine:
                             "advanced" if changed else "unverified" if missing else "unchanged"
                         )
                 else:
-                    stalls = 0 if changed else stalls + 1
+                    if not changed and intent(game, t, self.assume_points) not in (
+                        "finish",
+                        "claim_bonus",
+                        "claim_commissions",
+                    ):
+                        raise Review("verify_resin_progress")
+                    if changed:
+                        r["progress_guard"] = None
+                    prior = r.get("progress_guard")
+                    event["progress"] = "advanced" if changed else "verify_rewards"
                 if self.plan.kind == "artifact":
                     # No automatic marks until the live detector has isolated this batch.
                     event["artifacts"] = "preserved_for_review"
@@ -451,8 +490,16 @@ class Routine:
                         or t.get("claimed_tiers") not in s["due"]
                     ):
                         raise Review("unverified_tier_result")
+                if game == "genshin" and self.mode == "production":
+                    for retry in range(2):
+                        if t.get("scene") != "daily" or advanced(action, s, t):
+                            break
+                        event["claim_rechecks"] = retry + 1
+                        t = port.start()
+                        self._verify_context(t)
                 if t.get("scene") != "daily" or not advanced(action, s, t):
                     raise Review("unverified_" + action)
+                advance("changed")
             elif action.startswith("claim_"):
                 key = action[6:]
                 if t.get(key) != "claimed" or t.get("scene") != scene:

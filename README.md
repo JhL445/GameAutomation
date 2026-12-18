@@ -6,17 +6,17 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 ## 开发进度
 
-**本轮更新**　[三款游戏的状态转移和本地恢复](docs/IA-Recovery.md) · [绝区零日常与清电分开验收](docs/ZZZ-IA-Replay.md#local-recovery) · [可选 Terra 接口](docs/Terra.md)
+**本轮更新**　[原神与异环的分级观测和本地恢复](docs/Field-Nodes.md) · [状态自检](docs/IA-Recovery.md) · [绝区零日常与清电分开验收](docs/ZZZ-IA-Replay.md#local-recovery) · [可选 Terra 接口](docs/Terra.md)
 
-本页对应公开 `dev` 分支，更新于 2026-12-17。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
+本页对应公开 `dev` 分支，更新于 2026-12-18。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
 
 | 游戏 | 任务流程 | IA 与 VP | 当前证据 |
 |---|---|---|---|
 | [星穹铁道](docs/Development.md#starrail) | [实训、勋礼与养成](docs/StarRail-Control-Flow.md) | [状态机](docs/IA-States.md#星铁) · [节点](docs/IA-Nodes.md#星铁) | 自动战斗与遗器复核已分段实测，新版节点已回放 |
 | [鸣潮](docs/Development.md#wuthering) | [日常和波片](docs/Wuthering-Control-Flow.md) | [状态机](docs/IA-States.md#鸣潮) · [节点](docs/IA-Nodes.md#鸣潮) | 覆盖材料本、宝箱方向、交互和费用确认 |
 | [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [状态机](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 已回放日常到巡防的分派与扣电，最后一件待复核 |
-| [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [控制器](apps/genshin/controller.py) · [读图](visual_processing/games/genshin.py) | 指定秘境实测，完整每日模拟，待迁移 |
-| [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [任务控制](apps/nte/agent.py) · [读图](visual_processing/games/nte.py) | 已实测战斗、纪念品与领取，待迁移 |
+| [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [状态机](docs/IA-States.md#原神) · [节点](docs/IA-Nodes.md#原神) | 已核对秘境、委托和手册异常，刷新后完整每日待实测 |
+| [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [状态机](docs/IA-States.md#异环) · [节点](docs/IA-Nodes.md#异环) | 已回放战斗至纪念品领取，实机需要本地标定 |
 
 - **Visual Processing (VP)**　[分级观测](docs/Visual-Levels.md) · [持续观测与轻量网络](docs/Visual-Stream.md) · [置信度与未知场景](docs/Visual-Quality.md) · [局部可用证据](docs/Visual-Handlers.md)
 - **Intelligent Agent (IA)**　[各游戏本地控制](docs/Local-Control.md) · [状态机图集](docs/IA-States.md) · [节点与转移表](docs/IA-Nodes.md) · [默认策略](docs/Daily-Fallback.md)
@@ -24,13 +24,13 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 ### 分层状态机
 
-每款游戏都有一张主图，展开子图可以查看节点、识别档位、采样率和恢复条件。星铁和鸣潮每批结算后回到每日复核。三款游戏共 [3 张主图和 16 张子图](docs/IA-States.md)，提供 SVG、PNG 与 draw.io 源文件。
+每款游戏都有一张主图，展开子图可以查看节点、识别档位、采样率和恢复条件。星铁和鸣潮每批结算后回到每日复核。五款游戏共 [5 张主图和 22 张子图](docs/IA-States.md)，提供 SVG、PNG 与 draw.io 源文件。
 
 星铁、鸣潮和绝区零共用[启动规划与任务监控](docs/Growth-Monitor.md)。普通自动化任务在游戏启动时并行请求养成方案，首次选本时检查答复。外部方案未及时返回时使用成功历史或本地保底。退出前重新核实的目标只影响下一轮。点击对应游戏行的监控图标即可查看。
 
-[分层状态机图集](docs/IA-States.md)包含三款游戏各自的主图和子图。星铁按实训缺口安排挑战，五档领完后检查勋礼。鸣潮把波片消耗和活跃合并完成。绝区零先做免费日常，再按电量分派素材本或驱动盘本。详见[VP 与 IA 回归结果](docs/VP-IA-Regression.md)。
+[分层状态机图集](docs/IA-States.md)包含五款游戏的主图和子图。星铁按实训缺口安排挑战，五档领完后检查勋礼。鸣潮把波片消耗和活跃合并完成。绝区零先做免费日常，再按电量分派素材本或驱动盘本。详见[三款游戏的回归结果](docs/VP-IA-Regression.md)。[原神与异环](docs/Field-Nodes.md)分别核对委托奖励和活跃宝箱，副本结算后重新读进度。
 
-[星铁主图](docs/hsm/StarRail-00.svg) · [鸣潮主图](docs/hsm/Wuthering-00.svg) · [绝区零主图](docs/hsm/ZZZ-00.svg) · [102 个画面节点](docs/IA-Nodes.md) · [关键帧留存](docs/Trace-Curation.md#新实验怎样留帧)
+[星铁主图](docs/hsm/StarRail-00.svg) · [鸣潮主图](docs/hsm/Wuthering-00.svg) · [绝区零主图](docs/hsm/ZZZ-00.svg) · [原神主图](docs/hsm/Genshin-00.svg) · [异环主图](docs/hsm/NTE-00.svg) · [179 个画面节点](docs/IA-Nodes.md) · [关键帧留存](docs/Trace-Curation.md#新实验怎样留帧)
 
 ## Agent First, Gradually Localize
 
@@ -62,7 +62,7 @@ $py = ".\.venv-capture\Scripts\python.exe"
 
 [四款游戏的实测配队与策略](docs/Teams.md)展示了队伍槽位、起手顺序和选本依据。例如，原神同一队伍在冰蚀 I 和 IV 采用不同轮换，绝区零则为单波和多波准备了两支队伍。完成上面的安装后，运行 `& $py -X utf8 -m examples.teams` 可以查看本地策略输出。
 
-[五款游戏进度](docs/Development.md)按实机、回放、模拟标注证据，另列原神与异环尚待迁移的能力。新场景首次接入需要独立校准。
+[五款游戏进度](docs/Development.md)按实机、回放、模拟标注证据，列出各游戏待验收的场景。新场景首次接入需要独立校准。
 
 [动作游戏连招库](docs/Combat-Routines.md) · [原神和鸣潮的策略交接](docs/Field-Policy.md) · [星铁养成规则](docs/StarRail-Policy.md)
 

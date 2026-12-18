@@ -88,7 +88,22 @@ def play(
             or not f.input_ready
         ):
             raise LaunchError("UNSAFE_WINDOW", "窗口状态改变")
-        state = vision.read(f.pixels)
+        if profile.game == "genshin":
+            from visual_processing.levels.genshin import action_view
+
+            scene, facts = action_view(vision, f.pixels)
+            if scene in ("SEEK", "TREE"):
+                # A moving camera may show the trunk before the banner fades.
+                # The independent banner is still mandatory for combat exit.
+                state = ("CLEAR", None) if vision.match(f.pixels, "CLEAR", 0.78) else (None, None)
+            else:
+                state = (
+                    (scene, facts.get("active_slot"))
+                    if scene in ("FIGHT", "START", "CLEAR")
+                    else (None, None)
+                )
+        else:
+            state = vision.read(f.pixels)
         if state[0] == "START" and vision.party(f.pixels, hud=True) != combo.battle.slots:
             state = (None, None)
         report["observations"].append([f.frame_id, f.captured_ns, time.perf_counter_ns(), *state])
@@ -97,7 +112,12 @@ def play(
     try:
         with ExitStack() as stack:
             ctrl = stack.enter_context(InputController(profile, allow_elevation=True))
-            stream = stack.enter_context(LatestStream(profile, observe))
+            if profile.game == "genshin":
+                from apps.genshin.vision_policy import COMBAT
+
+                stream = stack.enter_context(LatestStream(profile, observe, fps=COMBAT.fps))
+            else:
+                stream = stack.enter_context(LatestStream(profile, observe))
             end = time.monotonic() + timeout
             before = receipt = None
             gate = 0

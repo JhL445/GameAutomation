@@ -1,0 +1,81 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="1400" height="728" viewBox="0 0 1400 728">
+  <rect width="1400" fill="white" height="728" />
+  <text x="44" y="49" fill="#1B3045" font-size="33" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">原神   /   本地 IA 主状态机</text>
+  <text x="44" y="93" fill="#48647A" font-size="20" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">以委托奖励和额外奖励为准。树脂进度用来安排挑战，领取结果独立复核。</text>
+  <text x="1350" y="47" fill="#48647A" font-size="21" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="bold">HSM    /    任务层</text>
+  <g id="begin">
+    <rect x="52" y="156" width="348" height="104" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="226.0" y="203.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">进入游戏</text>
+    <text x="226.0" y="232.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#22587B">从已打开的世界界面开始</text>
+  </g>
+  <a xlink:href="Genshin-01.svg">
+    <g id="01">
+      <rect x="519" y="156" width="348" height="104" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+      <text x="693.0" y="203.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">01    每日与领取</text>
+      <text x="693.0" y="232.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#5D4B91">委托四份 · 额外奖励</text>
+    </g>
+  </a>
+  <g id="finish">
+    <rect x="986" y="156" width="348" height="104" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
+    <text x="1160.0" y="203.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">核对通行证后归档</text>
+    <text x="1160.0" y="232.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#405368">独立记录纪行任务与等级奖励</text>
+  </g>
+  <a xlink:href="Genshin-02.svg">
+    <g id="02">
+      <rect x="519" y="345" width="348" height="104" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+      <text x="693.0" y="392.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">02    养成与进本</text>
+      <text x="693.0" y="421.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#5D4B91">目标 · 预算 · 秘境与编队</text>
+    </g>
+  </a>
+  <a xlink:href="Genshin-03.svg">
+    <g id="03">
+      <rect x="519" y="534" width="348" height="104" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
+      <text x="693.0" y="581.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">03    战斗与结算</text>
+      <text x="693.0" y="610.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#166755">古树 · 普通树脂 · 余额差</text>
+    </g>
+  </a>
+  <g id="check">
+    <rect x="986" y="534" width="348" height="104" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
+    <text x="1160.0" y="581.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">返回每日复核</text>
+    <text x="1160.0" y="610.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#885919">支付已核实，重新读取进度</text>
+  </g>
+  <g id="local">
+    <rect x="52" y="345" width="348" height="104" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
+    <text x="226.0" y="392.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">本地复核</text>
+    <text x="226.0" y="421.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#885919">等待动画，重读新的双帧</text>
+  </g>
+  <g id="error">
+    <rect x="52" y="534" width="348" height="104" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
+    <text x="226.0" y="581.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">暂停并记录</text>
+    <text x="226.0" y="610.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#A43E42">已扣费但进度未明禁止再刷</text>
+  </g>
+  <polyline points="400.0,208.0 519.0,208.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="519.0,208.0 506.0,214.0 506.0,202.0" fill="#48647A" />
+  <text x="459.5" y="197.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">就绪</text>
+  <polyline points="867.0,208.0 986.0,208.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="986.0,208.0 973.0,214.0 973.0,202.0" fill="#48647A" />
+  <text x="926.5" y="197.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已领取</text>
+  <polyline points="693.0,260.0 693.0,345.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="693.0,345.0 699.0,332.0 687.0,332.0" fill="#48647A" />
+  <text x="705.0" y="308.5" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">有缺口</text>
+  <polyline points="693.0,449.0 693.0,534.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="693.0,534.0 699.0,521.0 687.0,521.0" fill="#48647A" />
+  <text x="705.0" y="497.5" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">已核对</text>
+  <polyline points="867.0,586.0 986.0,586.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="986.0,586.0 973.0,592.0 973.0,580.0" fill="#48647A" />
+  <text x="926.5" y="575.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已结算</text>
+  <polyline points="1085.0,534.0 1085,296 772,296 772.0,260.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="772.0,260.0 766.0,273.0 778.0,273.0" fill="#48647A" />
+  <text x="929" y="284" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">重读</text>
+  <polyline points="519.0,397.0 400.0,397.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="400.0,397.0 413.0,391.0 413.0,403.0" fill="#48647A" />
+  <text x="459.5" y="386.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">存疑</text>
+  <polyline points="226.0,449.0 226.0,534.0" fill="none" stroke="#A43E42" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="226.0,534.0 232.0,521.0 220.0,521.0" fill="#A43E42" />
+  <text x="238.0" y="497.5" fill="#A43E42" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">仍未解决</text>
+  <polyline points="226.0,345.0 226,284 598,284 598.0,260.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="598.0,260.0 592.0,273.0 604.0,273.0" fill="#48647A" />
+  <text x="412" y="273" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已恢复</text>
+  <text x="44" y="700" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">编号可打开子图。所有步骤共用左侧复核分支。实测范围见开发记录，离线回放不发出游戏输入。</text>
+</svg>

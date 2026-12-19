@@ -157,8 +157,8 @@
         <mxCell id="tag-50" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="行迹与电台">
           <mxGeometry x="45" y="618" width="126" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-51" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="优先领任务与宝箱，双帧核实活跃与五档再查电台。确认满级就跳过。">
-          <mxGeometry x="776" y="621" width="574" height="27" as="geometry" />
+        <mxCell id="tag-51" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="90 分且四档已领时滚动查找声骸任务。补分后回读五档，再查电台。满级跳过。">
+          <mxGeometry x="687" y="621" width="663" height="27" as="geometry" />
         </mxCell>
         <mxCell id="A2.world" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;入场后大世界&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.world  ·  L2 / 3&lt;/span&gt;">
           <mxGeometry x="47" y="682" width="250" height="86" as="geometry" />

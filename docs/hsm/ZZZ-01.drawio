@@ -53,13 +53,13 @@
         <mxCell id="tag-17" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="入场与手册">
           <mxGeometry x="45" y="124" width="126" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="F2 若停在作战或目标页，仅在已发送 F2 后转入日常。四档核实后才允许清电。">
-          <mxGeometry x="676" y="127" width="674" height="27" as="geometry" />
+        <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="登录按阶段和提示核对，原提示最多补点两次。F2 落在作战或目标页时转入日常。">
+          <mxGeometry x="669" y="127" width="681" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="daily.ENTRY" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;登录入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;daily.ENTRY  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="daily.ENTRY" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;登录入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;daily.ENTRY  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="188" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="daily.READY" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;进入游戏&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;daily.READY  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="daily.READY" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;进入游戏&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;daily.READY  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="188" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="daily.WORLD" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;世界与日常入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;daily.WORLD  ·  L2 / 3&lt;/span&gt;">
@@ -173,8 +173,8 @@
         <mxCell id="tag-57" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="200 活跃   /   免费盲盒">
           <mxGeometry x="45" y="958" width="305" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-58" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="核对免费次数与售罄状态。">
-          <mxGeometry x="1118" y="961" width="232" height="27" as="geometry" />
+        <mxCell id="tag-58" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="传送后等亮屏和 F 双帧，再与吼吼先生交互。核对免费次数与售罄状态。">
+          <mxGeometry x="741" y="961" width="609" height="27" as="geometry" />
         </mxCell>
         <mxCell id="daily.WORLD@1-0" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;世界与日常入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;daily.WORLD  ·  L2 / 3&lt;/span&gt;">
           <mxGeometry x="47" y="1022" width="250" height="86" as="geometry" />

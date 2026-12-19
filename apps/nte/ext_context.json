@@ -1,0 +1,53 @@
+{
+  "game": "nte",
+  "name": "异环",
+  "diagram": "NTE",
+  "terms": {
+    "体力": "体力与储备",
+    "日常": "每日活跃与宝箱",
+    "战后目标": "纪念品",
+    "通行证": "通行证",
+    "装备": "卡带"
+  },
+  "objective": "启动器与登录 → 月卡和活动 → 活跃检查 → 养成关卡与战后纪念品 → 宝箱和任务回执 → 通行证。",
+  "plan": "核对培养目标与已校准候选。按材料缺口选本，缺可信目标时仅在候选可用时选硬币记。保留本地卡带规则。",
+  "planning_nodes": [
+    "A1",
+    "login",
+    "world",
+    "daily",
+    "plan",
+    "entry",
+    "supply",
+    "combat",
+    "seek",
+    "pay",
+    "drops",
+    "boxes",
+    "pass"
+  ],
+  "aliases": {
+    "signin": "world.EVENT_UNKNOWN",
+    "gift": "world.GIFT_RECEIPT",
+    "reconnect": "D1.RECONNECT",
+    "battle": "combat.FIGHT",
+    "victory": "seek.VICTORY",
+    "loot": "seek.LOOT",
+    "refill": "supply"
+  },
+  "recovery": {
+    "login": "区分启动器更新、网络错误和正常加载。只在允许范围内重连。月卡与领取回执分开核对。",
+    "world": "签到须核实同一个活动和对应格位，未知不当成已领。",
+    "daily": "通行证任务页也可能是每日入口。根据当前节点确认任务与活跃，不凭满级跳过每日。",
+    "supply": "仅在本轮允许时先用储备再用道具，回读到账，禁止使用付费货币。",
+    "combat": "核实关卡与队伍，胜利提示不代表获得纪念品。",
+    "seek": "按战后方向提示寻找纪念品，出现明确交互再进入领取。",
+    "pay": "核实费用、倍率、普通余额和掉落。未决不得重复领取。",
+    "drops": "仅本轮新增、未标记且策略覆盖的 S 级卡带参与筛选。",
+    "boxes": "领奖后回读宝箱状态，任务进度和领取回执分开核实。"
+  },
+  "references": [
+    "docs/NTE-Control-Flow.md",
+    "docs/L3-Menu-Three.md"
+  ]
+}

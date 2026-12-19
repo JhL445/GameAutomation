@@ -23,6 +23,7 @@ TICKS = (
 )
 CENTERS = (755, 1009, 1264, 1518, 1773)
 TASKS = {
+    "获得任意1个声骸": ("echo", "1/1"),
     "使用任意1个补给品": ("supply", "1/1"),
     "累计释放3次共鸣解放": ("liberation", "3/3"),
     "累计消耗180点结晶波片": ("waveplate", "180/180"),
@@ -68,6 +69,53 @@ def tiers(im, refs, score):
         elif checked or i * 20 <= score or red >= 20 or gold >= 100:
             return None
     return claimed, due
+
+
+def repeat_balance(model, im, multiplier):
+    """Ordinary waveplates under 重新挑战, only on a verified successful settlement."""
+    if (
+        type(multiplier) is not int
+        or multiplier not in (1, 2)
+        or not model.settlement(im, multiplier)
+    ):
+        return None
+    lines = for_image(im)
+    if (
+        lines.line("success", (799, 271, 1118, 362), ("light", 150)) != "挑战成功"
+        or lines.line("exit", (612, 894, 824, 946), ("dark", 120)) != "退出副本"
+        or lines.line("again", (1121, 895, 1322, 946), ("dark", 120)) != "重新挑战"
+    ):
+        return None
+    text = lines.line("left", (1110, 971, 1226, 1014), ("light", 157))
+    match = re.fullmatch(r"剩余(0|[1-9]\d{0,2})", text or "")
+    if match and int(match[1]) <= 240:
+        return int(match[1])
+
+
+def echo_objective(im, lines):
+    """Find a complete task card after scrolling. All three cues must share a row."""
+    import numpy as np
+
+    if im.shape[:2] != (1080, 1920):
+        return None
+    # Use the empty middle strip of the white cards, excluding the selection
+    # outline, icons, task titles, buttons and partially visible bottom row.
+    strip = im[194:863, 850:1500, :3]
+    mask = (strip.min(axis=2) > 155).mean(axis=1) > 0.65
+    edges = np.flatnonzero(np.diff(np.r_[0, mask, 0])) + 194
+    for i, (y, end) in enumerate(edges.reshape(-1, 2).tolist()):
+        if not 112 <= end - y <= 126:
+            continue
+        if all(
+            lines.line(f"echo.{i}.{key}", (x, y + top, r, y + bottom), ("dark", 142)) == goal
+            for key, x, top, r, bottom, goal in (
+                ("task", 442, 12, 761, 67, "获得任意1个声骸"),
+                ("count", 438, 63, 555, 107, "0/1"),
+                ("points", 311, 26, 407, 94, "+20"),
+            )
+        ):
+            return y
+    return None
 
 
 def daily_details(im, pages, score, lines):
@@ -126,6 +174,8 @@ class MenuEvidence:
         lines = for_image(im)
         if lines.model:
             extra = daily_details(im, self.pages, score, lines)
+            if extra.get("ready_task") == "echo":
+                return {**facts, "task_ready": True, "ready_task": "echo", "echo_obtained": True}
             # Login and dodge already have calibrated routes. Do not expand the
             # dynamic controller's allowlist on the strength of a text read.
             if (
@@ -155,6 +205,8 @@ class MenuEvidence:
                     facts.update(task_ready=True, ready_task=kind)
             if not offset and button == "领取" and value == target:
                 facts.update(task_ready=True, ready_task=kind)
+                if kind == "echo":
+                    facts["echo_obtained"] = True
             if kind == "waveplate" and re.fullmatch(r"(0|[1-9][0-9]{0,2})/180", value):
                 used = int(value.split("/")[0])
                 if used <= 180:

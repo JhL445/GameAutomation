@@ -92,7 +92,7 @@
   <text x="536.0" y="468.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">无保底</text>
   <rect x="24" y="612" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="644" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">任务分支</text>
-  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">B7 费用和来源都核实后才能进编队。</text>
+  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">无音区须先校准。可用时优先补声骸，未校准走材料本。B7 核对费用与来源。</text>
   <g id="B4">
     <rect x="47" y="682" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">判断声骸或素材缺口</text>

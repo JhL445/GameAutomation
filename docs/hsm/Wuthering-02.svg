@@ -107,7 +107,7 @@
   <text x="300" y="317" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已有方案</text>
   <rect x="24" y="612" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="644" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">行迹与电台</text>
-  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">优先领任务与宝箱，双帧核实活跃与五档再查电台。确认满级就跳过。</text>
+  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">90 分且四档已领时滚动查找声骸任务。补分后回读五档，再查电台。满级跳过。</text>
   <g id="A2.world">
     <rect x="47" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">入场后大世界</text>

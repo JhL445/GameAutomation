@@ -54,6 +54,36 @@ class Daily:
         self.interactions = {}
         self.counter = None
         self.feedback = None
+        self.login_retry = self.login_offer = None
+        self.login_prompt = None
+        self.shortcut_at = None
+
+    def resolve_shortcut(self, o):
+        """Bind a world F to the last acknowledged free blind-box shortcut only."""
+        if (
+            self.shortcut_at is None
+            or self.agent.last != "DAILY_200"
+            or self.agent.expected != {"BOX_COUNTER"}
+            or o.scene != "WORLD"
+            or o.facts.get("interact_ready") is not True
+            or o.issues
+            or o.confidence.scene != "high"
+            or o.confidence.reasons
+            or not 1_500_000_000 <= o.frame.captured_ns - self.shortcut_at <= 60_000_000_000
+        ):
+            return
+        # Preserve the VP reading in the log. The next shop screen still has
+        # to pass its own checks. F is the only new input this permits.
+        o.scene = "BOX_COUNTER"
+        o.facts.update(source_scene="WORLD", counter_ready=True)
+        o.confidence.fields["counter_ready"] = "high"
+
+    def same_prompt(self, o):
+        return (
+            self.login_retry is not None
+            and self.login_retry.action == o.scene
+            and self.login_prompt == o.facts.get("login_prompt")
+        )
 
     def late_monthly(self):
         return self.awaiting_tab and self.agent.accepts("MONTHLY")
@@ -73,6 +103,21 @@ class Daily:
 
     def propose(self, o):
         self.feedback = None
+        if o.scene in {"ENTRY", "READY"}:
+            prompt = o.facts.get("login_prompt")
+            if self.same_prompt(o):
+                if not prompt:
+                    return None
+                result = self.login_retry.confirmed_pair(o.frame.captured_ns)
+                if result != "wait":
+                    self.feedback = self.login_retry.evidence()
+                if result != "retry":
+                    return None
+                # Retry only the validated, previously accepted navigation.
+                return self.login_offer
+            if self.login_retry and self.login_retry.action == o.scene:
+                if (self.login_prompt, prompt) != ("点击登录", "点击进入游戏"):
+                    return None
         if o.facts.get("counter_ready") is False:
             return None
         if self.world_return(o.scene):
@@ -112,6 +157,21 @@ class Daily:
         )
 
     def sent(self, o, action, at):
+        self.shortcut_at = at if o.scene == "DAILY_200" and action.intent == "go_lottery" else None
+        if o.scene in {"ENTRY", "READY"}:
+            if self.same_prompt(o):
+                self.login_retry.sent(at)
+                return
+            self.login_retry = ActionRetry("zzz", o.scene, at)
+            self.login_prompt = o.facts.get("login_prompt")
+            self.login_offer = action
+        else:
+            self.login_retry = None
+        if o.scene == "ENTRY" and o.facts.get("login_prompt") == "点击登录":
+            # A login click can lead directly to READY, or back to the same
+            # cabinet with a new enter-game prompt and the region still visible.
+            self.agent.expected = {"ENTRY", "READY"}
+            return
         if (
             o.scene in {"CAFE_COUNTER", "BOX_COUNTER", "STORE_COUNTER"}
             and action.operation == "interact"
@@ -193,6 +253,7 @@ class Patrol:
             raise ValueError("explicit patrol budget required")
         self.budget = budget
         self.phase = "DONE"
+        self.list_requested = None
         self.done = False
         self.runs = 0
         self.power = None
@@ -268,6 +329,18 @@ class Patrol:
     def propose(self, o):
         f = o.facts
         scene = o.scene.removeprefix("DISC_")
+        if scene == "TRAINING" and self.phase == "LIST" and self.list_requested is not None:
+            # Only a stalled list navigation can take this once. This route
+            # may open the stage, never start combat or select auto-battle.
+            if (
+                3_000_000_000 <= o.frame.captured_ns - self.list_requested <= 12_000_000_000
+                and (f.get("training") or {}).get("target") == SUNBRINGER.target
+                and f["training"].get("stage") == SUNBRINGER.stage
+                and f.get("training_link")
+                == {"kind": "disc", "stage": SUNBRINGER.stage, "cost": COST}
+            ):
+                return Proposal("DISC_TARGET_LINK", "click_element", (1476, 652))
+            return None
         if scene == "CARD":
             # Only the verified post-FINISH card popup. Never follow the
             # neighbouring event link, dismiss a choice or acknowledge twice.
@@ -370,6 +443,7 @@ class Patrol:
 
     def sent(self, o, action, at):
         intent = action.intent
+        self.list_requested = at if intent == "DISC_TRAINING" else None
         if intent == "ack_patrol_card":
             self.card_closed = True
         elif intent.startswith("inspect_"):
@@ -395,6 +469,7 @@ class Patrol:
                 "DISC_DAILY": "TRAINING",
                 "DISC_TRAINING": "LIST",
                 "DISC_LIST": "TRANSFER",
+                "DISC_TARGET_LINK": "TRANSFER",
                 "DISC_TRANSFER": "STAGE",
                 "DISC_STAGE": "TEAM",
                 "DISC_TEAM": "CHARGED",
@@ -486,6 +561,9 @@ class LocalAgent:
             return None
         if not stable(old, o, self.route):
             return None
+        if self.route == "daily" and self.controller.same_prompt(o):
+            if old.frame.captured_ns < self.controller.login_retry.next_ns:
+                return None
         if self.route == "daily" and o.scene in self.controller.interactions:
             counter = self.controller.counter
             if counter and counter.action == o.scene and old.frame.captured_ns < counter.next_ns:
@@ -542,6 +620,14 @@ def stable(old, new, route):
         return False
     if route == "inspect":
         return old.facts.get("drops") == new.facts.get("drops")
+    if new.scene in ("ENTRY", "READY"):
+        return (
+            old.detail == new.detail == "L3"
+            and new.facts.get("login_prompt") in {"点击登录", "点击进入游戏"}
+            and old.facts.get("login_prompt") == new.facts.get("login_prompt")
+        )
+    if new.scene == "BOX_COUNTER":
+        return old.facts.get("counter_ready") == new.facts.get("counter_ready")
     if new.scene == "DISC_DETAIL":
         return same_detail(Disc(**old.facts["disc"]), Disc(**new.facts["disc"])) and old.facts.get(
             "attributes"

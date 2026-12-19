@@ -3,6 +3,25 @@
 from . import strategy
 
 
+def repeat_candidate(*, paid_from, cost, remaining, budget, readings):
+    """Shadow decision at the previous clear. No authority to pay or start another fight."""
+    if (
+        not isinstance(readings, (list, tuple))
+        or len(readings) != 2
+        or any(type(n) is not int for n in (paid_from, cost, remaining, budget, *readings))
+        or cost not in (40, 80)
+        or not cost <= paid_from <= 240
+        or not cost <= budget <= 240
+        or not 0 < remaining <= 180
+        or not readings[0] == readings[1] == paid_from - cost
+    ):
+        return "verify"
+    gap = remaining - cost
+    if gap <= 0 or min(readings[0], budget - cost) < 40:
+        return "return_daily"
+    return "rechallenge"
+
+
 def payment_matches(planned, observed):
     """One tick of passive recovery may occur during a verified fight."""
     return (
@@ -63,6 +82,15 @@ def supplement(facts, available):
 
 def decide(facts, *, assume_points=False):
     step = strategy.next_step(facts)
+    if (
+        facts.get("label") == "echo_gap"
+        and facts.get("activity") == 90
+        and facts.get("claimed_tiers") == 4
+        and facts.get("task_ready") is False
+        and facts.get("claimable") is False
+        and facts.get("echo_obtained") is False
+    ):
+        return "obtain_echo"
     if (
         facts.get("label") == "tier80_done"
         and facts.get("activity") == 90

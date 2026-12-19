@@ -183,6 +183,8 @@ class LivePort:
             phase = "daily.DAILY"
         window = owner.window(phase)
         context["phase"] = phase
+        if self.game == "wuthering":
+            context["node"] = phase
         previous = frame = None
         scene_hint = "UNKNOWN"
         feedback = None
@@ -196,6 +198,16 @@ class LivePort:
                 )
 
         def escalate(trigger):
+            if self.game == "wuthering":
+                owner.context.update(
+                    expected_page=expected,
+                    observed_page=context.get("label"),
+                    menu_hint=(
+                        "只读滚动。任务顺序可变，任一完整行出现获得任意1个声骸、0/1、+20 可走背包。"
+                        if expected in ("task_middle", "kill_gap")
+                        else "活跃分和已领档数分开确认。滚动条不代表领取结果，电台满级可跳过。"
+                    ),
+                )
             return window.ask(
                 frame,
                 trigger,
@@ -227,6 +239,7 @@ class LivePort:
             context.update(
                 session_id=frame.session_id,
                 frame_id=frame.frame_id,
+                captured_ns=frame.captured_ns,
                 scene=None,
                 previous_frame_id=None,
             )
@@ -234,6 +247,18 @@ class LivePort:
                 progress.frame(frame)
             label = self.steps.identify(frame.pixels)
             name = self.reader.scene(frame.pixels)
+            if (
+                self.game == "wuthering"
+                and expected in ("task_middle", "kill_gap")
+                and name == "daily"
+                and label in (None, "task_middle", "kill_gap")
+            ):
+                # Yesterday's second row can recur while the other tasks vary.
+                # Only a matching pair can branch off the read-only scroll.
+                from apps.wuthering.echo_box import echo_gap
+
+                if echo_gap(frame.pixels, self):
+                    label = "echo_gap"
             if (
                 expected == "wu_world"
                 and self.game == "wuthering"
@@ -277,8 +302,15 @@ class LivePort:
                             continue
                         window.unresolved()
                         raise Review("menu_transition_exhausted")
-            if not scope and (
-                (expected and label != expected) or (not label and name == "unknown")
+            echo_found = (
+                expected in ("task_middle", "kill_gap")
+                and label == "echo_gap"
+                and self.game == "wuthering"
+            )
+            if (
+                not scope
+                and not echo_found
+                and ((expected and label != expected) or (not label and name == "unknown"))
             ):
                 previous = None
                 continue
@@ -309,6 +341,15 @@ class LivePort:
                         facts = self.steps.merge(
                             label, dict(self.reader._empty(seen), **gate.last.facts)
                         )
+                    elif echo_found:
+                        facts = dict(
+                            self.reader.pair(a.pixels, frame.pixels),
+                            label="echo_gap",
+                            task_ready=False,
+                            claimed_tiers=4,
+                            claimable=False,
+                            echo_obtained=False,
+                        )
                     else:
                         facts = menu_pair(
                             self.reader,
@@ -321,6 +362,7 @@ class LivePort:
                         )
                     if not facts or (
                         expected
+                        and not echo_found
                         and label != expected
                         and not (scope == "tier_popup" and facts.get("label") == "tier_popup")
                         and not (scope == "radio" and facts.get("pass_max") is True)
@@ -475,6 +517,16 @@ class LivePort:
                 return menus.check_events(self, before)
             if action == "free_clear":
                 return menus.free_clear(self, before)
+            if action == "obtain_echo" and before.get("label") == "echo_gap":
+                from apps.wuthering.echo_box import obtain
+                from apps.growth import atomic
+
+                if not vars(self).get("supervisor"):
+                    raise NotSent("unsupervised_echo_box")
+                state = {"state": "task", "owner": list(self.owner)}
+                audit = self.path("echo.json")
+                view = obtain(self, state, lambda: atomic(audit, state))
+                return {"ack": action, "view": view}
             if before.get("label") == "wu_tasks" and action in ("claim_activity", "claim_tiers"):
                 return menus.dynamic_claim(self, action, before)
             if (
@@ -584,6 +636,12 @@ class LivePort:
                     # Reward contents vary. Only clear a confirmed reward overlay
                     # after a tier receipt. Still require the target checkmarks.
                     view, f, trace = self._observe(cam, receipt, f, expected, scope="tier_popup")
+                elif self.game == "wuthering" and action == "scan_tasks":
+                    # Scrolling only changes the visible rows. A reviewer may
+                    # request a new pair without authorizing an inventory use.
+                    view, f, trace = self._observe(cam, receipt, f, expected, navigation=True)
+                    if view.get("label") == "echo_gap":
+                        break
                 else:
                     view, f, trace = self._observe(cam, receipt, f, expected)
             return {"ack": action, "view": view}

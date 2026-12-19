@@ -49,6 +49,9 @@ def restore_agent(agent, rows):
             frame=SimpleNamespace(captured_ns=cmd["captured_ns"]),
             facts={"engagement": POINTS[scene]} if scene in POINTS else {},
         )
+        if scene in {"ENTRY", "READY"} and row.get("login_prompt"):
+            require(row["login_prompt"] in ("点击登录", "点击进入游戏"))
+            obs.facts["login_prompt"] = row["login_prompt"]
         if scene == daily.agent.last and scene in daily.interactions:
             require(row.get("counter_retry") is True)
             obs.facts["counter_ready"] = True
@@ -68,6 +71,46 @@ def restore_agent(agent, rows):
     loc.current = "daily." + ("WORLD" if proposal.operation == "f2" else scene)
     loc.after = last_end
     return last_end
+
+
+def after_closed_navigation(ledger, runs, monitor, base, profile):
+    """Cold start only. An aborted teleport cannot spend or claim a reward."""
+    old = json.loads(ledger.read_text(encoding="utf8"))
+    current = monitor.view().get("current") or {}
+    require(
+        old.get("game") == "zzz"
+        and old.get("version") == monitor.version
+        and old.get("mode") == "production"
+        and old.get("active") == "daily"
+        and old.get("state") == "review"
+        and old.get("closed") is True
+        and old.get("disposition") == "abort"
+        and not old.get("retained")
+        and not old.get("daily_verified")
+        and not old.get("farm_pending")
+        and current.get("day") == game_day().isoformat()
+        and current.get("node") == "D6"
+        and not current.get("daily")
+        and not current.get("spent")
+        and not current.get("rounds")
+        and current.get("failure")
+        and current["failure"] == old.get("failure")
+        and re.fullmatch("[a-f0-9]{32}", old["run_id"])
+        and Path(old["executable"]) == profile.executable
+    )
+    require((runs / old["run_id"] / "summary.json").read_bytes() == ledger.read_bytes())
+    rows = old["runs"]["daily"]["actions"]
+    require(
+        rows
+        and rows[-1] == old["pending"]
+        and (rows[-1]["scene"], rows[-1]["intent"])
+        in {("DAILY_200", "go_lottery"), ("ENTRY", "enter")}
+    )
+    restore_agent(LocalAgent(base), rows)
+    check_entries(monitor.root, ledger=ledger, closed_navigation=old)
+    # Do not restore a command, a reward receipt or a control state. F2 must
+    # determine the actual progress from the new instance.
+    return {"closed_navigation_from": old["run_id"]}
 
 
 def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=False):
@@ -100,7 +143,18 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
         and old.get("closed") is False
         and old.get("disposition") == "hold"
         and old.get("active") == "daily"
-        and old.get("pending")
+        and (
+            old.get("pending")
+            or (
+                not probe
+                and not old.get("runs", {}).get("daily", {}).get("actions")
+                and old.get("code") == "LOCAL_REVIEW"
+                and any(
+                    x.get("choice") == "recover" and x.get("scene") == "ENTRY"
+                    for x in old.get("external_reviews", [])
+                )
+            )
+        )
         and not old.get("farm_pending")
         and not old.get("daily_verified")
         and not old.get("rewards", {}).get("pending")
@@ -116,12 +170,41 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
     )
     require((runs / old["run_id"] / "summary.json").read_bytes() == ledger.read_bytes())
     rows = old["runs"]["daily"]["actions"]
-    require(rows and rows[-1] == old["pending"])
-    restore_agent(LocalAgent(base), rows)
+    if rows:
+        require(rows[-1] == old["pending"])
+        # Older journals omitted the prompt. Restore it only from both
+        # archived source frames and the exact sent command and receipt.
+        if len(rows) == 1 and rows[0]["scene"] == "ENTRY" and "login_prompt" not in rows[0]:
+            import copy
+
+            row = rows[0]
+            key = row["command"]["session_id"]
+            log = runs / old["run_id"] / "daily" / "events.jsonl"
+            if log.is_file():
+                pair = [
+                    e
+                    for line in log.read_text(encoding="utf8").splitlines()
+                    if (e := json.loads(line))["session"] == key
+                    and e["source"]["frame"] in (row["pair"], row["frame"])
+                ]
+                if (
+                    len(pair) == 2
+                    and all(
+                        e["scene"] == "ENTRY" and e["facts"].get("login_prompt") == "点击登录"
+                        for e in pair
+                    )
+                    and pair[-1]["handling"].get("command") == row["command"]
+                    and pair[-1]["handling"].get("receipt") == row["receipt"]
+                ):
+                    rows = copy.deepcopy(rows)
+                    rows[0]["login_prompt"] = "点击登录"
+        restore_agent(LocalAgent(base), rows)
+    else:
+        require(not old.get("pending") and not old["rewards"].get("claims"))
     check_entries(monitor.root, ledger=ledger, retained=old)
     return {
         "resumed_from": old["run_id"],
-        "pending": old["pending"],
+        "pending": rows[-1] if rows else None,
         "rewards": old["rewards"],
         "pid": old["pid"],
         "hwnd": old["hwnd"],

@@ -11,6 +11,8 @@ DETAIL = VisionRequest("L3", 2)
 
 FAST = {"YIXUAN", "FUFU", "LUCIA", "DISC_CHARGED"}
 DEEP = {
+    "ENTRY",
+    "READY",
     "DONE",
     "DAILY_FULL",
     "MATERIAL_CLEAR",

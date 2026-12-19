@@ -239,7 +239,9 @@ class Live:
     def check(self):
         if self.campaign:
             self.campaign.check_day()
-            cancel = getattr(self.supervisor.advisor, "cancel", None)
+            cancel = getattr(self.campaign, "cancel_event", None) or getattr(
+                self.supervisor.advisor, "cancel", None
+            )
             if cancel is not None and cancel.is_set():
                 raise LaunchError("CANCELLED", "已停止队列")
         if (self.folder / "stop").exists() or time.monotonic() >= self.stop_at:
@@ -357,7 +359,9 @@ class Live:
             watch.sent(actions[-1]["scene"], actions[-1]["intent"])
             watch.window.node = locator.current
             watch.progress = locator.current
-            watch.preflight = False
+            watch.preflight = route == "daily" and all(
+                row["scene"] in {"ENTRY", "READY"} for row in actions
+            )
         self.supervisor.context.update(route=route)
         deadline = time.monotonic() + 130
 
@@ -404,6 +408,12 @@ class Live:
                 validate_after(receipt, before, f)
             if not watch.window.fresh(f):
                 continue
+            if (
+                route == "daily"
+                and not self.status.get("farm_pending")
+                and not self.status.get("rewards", {}).get("pending")
+            ):
+                agent.controller.resolve_shortcut(o)
             loc = locator.observe(o, item.decision)
             log.begin(item, loc)
             stats["last"] = {
@@ -420,7 +430,14 @@ class Live:
             # override when a reliable scene determines the next rate again.
             stream.request(
                 vision_policy.DETAIL
-                if loc.status in ("retry", "watch") or (o.scene == "UNKNOWN" and o.detail == "L3")
+                if loc.status in ("retry", "watch")
+                or (o.scene == "UNKNOWN" and o.detail == "L3")
+                or o.scene in {"ENTRY", "READY"}
+                or (
+                    route == "disc"
+                    and o.scene == "DISC_TRAINING"
+                    and agent.controller.phase == "LIST"
+                )
                 else None
             )
             if (loc.node, o.scene, loc.attempts) != last:
@@ -449,7 +466,7 @@ class Live:
             if (
                 watch.window.attempted
                 and loc.status in ("enter", "tick", "hold", "partial")
-                and not watch.window.agrees(o.scene)
+                and not watch.agrees(o)
             ):
                 log.record(item, loc, error="external_review_disagreement")
                 watch.window.unresolved()
@@ -653,6 +670,8 @@ class Live:
                 "pair": prior.frame.frame_id,
                 "command": asdict(command),
             }
+            if o.scene in {"ENTRY", "READY"} and o.facts.get("login_prompt"):
+                row["login_prompt"] = o.facts["login_prompt"]
             if (
                 route == "daily"
                 and proposal.operation == "interact"
@@ -794,9 +813,12 @@ def experiment(
     budget=300,
     provider=None,
     resume_daily=False,
-    free_fund=False,
+    free_fund=None,
     resume_patrol=False,
+    cancel_event=None,
 ):
+    if free_fund is None:
+        free_fund = full
     if resume_patrol and (resume_daily or not full or not getattr(provider, "session", None)):
         raise ValueError("retained patrol requires a supervised full run")
     if free_fund and not full:
@@ -834,7 +856,15 @@ def experiment(
     elif manager.status()["state"] != "NOT_RUNNING":
         raise LaunchError("EXISTING", "不接管已打开的游戏")
     else:
-        check_pending()
+        try:
+            check_pending()
+        except LaunchError as exc:
+            if not (full and provider and exc.code == "PENDING" and LEDGER.is_file()):
+                raise
+            from .monitor import Monitor
+            from .resume import after_closed_navigation
+
+            prior = after_closed_navigation(LEDGER, RUNS, Monitor(STATE, account, VERSION), BASE, p)
     vp = VisualProcessor(assets=ASSETS)
     vp.prepare("zzz")
     run_id = uuid4().hex
@@ -859,6 +889,7 @@ def experiment(
             from .monitor import Monitor
 
             campaign = Campaign(Monitor(STATE, account, VERSION), budget=budget, production=True)
+            campaign.cancel_event = cancel_event
             if resume_patrol:
                 from .retained_patrol import resume_campaign
 
@@ -867,7 +898,7 @@ def experiment(
                 campaign.start(provider, saved_plan=status.get("saved_plan"))
             for attempt in range(4):
                 campaign.check_day()
-                cancel = getattr(provider, "cancel", None)
+                cancel = cancel_event or getattr(provider, "cancel", None)
                 if cancel is not None and cancel.is_set():
                     raise LaunchError("CANCELLED", "已停止队列")
                 status["restarts"] = attempt
@@ -1082,7 +1113,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--free-fund",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         help="--full 结束时复核免费城募任务和等级奖励",
     )
     args = parser.parse_args()

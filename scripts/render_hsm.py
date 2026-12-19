@@ -678,7 +678,7 @@ def daily(g):
     else:
         m.section(
             "行迹与电台",
-            "优先领任务与宝箱，双帧核实活跃与五档再查电台。确认满级就跳过。",
+            "90 分且四档已领时滚动查找声骸任务。补分后回读五档，再查电台。满级跳过。",
             [
                 "A2.world B1.events A2.world@r B1.guide",
                 "- A2.world@back B1.pass B1.daily",
@@ -740,7 +740,9 @@ def stage(g):
     )
     m.section(
         "任务分支",
-        "B7 费用和来源都核实后才能进编队。",
+        "B7 费用和来源都核实后才能进编队。"
+        if rail
+        else "无音区须先校准。可用时优先补声骸，未校准走材料本。B7 核对费用与来源。",
         ["B4 B5 B7 " + ("C1" if rail else "team") + "@out", "B6 B7@alt B8 D6@out"],
         [
             "B4 B5:"
@@ -890,7 +892,7 @@ def settlement(g):
         )
         m.section(
             "任务分支",
-            "核实结算、波片与奖励。声骸由游戏管理。",
+            "双帧读剩余波片，记录重挑建议。实际仍回活跃页核账。声骸由游戏管理。",
             ["C4 C5 C6 B1@out", "C6@free C7 C6@r"],
             ["C4 C5:有结算 C6:已核实 B1@out", "C4 C6@free:免费离场", "C5 C7:声骸 C6@r"],
         )
@@ -985,7 +987,7 @@ def zzz():
     )
     m.section(
         "入场与手册",
-        "F2 若停在作战或目标页，仅在已发送 F2 后转入日常。四档核实后才允许清电。",
+        "登录按阶段和提示核对，原提示最多补点两次。F2 落在作战或目标页时转入日常。",
         ["ENTRY READY WORLD F2_COMBAT", "- MONTHLY WORLD@r DONE", "- - F2_TARGETS DONE@t"],
         [
             "ENTRY READY WORLD F2_COMBAT",
@@ -1007,7 +1009,7 @@ def zzz():
             ],
             [
                 "传送和制作动画期间等待，确认奖励后回街区。",
-                "核对免费次数与售罄状态。",
+                "传送后等亮屏和 F 双帧，再与吼吼先生交互。核对免费次数与售罄状态。",
                 "检查昨日经营、宣传员与录像带，开店后回到世界。",
                 "400 且四档已领才保存每日。动画已过时直接核实两帧，不重发领取。",
             ],
@@ -1062,9 +1064,16 @@ def zzz():
     )
     m.section(
         "选本与出战",
-        "传送确认可能跳过。关卡、单价与按钮必须属于同一行。",
-        ["training list transfer stage", "- result opening team"],
-        ["training list transfer stage team opening result"],
+        "列表未打开时复读特训行。仅同目标、驱动盘、关卡与单价一致才可改走前往。",
+        [
+            "training list transfer stage",
+            "- result opening team",
+            "training@backup transfer@backup stage@backup -",
+        ],
+        [
+            "training list transfer stage team opening result",
+            "training@backup transfer@backup:备用前往 stage@backup",
+        ],
         visual=True,
         prefix="disc.",
     )

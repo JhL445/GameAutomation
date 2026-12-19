@@ -38,7 +38,13 @@ RULES = {
         "DAILY20>target_tab": TAB,
         "DAILY_DONE>target_tab": TAB,
     },
-    "zzz": {key: COUNTER for key in ("CAFE_COUNTER", "BOX_COUNTER", "STORE_COUNTER")},
+    "zzz": {
+        "ENTRY": TAB,
+        "READY": TAB,
+        "CAFE_COUNTER": COUNTER,
+        "BOX_COUNTER": COUNTER,
+        "STORE_COUNTER": COUNTER,
+    },
 }
 
 

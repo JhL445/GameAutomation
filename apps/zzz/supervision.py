@@ -50,6 +50,8 @@ def destinations(agent):
             return (FAST - {"DISC_CHARGED"}) | {"MATERIAL_CLEAR"}
         return {"CHECK_POWER", "EXP_4"} if phase == "EXIT" else {phase}
     scene = ctrl.phase
+    if scene == "LIST" and getattr(ctrl, "list_requested", None):
+        return {"DISC_TRAINING", "DISC_LIST"}
     if scene == "STAGE" and ctrl.rounds and not ctrl.card_closed:
         return {"DISC_STAGE", "DISC_CARD"}
     if scene == "DONE":
@@ -69,10 +71,12 @@ class RouteWatch:
         self.extended = None
         self.last_scene = None
         self.preflight = agent.route == "daily"
+        self.prompt_since = None
         self.exhausted = False
         self.partial_pairs = []
 
     def sent(self, scene, intent):
+        self.prompt_since = None
         self.partial_pairs.clear()
         self.owner.record(self.window.node, scene, intent)
         self.confirmed += 1
@@ -129,6 +133,14 @@ class RouteWatch:
             elif loc.status != "partial":
                 self.partial_pairs.clear()
         startup = self.preflight
+        # A persistent actionable prompt is not a network loading animation.
+        if startup and good and o.scene in ("ENTRY", "READY"):
+            if self.prompt_since is None:
+                self.prompt_since = now
+            elif self.extended is None and now - self.prompt_since >= 8:
+                return "timeout"
+        elif o.scene == "LOADING" or not startup:
+            self.prompt_since = None
         limit = 120 if startup else 60
         deadline = self.clock.bound(self.progress, now, limit)
         if now >= (self.extended or deadline):
@@ -155,6 +167,23 @@ class RouteWatch:
             waiting=not strong or not wrong,
         )
 
+    def agrees(self, o):
+        """Review may recognize the second CTA before the server panel fades."""
+        if self.window.agrees(o.scene):
+            return True
+        return (
+            self.preflight
+            and self.agent.route == "daily"
+            and o.scene == "ENTRY"
+            and o.detail == "L3"
+            and not o.issues
+            and not o.confidence.reasons
+            and o.confidence.scene == "high"
+            and o.facts.get("login_prompt") == "点击进入游戏"
+            and self.agent.controller.agent.accepts("ENTRY")
+            and self.window.agrees("READY")
+        )
+
     def recover(self, o, loc, trigger, status):
         w = self.window
         expected = destinations(self.agent)
@@ -163,6 +192,15 @@ class RouteWatch:
             last=self.last_scene,
             step=self.confirmed,
             cause=loc.reason,
+            login_prompt=o.facts.get("login_prompt"),
+            shortcut=TRAVEL.get(self.last_scene),
+            navigation_hint=(
+                "吼吼先生是免费盲盒柜台。只看传送后的 F 与 HUD，勿据背景判错店。"
+                if self.last_scene == "DAILY_200"
+                else "区服栏可见为 ENTRY，工具栏就绪为 READY。两者可能同写点击进入游戏。"
+                if self.preflight
+                else None
+            ),
         )
         if not w.ask(
             o.frame,

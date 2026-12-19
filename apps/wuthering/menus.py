@@ -130,6 +130,7 @@ def dynamic_claim(port, action, before):
             "liberation",
             "waveplate",
             "supply",
+            "echo",
         ):
             raise NotSent("unverified_ready_task")
         rect = (1570, 240, 1810, 292)

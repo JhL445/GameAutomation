@@ -15,6 +15,7 @@ class Variants:
 
     def __init__(self, root: Path, version: str):
         self.rows = []
+        self.interact = None
         f = root / "daily-variants-v1.json"
         if not f.is_file():
             return
@@ -57,7 +58,18 @@ class Variants:
                 raise ValueError("an independent second cue is required")
             if scene == "FUND_TASKS":
                 self.claim_all = gray[500:528, 808:918].copy()
+            if scene == "BOX_COUNTER" and [714, 510, 740, 528, 4] in row["boxes"]:
+                self.interact = gray[510:528, 714:740].copy()
             self.rows.append((scene, cues))
+
+    def interact_ready(self, pixels):
+        """The F glyph survives camera pans. Require a fully lit HUD as well."""
+        if self.interact is None or pixels.shape[:2] != (1080, 1920):
+            return False
+        if (pixels[30:153, 1320:1610, :3].min(axis=2) >= 225).sum() < 600:
+            return False
+        tile = cv2.cvtColor(preview(pixels)[506:532, 710:744], cv2.COLOR_BGR2GRAY)
+        return bool(cv2.matchTemplate(tile, self.interact, cv2.TM_CCOEFF_NORMED).max() >= 0.93)
 
     def tasks_ready(self, pixels):
         im = preview(pixels)
@@ -85,11 +97,25 @@ class Variants:
             score = 1.0
             # The loading lettering animates. This class may only defer input.
             threshold = 0.79 if scene == "LOADING" else 0.90
+            shift = None
             for x, y, r, b, t in cues:
-                score = min(
-                    score,
-                    float(cv2.matchTemplate(gray[y:b, x:r], t, cv2.TM_CCOEFF_NORMED).max()),
-                )
+                # The blind-box shop pans horizontally on arrival. Track both
+                # wall details under the same translation, never the static HUD.
+                wall = scene == "BOX_COUNTER" and b < 270 and len(cues) >= 3
+                left, right = x, r
+                if wall:
+                    dx = shift or 0
+                    margin = 175 if shift is None else 0
+                    left, right = max(0, x + dx - margin), r + dx + margin
+                result = cv2.matchTemplate(gray[y:b, left:right], t, cv2.TM_CCOEFF_NORMED)
+                _, peak, _, (px, _) = cv2.minMaxLoc(result)
+                if wall:
+                    dx = left + px - (x + r - t.shape[1]) // 2
+                    if shift is not None and abs(shift - dx) > 12:
+                        score = 0
+                        break
+                    shift = dx
+                score = min(score, peak)
                 if score < threshold:
                     break
             if score >= threshold:

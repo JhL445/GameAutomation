@@ -132,6 +132,7 @@ class ReferenceTests(TestCase):
             ("starrail", "f4"),
             ("zzz", "f2"),
             ("wuthering", "wu_events_down"),
+            ("wuthering", "wu_bag_tabs_down"),
             ("genshin", "field_guide"),
             ("nte", "nte_guide"),
         ):
@@ -157,9 +158,8 @@ class ReferenceTests(TestCase):
                 c.perform(view, Command.for_frame(view, key))
                 args = c._invoke.call_args.args[0]
                 self.assertEqual(args[0], key)
-                self.assertEqual(
-                    args[-2:], ["520", "1356"] if key == "wu_events_down" else ["0", "0"]
-                )
+                expected = {"wu_events_down": ["520", "1356"], "wu_bag_tabs_down": ["152", "1356"]}
+                self.assertEqual(args[-2:], expected.get(key, ["0", "0"]))
 
     def test_unmigrated_game_cannot_click(self):
         native = source()

@@ -238,7 +238,8 @@ static class InputOnce {
         bool railEntry = a[0]=="rail_entry_focus" && a[6]=="UnityWndClass"
             && a[5].EndsWith(@"\Star Rail Game\StarRail.exe", StringComparison.OrdinalIgnoreCase);
         bool entryFocus = railEntry || (nte && a[0]=="nte_entry_focus") || (wu && a[0]=="wu_entry_focus");
-        bool eventsDown = wu && a[0] == "wu_events_down";
+        bool bagTabs = wu && a[0] == "wu_bag_tabs_down";
+        bool eventsDown = bagTabs || (wu && a[0] == "wu_events_down");
         if (field && !eventsDown && !entryFocus && !place && !retire && !local && a[0]!="focus" && a[0]!="escape" && a[0]!="reviewed_click") return 20;
         if (a.Length == 17 && !battle && !a[0].StartsWith("zzz_", StringComparison.Ordinal)) return 10;
         int wheel = eventsDown || a[0] == "guide_down" ? -360 : a[0] == "guide_up" ? 360 : 0;
@@ -290,7 +291,7 @@ static class InputOnce {
         bool railUhd = width == 3840 && height == 2160 && windowClass == "UnityWndClass"
             && String.Equals(Path.GetFileName(path), "StarRail.exe", StringComparison.OrdinalIgnoreCase);
         int guideScale = (railUhd || (eventsDown && uhd)) ? 2 : 1;
-        if (wheel != 0 && (eventsDown ? (x != 260 * guideScale || y != 678 * guideScale)
+        if (wheel != 0 && (eventsDown ? (x != (bagTabs ? 76 : 260) * guideScale || y != 678 * guideScale)
                                      : (x != 448 * guideScale || y != 675 * guideScale))) return 20;
         if (width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height) return 10;
         if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero) return 12;

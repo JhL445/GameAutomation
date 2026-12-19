@@ -146,7 +146,7 @@ MATERIAL = {
     ),
 }
 DISC = {
-    "disc.training": view("特训页", STANDARD, "disc.list"),
+    "disc.training": view("特训页与备用入口", STANDARD, "disc.list disc.transfer disc.stage"),
     "disc.list": view(
         "同一行的目标关卡、单价与前往按钮",
         STANDARD,

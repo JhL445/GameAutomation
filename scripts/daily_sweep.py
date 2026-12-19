@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 from contextlib import contextmanager, nullcontext
-from datetime import date
 from pathlib import Path
 from threading import Event, Thread
 from types import SimpleNamespace
@@ -393,11 +392,9 @@ class Live:
         return ("review" if review else "done"), detail
 
     def zzz(self, p, update):
-        from apps.sweep_routes import restore_preset, training
-        from apps.zzz import daily, simulator
+        from apps.zzz import daily
         from apps.zzz.controller import campaign_result, reward_text
         from apps.zzz.monitor import Monitor, check_entries
-        from apps.zzz.strategy import EXPERIENCE
         from visual_processing.levels.zzz import VERSION
 
         day = game_day(OFFSET)
@@ -417,23 +414,43 @@ class Live:
                 if old.get("state") == "REVIEW":
                     detail += " · 可选项目待复核"
                 return "skipped", detail
-            if self.terra and old.get("spent"):
+            if not self.demo and old.get("spent"):
                 return "review", "普通队列已有当日扣电，需核实剩余预算后再切换执行器"
-        monitor = Monitor(daily.STATE, ACCOUNT, VERSION)
+        # Standalone and launcher use the same profile. Preserve existing
+        # installations whose regular queue used the older 'local' alias.
+        legacy = Monitor(daily.STATE, ACCOUNT, VERSION)
+        monitor = legacy if legacy.path.is_file() else Monitor(daily.STATE, "default", VERSION)
         current = monitor.view().get("current") or {}
         if current.get("day") == day:
-            if current.get("node") == "A7":
+            # An explicitly free-only campaign left battery unchecked.
+            free_only = (
+                current.get("daily") is True
+                and current.get("budget") == 0
+                and current.get("farming") == "budget_low"
+            )
+            if current.get("node") == "A7" and not free_only:
                 return campaign_result(current, previous=True)
             if current.get("spent") or current.get("rounds") or current.get("observed"):
                 return "review", "当日已有部分清电记录，需先核实余额与预算"
-        if self.terra:
+        if not self.demo:
             from apps.terra import Terra
             from apps.zzz.live_v2 import experiment
 
             self.check()
-            update("Terra 并行规划 · 日常、清电与训练目标复核")
-            provider = Terra.configured("live", cancel=self.cancel, session=self.terra_session)
-            result = experiment(full=True, account=ACCOUNT, provider=provider)
+            update("签到与日常 → 养成清电 → 培养档案与城募")
+            provider = (
+                Terra.configured("live", cancel=self.cancel, session=self.terra_session)
+                if self.terra
+                else None
+            )
+            result = experiment(
+                full=True,
+                account=monitor.account,
+                provider=provider,
+                free_fund=True,
+                budget=300,
+                cancel_event=self.cancel,
+            )
             finished = monitor.view().get("current") or {}
             if (
                 finished.get("day") != day
@@ -483,74 +500,7 @@ class Live:
                 if not status.get("daily_verified") or status.get("rewards", {}).get("pending"):
                     raise LaunchError("DAILY", "未确认每日奖励")
                 owner = w.pid, w.hwnd, w.process_started
-                if self.demo:
-                    return self.discs(p, owner, root, version, guard, update, status)
-                update("选择调查专项 · 核对四波预设与电量")
-
-                def toggled():
-                    status["restore_random"] = True
-                    daily.save(status)
-
-                temporary = self.proposal and self.proposal.get("temporary_preset")
-                try:
-                    training(
-                        p,
-                        owner,
-                        root,
-                        version,
-                        guard,
-                        toggled=toggled if temporary else None,
-                    )
-                    while status["spent"] + 100 <= 300:
-                        guard()
-                        update(f"调查专项 · 第 {1 + status['spent'] // 100} 场")
-
-                        def before_start():
-                            guard()
-                            status["farm_pending"] = True
-                            daily.save(status)
-
-                        r = simulator.run(
-                            p,
-                            owner,
-                            daily.MODEL / "team.json",
-                            root / "sweep" / uuid4().hex,
-                            context={
-                                "farm": True,
-                                "external": EXPERIENCE if self.proposal else None,
-                                "account": ACCOUNT,
-                                "target": None,
-                                "day": date.fromisoformat(day),
-                                "budget": 100,
-                            },
-                            mode="production",
-                            check=guard,
-                            before_start=before_start,
-                        )
-                        if not (r.get("settled") and r.get("returned") and r.get("rewards")):
-                            raise LaunchError("RECEIPT", "结算待确认")
-                        status.update(farm_pending=False, spent=status["spent"] + 100)
-                        daily.save(status)
-                        if not r.get("next_ready"):
-                            break
-                finally:
-                    if status.get("restore_random") and not self.cancel.is_set():
-                        update("核对并恢复原有随机预设")
-                        try:
-                            restore_preset(p, owner, root, version, guard)
-                        except LaunchError as exc:
-                            raise LaunchError(
-                                "PRESET_REVIEW", "随机预设尚未确认恢复，请复核"
-                            ) from exc
-                        status["restore_random"] = False
-                        daily.save(status)
-                status["farm_finished"] = True
-                review = daily.rewards(status)["review"]
-                status["state"] = "REVIEW" if review else "COMPLETE"
-                detail = f"{reward_text(status)} · 调查专项已消耗 {status['spent']} 电量"
-                return ("review" if review else "done"), detail + (
-                    " · 签到或城募待复核" if review else ""
-                )
+                return self.discs(p, owner, root, version, guard, update, status)
         except Exception as exc:  # noqa: BLE001 - checkpoint any failed game adapter
             status.update(state="STOPPED", message=str(exc))
             return "review", (
@@ -563,6 +513,7 @@ class Live:
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--execute", action="store_true")
+    cli.add_argument("--zzz-only", action="store_true", help="只运行绝区零完整每日")
     cli.add_argument(
         "--record",
         action="store_true",
@@ -585,14 +536,19 @@ def main():
         cli.error("--terra 仅适用于正式队列")
     if args.lineup and not args.demo:
         cli.error("--lineup 仅用于 --demo")
+    if args.zzz_only and args.demo:
+        cli.error("--zzz-only 只用于正式每日")
     games = DEMO_LINEUPS[args.lineup or DEFAULT_LINEUP] if args.demo else tuple(GAMES)
+    if args.zzz_only:
+        games = ("zzz",)
     if not args.execute:
         for game in games:
             print(inspect(game, disc_demo=args.demo).name)
         return
     cancel = Event()
 
-    Thread(target=watch_launcher, args=(cancel,), daemon=True).start()
+    if not args.zzz_only:
+        Thread(target=watch_launcher, args=(cancel,), daemon=True).start()
 
     def notify(raw):
         print(PREFIX + raw, flush=True)
@@ -602,7 +558,9 @@ def main():
             worker = Live(
                 cancel, terra=args.terra, terra_session=args.terra_session, record=args.record
             )
-            run_queue(worker, cancel, notify, games=games)
+            result = run_queue(worker, cancel, notify, games=games)
+            if args.zzz_only and result["zzz"]["status"] not in ("done", "skipped"):
+                raise SystemExit(1)
             return
         from apps.demo import Demo
         from visual_processing.inspection import observe_with

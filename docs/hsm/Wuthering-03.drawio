@@ -143,8 +143,8 @@
         <mxCell id="tag-47" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="任务分支">
           <mxGeometry x="45" y="618" width="104" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-48" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="B7 费用和来源都核实后才能进编队。">
-          <mxGeometry x="1029" y="621" width="321" height="27" as="geometry" />
+        <mxCell id="tag-48" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="无音区须先校准。可用时优先补声骸，未校准走材料本。B7 核对费用与来源。">
+          <mxGeometry x="705" y="621" width="645" height="27" as="geometry" />
         </mxCell>
         <mxCell id="B4" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;判断声骸或素材缺口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;B4  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="682" width="250" height="86" as="geometry" />

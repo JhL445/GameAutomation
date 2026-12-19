@@ -196,13 +196,29 @@ class Steps:
             return None
         import cv2
 
+        def matches(label, rect, ref):
+            tile = patch(im, rect)
+            if cv2.absdiff(tile, ref).mean() > 8:
+                return False
+            score = cv2.matchTemplate(tile, ref, cv2.TM_CCOEFF_NORMED)[0, 0]
+            if score >= 0.965:
+                return True
+            # At UHD the 2px scrollbar track gains antialiased edges. Keep
+            # every reward mark and task cue strict, test the track by shape.
+            if (
+                self.game == "wuthering"
+                and label == "tier80_done"
+                and rect == (933, 324, 939, 336)
+                and score >= 0.90
+            ):
+                return (
+                    tile[:, 5:7].mean() < 45 and min(tile[:, :3].mean(), tile[:, -3:].mean()) > 75
+                )
+            return False
+
         hits = []
         for label, (_, _, refs) in self.pages.items():
-            if all(
-                cv2.matchTemplate(patch(im, rect), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= 0.965
-                and cv2.absdiff(patch(im, rect), ref).mean() <= 8
-                for rect, ref in refs.items()
-            ):
+            if all(matches(label, rect, ref) for rect, ref in refs.items()):
                 hits.append(label)
         # A reviewed campaign on the event list has more specific evidence
         # than the header alone. Conflicting campaign states still fail closed.

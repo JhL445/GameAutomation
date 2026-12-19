@@ -13,7 +13,7 @@ def game_day():
     return (datetime.now(timezone(timedelta(hours=8))) - timedelta(hours=4)).date()
 
 
-def check_entries(root, *, ledger=None, retained=None):
+def check_entries(root, *, ledger=None, retained=None, closed_navigation=None):
     """Under the daily lock, check every writer before any skip or ledger replacement.
 
     Return the sweep ledger for its remaining budget. A profile summary is for
@@ -47,6 +47,13 @@ def check_entries(root, *, ledger=None, retained=None):
             or (
                 row.get("pending")
                 and not (path == ledger and retained == row and row.get("retained"))
+                and not (
+                    path == ledger
+                    and closed_navigation == row
+                    and row.get("closed") is True
+                    and row.get("disposition") == "abort"
+                    and (row.get("pending") or {}).get("intent") in ("go_lottery", "enter")
+                )
             )
             or row.get("rewards", {}).get("pending")
         ):

@@ -293,6 +293,39 @@ def reconcile(o, rows, report, fields, segment):
     return True
 
 
+def no_new_level(rows, report, fields, first, last):
+    """A free XP claim can leave the same level with no new prize button."""
+    from visual_processing.games.menu_ocr import for_image
+
+    if (
+        report.get("pending")
+        or report.get("battle_pass") != "claimed"
+        or [r["intent"] for r in rows[-3:]] != ["open_tasks", "claim_task_xp", "levels"]
+    ):
+        return None
+    start, xp, back = rows[-3:]
+    if not (
+        xp.get("verified")
+        and earned(xp.get("meter"), fields)
+        and xp["meter"][0] == fields[0]
+        and fields == xp.get("after") == back.get("meter")
+        and start.get("meter") == xp["meter"]
+        and start.get("scene") == "CITY_FUND_LEVELS"
+        and all((r.get("receipt") or {}).get("state") == "SENT" for r in rows[-3:])
+    ):
+        return None
+    for im in (first, last):
+        # In this layout a paid upgrade is the only remaining button. It has
+        # no input binding. An unreadable or occupied free slot is inconclusive.
+        if (
+            im.shape[:2] != (1080, 1920)
+            or im[998:1046, 1299:1400, :3].mean() > 4
+            or for_image(im).line("upgrade", (1610, 990, 1810, 1052), ("light", 112)) != "计划升级"
+        ):
+            return None
+    return {"before": xp["meter"], "after": fields, "new_level": False}
+
+
 def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None):
     """Share the claim sequence between a retained probe and an optional full run."""
     day = game_day().isoformat()
@@ -359,6 +392,11 @@ def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None):
             )
             print("fund", o.scene, f.frame_id, choice, flush=True)
             if not choice:
+                unchanged = None
+                if trusted and hud is not None and o.scene == "CITY_FUND_LEVELS":
+                    unchanged = no_new_level(rows, report, fields, first.pixels, f.pixels)
+                    if unchanged:
+                        report["pass_rewards"] = "unavailable"
                 complete = bool(
                     rows and rows[-1]["intent"] == "ack_levels" and rows[-1].get("verified")
                 )
@@ -367,12 +405,16 @@ def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None):
                     handling={
                         "node": node,
                         "basis": first.frame_id,
-                        "reason": "verified" if complete else "review",
+                        "reason": "no_new_level"
+                        if unchanged
+                        else "verified"
+                        if complete
+                        else "review",
                         "meter": fields,
                     },
                 )
                 persist()
-                return verified_steps(rows[-5:]) if complete else None
+                return verified_steps(rows[-5:]) if complete else unchanged
             intent, box = choice
             if intent == "claim_task_xp":
                 require(fields and fields[2] < 10000)

@@ -13,7 +13,7 @@ from ext_intf.launch import LaunchError
 from ..games.zzz import Vision
 from ..games.zzz_disc import METERS, SCREENS, PatrolMenus, power
 from ..games.zzz_menu import FIELDS as MENU_FIELDS
-from ..games.zzz_menu import inspect_panel
+from ..games.zzz_menu import inspect_panel, training_link
 from ..games.zzz_patrol import PatrolVision
 from ..games.field import SampleTemplates, patch
 from ..games.zzz_rewards import MenuHeaders, RewardHUD
@@ -32,6 +32,8 @@ FIELDS = {
     "rewards_claimed": 2,
     "hud": 2,
     "counter_ready": 2,
+    "interact_ready": 2,
+    "training_link": 3,
     "fund_claimable": 2,
     "row_y": 2,
     "training": 2,
@@ -90,6 +92,11 @@ class Adapter:
     async def extract(self, reader, depth, fields):
         await self._observe(reader, depth)
         if depth == 3 and not reader.result.issues:
+            if reader.result.scene == "UNKNOWN":
+                prompt = self.daily.login_variant(reader.result.frame.pixels)
+                if prompt:
+                    reader.result.scene = "ENTRY"
+                    reader.result.facts["login_prompt"] = prompt
             inspect_panel(reader)
 
     async def _observe(self, reader, depth):
@@ -171,6 +178,12 @@ class Adapter:
                     obs.issues.append("stage_row_unverified")
             elif page == "TRAINING":
                 facts["training"] = self.patrol.training(im)
+                if depth == 3 and facts["training"]:
+                    from ..games.menu_ocr import for_image
+
+                    link = training_link(for_image(im))
+                    if link:
+                        facts["training_link"] = link
             elif page in METERS and depth == 3:
                 facts.update(
                     power=await asyncio.to_thread(power, im, page, self.menus.ocr),
@@ -227,6 +240,8 @@ class Adapter:
         self._counter(obs, im)
         if daily.scene == "WORLD":
             facts["hud"] = self.hud.read(im)
+            if self.variants.interact_ready(im):
+                facts["interact_ready"] = True
 
     @staticmethod
     def _counter(obs, im):

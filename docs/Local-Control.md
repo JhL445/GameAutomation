@@ -1,5 +1,7 @@
 # 各游戏本地控制与异常复盘
 
+[本轮每日恢复](Daily-Recovery.md)区分可重试的导航和未决业务操作。需要[外部 Agent](Ext-Agent-Context.md)时只交付本游戏的节点、证据和可用出口。设计者只记录，停机后复盘。
+
 [Action Retry](VP-IA-Retry-OCR.md)先查下一节点的完成条件，再核对原控件、帧序和次数。鸣潮的[战斗控制](../apps/wuthering/reflex.py)单独处理起手、切换和挑战失败。定位异常可用[状态与帧检索工具](../scripts/trace_point.py)。
 
 [原神与异环](Field-Nodes.md)使用[双帧检查](../apps/paired_control.py)，对照各自的[节点与转移表](IA-Nodes.md)。原神额外核实委托奖励，异环分开核实活跃、五档和赏令。

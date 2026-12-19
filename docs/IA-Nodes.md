@@ -189,8 +189,8 @@
 |---|---|---|---|---|---|
 | daily.F2_COMBAT | 手册作战页转日常 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE | 重读关键区域，3 次 / 14 秒 |
 | daily.F2_TARGETS | 手册目标页转日常 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE | 重读关键区域，3 次 / 14 秒 |
-| daily.ENTRY | 登录入口 | 事件 | L2 / 3 | daily.READY | 等加载和前台稳定，4 次 / 120 秒 |
-| daily.READY | 进入游戏 | 事件 | L2 / 3 | daily.WORLD、daily.MONTHLY | 等加载和前台稳定，4 次 / 120 秒 |
+| daily.ENTRY | 登录入口 | 事件 | L3 / 2 | daily.READY | 等加载和前台稳定，4 次 / 120 秒 |
+| daily.READY | 进入游戏 | 事件 | L3 / 2 | daily.WORLD、daily.MONTHLY | 等加载和前台稳定，4 次 / 120 秒 |
 | daily.MONTHLY | 月卡提示 | 事件 | L2 / 3 | daily.WORLD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | daily.WORLD | 世界与日常入口 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE、daily.F2_COMBAT、daily.F2_TARGETS、daily.MONTHLY | 等世界界面稳定，4 次 / 150 秒 |
 | daily.DAILY_START | 初始活跃 | 事件 | L2 / 3 | daily.CAFE_COUNTER | 等待传送和柜台交互提示，3 次 / 60 秒 |
@@ -236,7 +236,7 @@
 
 | ID | 定位依据 | 模式 | VP / FPS | 允许到达的下一个画面节点 | 本地预案 |
 |---|---|---|---|---|---|
-| disc.training | 特训页 | 事件 | L2 / 3 | disc.list | 重读关键区域，3 次 / 14 秒 |
+| disc.training | 特训页与备用入口 | 事件 | L2 / 3 | disc.list、disc.transfer、disc.stage | 重读关键区域，3 次 / 14 秒 |
 | disc.list | 同一行的目标关卡、单价与前往按钮 | 事件 | L2 / 3 | disc.transfer、disc.stage | 等加载和前台稳定，4 次 / 120 秒 |
 | disc.transfer | 目标关卡传送确认 | 事件 | L2 / 3 | disc.stage | 等加载和前台稳定，4 次 / 120 秒 |
 | disc.stage | 关卡与电量 | 事件 | L3 / 2 | disc.team | 只复核结果，禁止重复提交，3 次 / 22 秒 |

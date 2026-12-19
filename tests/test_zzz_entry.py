@@ -135,6 +135,16 @@ class EntryTests(TestCase):
         self.assertIn("电量未核实", detail)
         self.assertEqual(self.queue(), ("skipped", detail))
 
+    def test_free_only_checkpoint_does_not_skip_battery_and_fund(self):
+        self.monitor.update(self.run_row | {"farming": "budget_low", "budget": 0})
+        self.queue()
+        self.experiment.assert_called_once()
+        args = self.experiment.call_args.kwargs
+        self.assertTrue(args["full"] and args["free_fund"])
+        self.assertEqual(args["budget"], 300)
+        self.assertIsNone(args["provider"])
+        self.provider.assert_not_called()
+
     def test_legacy_skip_keeps_claim_origin_and_follow_up(self):
         daily.save(
             dict(

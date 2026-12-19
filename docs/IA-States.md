@@ -1,5 +1,7 @@
 # 本地 IA 分层状态机
 
+[五款游戏的外部复核](Ext-Agent-Context.md)从当前状态机提取节点和出口。[本次调整](Daily-Recovery.md)涉及绝区零的[免费日常](hsm/ZZZ-01.svg)和[驱动盘](hsm/ZZZ-03.svg)，以及鸣潮的[每日](hsm/Wuthering-02.svg)、[选本](hsm/Wuthering-03.svg)和[结算](hsm/Wuthering-05.svg)。
+
 [动作复核规则](VP-IA-Retry-OCR.md)作用在节点转移之间。没有目标页或同页业务结果时，保留当前节点和证据。绝区零子图覆盖 F2 培养目标、盘片退出后的活动卡片与恢复，异环入场子图包含签到回执。
 
 [状态自检与恢复](IA-Recovery.md)区分画面定位、业务节点、无进展计时和外部恢复。星铁和鸣潮的 01、06 子图及绝区零的 01、04 子图展示各自的入场检查和 Terra 分支。

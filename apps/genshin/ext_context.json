@@ -1,0 +1,49 @@
+{
+  "game": "genshin",
+  "name": "原神",
+  "diagram": "Genshin",
+  "terms": {
+    "体力": "原粹树脂",
+    "日常": "每日委托与历练点",
+    "月卡": "空月祝福",
+    "通行证": "纪行",
+    "装备": "圣遗物"
+  },
+  "objective": "登录与活动 → 委托和长效历练点 → 按缺口消耗树脂 → 核实四份委托奖励和额外奖励 → 纪行。",
+  "plan": "长效历练点充足只作规划假设。优先按培养缺口选材料或圣遗物秘境，未标定版本不得消耗或领取。没有候选时留给本地处理。",
+  "planning_nodes": [
+    "A1",
+    "world",
+    "daily",
+    "reward",
+    "plan",
+    "entry",
+    "combat",
+    "seek",
+    "pay",
+    "drops",
+    "pass"
+  ],
+  "aliases": {
+    "login": "world",
+    "signin": "world.SIGNIN",
+    "book": "daily.BOOK",
+    "commissions": "daily.DAILY",
+    "battle": "combat.FIGHT",
+    "resin": "pay.RESIN",
+    "bonus": "reward"
+  },
+  "recovery": {
+    "world": "区分登录提示、空月祝福、领取后提示和大世界。游戏版本变化先校准界面。",
+    "daily": "F1 后仍见世界 HUD 先复查，避免再按导致关页。委托 4/4 与额外奖励分别核实。树脂余额不能证明领奖。",
+    "entry": "核实秘境、等级、队伍、起手位与已校准连招，不按角色名称猜当前槽位。",
+    "seek": "通关后定位地脉古树并核实交互。",
+    "pay": "只处理已校准的普通树脂。核实费用、余额和奖励结果，未决不补点。",
+    "drops": "只核对本轮新增圣遗物。主属性、预览或身份不明时保留。",
+    "pass": "纪行任务经验与等级奖励分开检查。"
+  },
+  "references": [
+    "docs/Genshin-Control-Flow.md",
+    "docs/Field-Daily.md"
+  ]
+}

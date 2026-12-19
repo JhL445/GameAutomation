@@ -126,7 +126,16 @@ class Command:
             raise LaunchError("STALE_FRAME", "指令与依据帧不匹配。")
         if (
             self.operation
-            in ("escape", "f4", "guide_down", "guide_up", "wu_events_down", *_ZZZ_KEYS, *FIELD_KEYS)
+            in (
+                "escape",
+                "f4",
+                "guide_down",
+                "guide_up",
+                "wu_events_down",
+                "wu_bag_tabs_down",
+                *_ZZZ_KEYS,
+                *FIELD_KEYS,
+            )
             and self.box_client is None
         ):
             return None
@@ -286,15 +295,16 @@ class InputController:
             ):
                 raise LaunchError("ACTION_DENIED", "仅限绝区零全屏快捷键。")
             return self._send(frame, command.operation, 0, 0)
-        if command.operation == "wu_events_down":
+        if command.operation in ("wu_events_down", "wu_bag_tabs_down"):
             if (
                 self._profile.game != "wuthering"
                 or frame.window.game != "wuthering"
                 or frame.window.window_mode != "fullscreen_like"
                 or not model_view(frame)
             ):
-                raise LaunchError("ACTION_DENIED", "仅支持鸣潮全屏活动列表滚动。")
-            return self._send(frame, command.operation, *client_point(frame, 260, 678))
+                raise LaunchError("ACTION_DENIED", "仅支持鸣潮全屏活动或背包分类滚动。")
+            x = 76 if command.operation == "wu_bag_tabs_down" else 260
+            return self._send(frame, command.operation, *client_point(frame, x, 678))
         if command.operation in ("guide_down", "guide_up"):
             if (
                 self._profile.game != "starrail"
@@ -585,7 +595,8 @@ class InputController:
                             or (game == "genshin" and action == "genshin_entry_focus")
                             or (
                                 game == "wuthering"
-                                and action in ("wu_entry_focus", "wu_events_down")
+                                and action
+                                in ("wu_entry_focus", "wu_events_down", "wu_bag_tabs_down")
                             )
                         )
                     )

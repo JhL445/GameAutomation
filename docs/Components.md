@@ -1,6 +1,8 @@
 # 组件台账
 
-[动作复核](VP-IA-Retry-OCR.md)覆盖五款游戏的 19 项交互。[L3 文字行定位](L3-OCR-Replay.md)与 [OCR 后端](../visual_processing/l3_ocr.py)共享，各游戏单独解释读数。验收范围见[星铁、鸣潮](L3-Menu-Replay.md)和[另外三款游戏](L3-Menu-Three.md)。
+[Ext Agent 上下文](Ext-Agent-Context.md)由 [apps/terra_context.py](../apps/terra_context.py) 和各游戏的 `ext_context.json` 生成。规划与复核共同使用本游戏的节点定义。控制和回执验证归本地 IA。
+
+[动作复核](VP-IA-Retry-OCR.md)覆盖五款游戏的 21 项交互。[L3 文字行定位](L3-OCR-Replay.md)与 [OCR 后端](../visual_processing/l3_ocr.py)共享，各游戏单独解释读数。验收范围见[星铁、鸣潮](L3-Menu-Replay.md)和[另外三款游戏](L3-Menu-Three.md)。
 
 五款游戏已接入[状态自检与本地恢复](IA-Recovery.md)。[原神与异环](Field-Nodes.md)分别核对委托进度和纪念品结算。星铁复核实训、勋礼和结算，鸣潮复核任务、波片和战斗收尾，绝区零分别验收日常和清电。可选 [Terra](Terra.md) 只参与规划和超出本地预算的异常。
 

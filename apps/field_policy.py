@@ -128,13 +128,15 @@ def select(ctx, *, external=None, history=()):
             and row["cost"] == available[policy.DEFAULT]
         )
 
+    # Prefer simultaneous waveplate + echo progress over repeating a prior
+    # material run. Explicit today's plan and the live capability list still win.
+    if game == "wuthering" and ctx.get("prefer_echo") is True and allowed(wu.FARM):
+        return freeze(wu.FARM, "daily_only")
     row = latest_plan(
         history, today, account=account, version=policy.VERSION, game=game, compatible=reusable
     )
     if row:
         return freeze(row["stage"], "history")
-    if game == "wuthering" and ctx.get("prefer_echo") is True and allowed(wu.FARM):
-        return freeze(wu.FARM, "daily_only")
     if allowed(policy.DEFAULT):
         return freeze(policy.DEFAULT, "daily_only")
     return None

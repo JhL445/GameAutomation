@@ -1,5 +1,7 @@
 # Launcher 录制演示
 
+单游戏正式入口与录制队列分开。`scripts/绝区零-每日.cmd` 启动[绝区零完整每日](ZZZ-Campaign.md)，会在四档后按预算清电，最多 300 电量。只查看分派可用 `python -m scripts.daily_sweep --zzz-only`。
+
 双击 [游戏启动器](../scripts/游戏启动器.cmd)。启动器与游戏默认使用主屏，游戏可单独改用副屏，识别浮层跟随游戏。若要将启动器放在副屏，可用 `python -m apps.launcher --demo-screen`。
 
 - **主片** 默认按星铁 → 绝区零 → 鸣潮接力。点击右上角「DEMO 一键扫荡」立即开始。鸣潮是最后一款，队列不会检查或启动原神。

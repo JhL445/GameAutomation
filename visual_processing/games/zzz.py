@@ -112,6 +112,20 @@ class Vision:
             region = load_bank(local_region, {"region": (442, 485, 519, 512)})["region"][0]
         return cls(load_bank(path, regions), region, keycaps=keycaps)
 
+    def login_variant(self, pixels):
+        """Require the user's separately calibrated region for alternate login text."""
+        import cv2
+        from .menu_ocr import for_image
+        from .zzz_menu import login_text
+
+        if self.region is None:
+            return None
+        gray = cv2.cvtColor(preview(pixels), cv2.COLOR_BGR2GRAY)
+        tile = crop(gray, (442, 485, 519, 512), 3)
+        if cv2.matchTemplate(tile, self.region, cv2.TM_CCOEFF_NORMED).max() >= 0.94:
+            return login_text(for_image(pixels))
+        return None
+
     def scores(self, pixels):
         import cv2
 

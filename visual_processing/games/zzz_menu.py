@@ -4,6 +4,43 @@ import re
 
 from .menu_ocr import menu
 
+# Only the central CTA on a separately identified login screen is eligible.
+# In particular, 点击切换账号 and 点击购买 must never be treated as navigation.
+LOGIN_PROMPTS = {
+    "点击登录": "点击登录",
+    "点击登陆": "点击登录",
+    "点击进入": "点击进入游戏",
+    "点击进入游戏": "点击进入游戏",
+    "点击开始游戏": "点击进入游戏",
+}
+
+
+def login_text(lines):
+    text = lines.line("entry", (860, 860, 1060, 914), ("light", 108))
+    if not text:
+        text = lines.line("login", (824, 850, 1096, 922), ("light", 156), score=0.94)
+    return LOGIN_PROMPTS.get(re.sub(r"\s+", "", text or ""))
+
+
+def training_link(lines):
+    """First visible objective only. The adjacent 自动战斗 button is never a link."""
+    label = lines.line("training.kind", (488, 442, 675, 508), ("light", 100))
+    kind = {
+        "驱动盘": "disc",
+        "养成材料": "material",
+        "调查材料": "material",
+        "代理人经验": "material",
+    }.get(label)
+    if not kind:
+        return None
+    title = lines.line("training.stage", (523, 520, 835, 598), ("light", 170))
+    price = lines.line("training.cost", (1460, 541, 1556, 612), ("light", 145))
+    button = lines.line("training.go", (1430, 608, 1525, 696), ("light", 170))
+    if title and re.fullmatch(r"[1-9][0-9]{0,2}", price or "") and button == "前往":
+        return {"kind": kind, "stage": title, "cost": int(price)}
+    return None
+
+
 DAILY = {"DAILY_START", "DAILY_200", "DAILY_300", "DAILY_FULL", "DONE"}
 RECEIPTS = {"COFFEE_REWARD", "BOX_REWARD", "DAILY_REWARD", "FUND_PRIZE"}
 FUND = {"FUND_TASKS", "FUND_LEVELS_READY", "CITY_FUND_LEVELS"}
@@ -63,8 +100,8 @@ def inspect_panel(reader):
         return
     if scene in ("ENTRY", "READY"):
         # Both screens say the same thing. The TV/sidebar anchors select the phase.
-        text = lines.line("entry", (860, 860, 1060, 914), ("light", 108))
-        if text == "点击进入游戏":
+        text = login_text(lines)
+        if text:
             out.facts["login_prompt"] = text
     elif scene == "MONTHLY":
         notice = lines.line("monthly.arrival", (748, 407, 866, 462), ("light", 175))

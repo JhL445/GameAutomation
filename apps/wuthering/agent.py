@@ -234,7 +234,7 @@ def trial(
         folder / "after",
         **(dict(**options, settling=True) if options else {}),
     )
-    return {
+    result = {
         "payment_balance": paid_from,
         "cost": cost,
         "multiplier": multiplier,
@@ -242,3 +242,31 @@ def trial(
         "daily": model.daily(f.pixels),
         "combo": combo.id,
     }
+    if progress:
+        # Run optional OCR after leaving the result page. Never delay the
+        # actual click or hold an already paid trial open for diagnostics.
+        try:
+            result["repeat_readings"] = repeat_readings(folder / "after" / "00", model, multiplier)
+        except Exception as exc:
+            result["repeat_readings"] = None
+            result["repeat_error"] = type(exc).__name__
+    return result
+
+
+def repeat_readings(path, model, multiplier):
+    from visual_processing.demonstration import events, load_image
+    from visual_processing.games.wuthering_daily import repeat_balance
+
+    frames = [row for row in events(path) if row["event"] == "frame"][-2:]
+    if len(frames) != 2:
+        return None
+    a, b = (row["frame"] for row in frames)
+    if (
+        a["game"] != "wuthering"
+        or b["game"] != a["game"]
+        or a["session_id"] != b["session_id"]
+        or b["frame_id"] != a["frame_id"] + 1
+        or not 0 < b["captured_ns"] - a["captured_ns"] < 1_000_000_000
+    ):
+        return None
+    return [repeat_balance(model, load_image(path, row), multiplier) for row in frames]

@@ -137,10 +137,11 @@ class Wuthering(Templates):
 
             if not hasattr(self, "_target_counter"):
                 self._target_counter = Counter()
-            return (
-                self._target_counter.read(image, (728, 152, 758, 169), r"([0-9]{1,3})/46")
-                is not None
-            )
+            # The numerator changes after every settlement and is red while short.
+            # Check the complete row, including its denominator, not a single digit.
+            from .wuthering_menu import material_count
+
+            return material_count(image, self._target_counter) is not None
         if key == "GUIDE" and super().match(image, "PAGE", threshold):
             return True
         return super().match(image, key, threshold)

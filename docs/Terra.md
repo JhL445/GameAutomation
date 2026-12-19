@@ -1,4 +1,6 @@
-# 星铁、鸣潮与绝区零的 Terra 会话通信
+# Ext Agent 的游戏上下文与 Terra 会话通信
+
+[五款游戏的上下文](Ext-Agent-Context.md)由同一个适配器按请求生成。游戏规则和节点在各自目录维护，单次派发与常驻监听共用。下文保留早期会话接入范围。
 
 2026-12-17 · [启动与 Monitor](Growth-Monitor.md) · [状态机](IA-States.md) · [适配器](../apps/terra.py) · [判断回传](../scripts/terra_reply.py) · [离线测试](../tests/test_terra.py)
 

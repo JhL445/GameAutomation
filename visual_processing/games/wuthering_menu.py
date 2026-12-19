@@ -4,6 +4,21 @@ import re
 
 from .menu_ocr import exception_hint, menu
 
+
+def material_count(image, counter):
+    """Called only after target, material family and price anchors have matched."""
+    from .menu_ocr import for_image
+
+    lines = for_image(image)
+    if lines.model:
+        text = lines.line("target.gold", (1440, 300, 1520, 339), ("light", 155), score=0.94)
+        if re.fullmatch(r"(0|[1-9][0-9]{0,2})/46", text):
+            return int(text[:-3])
+        if "/" in text and not text.endswith("/46"):
+            return None
+    return counter.read(image, (728, 152, 758, 169), r"([0-9]{1,3})/46")
+
+
 WAVE = "累计消耗180点结晶波片"
 
 

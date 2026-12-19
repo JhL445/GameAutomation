@@ -1,5 +1,7 @@
 # 绝区零 · 日常与清电量
 
+**正式入口会清电。** `scripts/绝区零-每日.cmd` 使用 `scripts.daily_sweep --execute --zzz-only`，四档确认后按本轮方案和预算检查清电，每游戏日最多 300 电量，最后刷新培养目标并检查免费城募。参见[登录、盲盒与巡防备用入口](Daily-Recovery.md)和[绝区零的外部复核规则](../apps/zzz/ext_context.json)。
+
 [状态自检与恢复](IA-Recovery.md#鸣潮与绝区零的恢复边界)已接入完整任务。启用 Terra 时一次选择材料或巡防方案。只读复查不会清除扣电、盘片及城募领奖的未决记录。
 
 [主状态机](IA-States.md#绝区零) · [业务节点与画面节点](IA-Nodes.md#绝区零) · [回放结果](ZZZ-IA-Replay.md) · [主控代码](../apps/zzz/campaign.py)

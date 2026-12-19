@@ -132,6 +132,8 @@ class ReviewWindow:
             observed=scene,
             pending=pending,
             frame_id=frame.frame_id,
+            session_id=frame.session_id,
+            captured_ns=frame.captured_ns,
         )
         if trace:
             trace.append("external_review" if self.gate.result else "self_check", result=audit)

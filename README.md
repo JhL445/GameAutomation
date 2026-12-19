@@ -6,17 +6,19 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 ## 开发进度
 
-**本轮更新**　五款游戏共用 [L3 文字识别](docs/L3-OCR-Replay.md) 和 [Action Retry](docs/VP-IA-Retry-OCR.md)。本地 IA 按节点选择识别级别，复核结果后再转移。共 19 项可重复导航或柜台交互有明确的补发上限。领奖、消耗和装备标记未决时只复核。
+**本轮更新**　[五款游戏分别加载 Ext Agent 上下文](docs/Ext-Agent-Context.md)。[绝区零和鸣潮每日复盘](docs/Daily-Recovery.md)记录了多段登录、柜台交互、声骸盒补分和结算重挑的验证范围。
+
+五款游戏共用 [L3 文字识别](docs/L3-OCR-Replay.md) 和 [Action Retry](docs/VP-IA-Retry-OCR.md)。本地 IA 按节点选择识别级别，复核结果后再转移。共 21 项可重复导航或柜台交互有明确的补发上限。领奖、消耗和装备标记未决时只复核。
 
 [星铁和鸣潮菜单实验](docs/L3-Menu-Replay.md) · [绝区零、原神和异环菜单实验](docs/L3-Menu-Three.md) · [本地异常恢复](docs/IA-Recovery.md) · [可选外部 Agent](docs/Terra.md)
 
-本页对应公开 `dev` 分支，更新于 2026-12-18。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
+本页对应公开 `dev` 分支，更新于 2026-12-19。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
 
 | 游戏 | 任务流程 | IA 与 VP | 当前证据 |
 |---|---|---|---|
 | [星穹铁道](docs/Development.md#starrail) | [实训、勋礼与养成](docs/StarRail-Control-Flow.md) | [状态机](docs/IA-States.md#星铁) · [节点](docs/IA-Nodes.md#星铁) | 自动战斗与遗器复核已分段实测，新版节点已回放 |
-| [鸣潮](docs/Development.md#wuthering) | [日常和波片](docs/Wuthering-Control-Flow.md) | [状态机](docs/IA-States.md#鸣潮) · [节点](docs/IA-Nodes.md#鸣潮) | 覆盖材料本、宝箱方向、交互和费用确认 |
-| [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [状态机](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 已回放日常到巡防的分派与扣电，最后一件待复核 |
+| [鸣潮](docs/Development.md#wuthering) | [日常和波片](docs/Wuthering-Control-Flow.md) | [状态机](docs/IA-States.md#鸣潮) · [节点](docs/IA-Nodes.md#鸣潮) | 已验证材料本、宝箱及费用，声骸盒分段回放，结算重挑只记录建议 |
+| [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [状态机](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 已分段核实四档、巡防和城募，连续登录与盲盒改动待整轮实测 |
 | [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [状态机](docs/IA-States.md#原神) · [节点](docs/IA-Nodes.md#原神) | 已核对秘境、委托和手册异常，刷新后完整每日待实测 |
 | [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [状态机](docs/IA-States.md#异环) · [节点](docs/IA-Nodes.md#异环) | 已回放战斗至纪念品领取，实机需要本地标定 |
 

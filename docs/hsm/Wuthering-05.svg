@@ -70,7 +70,7 @@
   <polygon points="751.0,385.0 738.0,391.0 738.0,379.0" fill="#48647A" />
   <rect x="24" y="458" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="490" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">任务分支</text>
-  <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">核实结算、波片与奖励。声骸由游戏管理。</text>
+  <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">双帧读剩余波片，记录重挑建议。实际仍回活跃页核账。声骸由游戏管理。</text>
   <g id="C4">
     <rect x="47" y="528" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="172.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗、寻路和领取</text>

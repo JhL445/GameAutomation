@@ -379,6 +379,23 @@ class Routine:
             else:
                 raise Review("unexpected_scene")
             event = {"action": action}
+            if game == "wuthering":
+                # B5 is the Tacet Field. The free inventory supplement belongs
+                # to B1, even though it also awards an echo.
+                node = (
+                    "B1.events"
+                    if "signin" in action
+                    else "B1.pass"
+                    if "pass" in action
+                    else "B1.echo"
+                    if action == "obtain_echo"
+                    else "B5"
+                    if challenge and self.plan.kind == "echo"
+                    else "B6"
+                    if challenge
+                    else "B1.daily"
+                )
+                r["node"] = event["node"] = node
             r["events"].append(event)
             if action == "challenge":
                 event.update(balance=balance, stage=challenge.stage, cost=challenge.payment)
@@ -447,6 +464,22 @@ class Routine:
                     raise Review("unverified_settlement")
                 if paid_from != balance:
                     event["payment_balance"] = paid_from
+                if game == "wuthering" and "repeat_readings" in result:
+                    # Log what a direct route could have done. The real route
+                    # still verifies the guide and debits one battle at a time.
+                    event["repeat_observation"] = {
+                        "balance": result["repeat_readings"],
+                        "candidate": activity.repeat_candidate(
+                            paid_from=paid_from,
+                            cost=challenge.payment,
+                            remaining=s.get("waveplate_task_remaining"),
+                            budget=r["budget"] - r["spent"],
+                            readings=result["repeat_readings"],
+                        ),
+                        "executed": False,
+                    }
+                    if result.get("repeat_error"):
+                        event["repeat_observation"]["error"] = result["repeat_error"]
                 if regen:
                     event.update(
                         passive_recovery=1, task_remaining_after=result["task_remaining_after"]
@@ -536,12 +569,12 @@ class Routine:
                     if result.get("clear") is not True or t.get("task_ready") is not True:
                         raise Review("unverified_free_clear")
                     event.update(cost=0, combo=result.get("combo"))
-                elif t.get("label") != "kill_gap":
+                elif t.get("label") not in ("kill_gap", "echo_gap"):
                     raise Review("unverified_task_list")
             elif action in CLAIMS:
                 if game == "wuthering" and s.get("label") == "wu_tasks":
                     if action == "claim_activity":
-                        delta = {"liberation": 10, "waveplate": 60, "supply": 20}.get(
+                        delta = {"liberation": 10, "waveplate": 60, "supply": 20, "echo": 20}.get(
                             s.get("ready_task")
                         )
                         if not delta or t.get("activity") not in (

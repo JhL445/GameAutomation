@@ -1,0 +1,55 @@
+{
+  "game": "starrail",
+  "name": "崩坏：星穹铁道",
+  "diagram": "StarRail",
+  "terms": {
+    "体力": "开拓力",
+    "日常": "每日实训",
+    "月卡": "列车补给",
+    "通行证": "无名勋礼",
+    "装备": "遗器"
+  },
+  "objective": "入场 → 补给与活动 → 每日实训与副本 → 500 活跃且五档已领 → 无名勋礼 → 刷新培养记录。",
+  "plan": "根据目标、面板和已装备遗器核对唯一候选。按实训缺口考虑好友助战和挑战次数。周一检查历战余响机会，未提供周本候选时不得改选。保留已冻结的主套和伴生套规则。",
+  "planning_nodes": [
+    "A2",
+    "A3",
+    "A4",
+    "A5",
+    "A6",
+    "B4",
+    "B5",
+    "B6",
+    "B7"
+  ],
+  "aliases": {
+    "entry": "A2.entry",
+    "world": "A2.world",
+    "supply_result": "A2.supply",
+    "after_supply": "A2.gift",
+    "daily": "B1.daily",
+    "daily_tab": "B1.daily",
+    "phone": "B1.phone",
+    "to_phone": "B1.world",
+    "honor": "B1.honor",
+    "missions": "B1.missions",
+    "rewards": "B1.honor",
+    "battle": "C4.auto",
+    "drops": "C7.item",
+    "build": "A6.plan",
+    "panel": "A6.character",
+    "team": "C1.team",
+    "select_stage": "B6.cavern"
+  },
+  "recovery": {
+    "A2": "区分登录、补给和日赠结果。可有两次消除提示。任意地图连续 5 秒稳定世界 HUD 可通过，地图名和延迟可缺。",
+    "B1": "先核实活跃和五档勾选。奖励动画后再读，未满足不能跳勋礼。勋礼满级可跳过。",
+    "C1": "优先同角色互换标识。换人后核验实际槽位和助战标识。",
+    "C4": "自动战斗期间等结算，确认挑战次数和扣费后再规划后续。",
+    "C7": "只处理本次确认的五星 +0 新遗器。完美锁定，规则覆盖的其余标弃，未知保留。筛选可跳过，扣费必须核账。"
+  },
+  "references": [
+    "docs/StarRail-Daily.md",
+    "docs/StarRail-Policy.md"
+  ]
+}

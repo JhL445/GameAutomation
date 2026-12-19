@@ -76,7 +76,7 @@ def restore(agent, rows, runs, start):
         obs = SimpleNamespace(
             scene=scene,
             facts=rec["facts"],
-            frame=SimpleNamespace(frame_id=row["frame"]),
+            frame=SimpleNamespace(frame_id=row["frame"], captured_ns=cmd["captured_ns"]),
         )
         if scene == "DISC_DETAIL":
             # A previous mark is an immutable fact, not a new opportunity to classify it.

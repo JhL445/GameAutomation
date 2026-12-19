@@ -107,8 +107,8 @@
         <mxCell id="tag-35" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="任务分支">
           <mxGeometry x="45" y="464" width="104" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-36" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="核实结算、波片与奖励。声骸由游戏管理。">
-          <mxGeometry x="992" y="467" width="358" height="27" as="geometry" />
+        <mxCell id="tag-36" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="双帧读剩余波片，记录重挑建议。实际仍回活跃页核账。声骸由游戏管理。">
+          <mxGeometry x="740" y="467" width="610" height="27" as="geometry" />
         </mxCell>
         <mxCell id="C4" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;战斗、寻路和领取&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;C4  ·  L1 / 24&lt;/span&gt;">
           <mxGeometry x="47" y="528" width="250" height="86" as="geometry" />

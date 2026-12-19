@@ -47,13 +47,19 @@ def energy(image, scene, ocr):
     strip = cv2.copyMakeBorder(digits, 4, 4, 10, 10, cv2.BORDER_CONSTANT, value=0)
     pixels = cv2.cvtColor(np.tile(strip, (1, 2)), cv2.COLOR_GRAY2BGRA)
     area = Region(SimpleNamespace(pixels=pixels), (0, 0, pixels.shape[1], pixels.shape[0]))
-    result = set()
-    for scale, threshold in settings:
+
+    def read(scale, threshold):
         lines = asyncio.run(ocr.read(area, scale=scale, threshold=threshold, invert=True))
-        result.add(parse("".join("".join(line.text.split()) for line in lines), price))
-    if len(result) != 1 or None in result:
+        return parse("".join("".join(line.text.split()) for line in lines), price)
+
+    values = [read(*setting) for setting in settings]
+    if scene == "DONE" and values[0] is not None and values[1] is None:
+        # At 4K the dark outline of the slash can join the digits at 115.
+        # Recover only a missing parse. Never override a conflicting balance.
+        values[1] = read(3, 165)
+    if values[0] is None or values[0] != values[1]:
         return None
-    value = result.pop()
+    value = values[0]
     if scene != "DONE" and (scene == "CHECK_POWER") != (value < price):
         return None
     return value

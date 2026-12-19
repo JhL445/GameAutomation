@@ -71,6 +71,12 @@ CATALOG = (
         "live-verified",
     ),
     Combo(
+        "wuthering.ash.vi.main",
+        Battle("wuthering", "3.8.0", "余烬终课", "VI/90", ASH_TEAM, 1, "main"),
+        moves.ASH_VI[10:] + moves.ASH_VI[:10],
+        "replay-calibrated",
+    ),
+    Combo(
         "wuthering.ash.vi.v1",
         Battle("wuthering", "3.8.0", "余烬终课", "VI/90", ASH_TEAM, 3),
         moves.ASH_VI,

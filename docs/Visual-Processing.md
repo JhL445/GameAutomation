@@ -1,5 +1,7 @@
 # 视觉处理与本地决策
 
+[五款游戏的分级观测](Visual-Levels.md)按 IA 要求在 L3 运行[文字识别](L3-OCR-Replay.md)，原始观测不会直接授予输入权限。
+
 [接口](Ext-Intf.md) · [权重说明](../models/README.md) · [运行示例](Examples.md)
 
 ## 分级观测

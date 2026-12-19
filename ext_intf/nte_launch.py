@@ -15,18 +15,22 @@ def launcher_profile(profile):
     )
 
 
-def start_button(frame, ocr):
+def button_label(frame, ocr):
     from visual_processing import Region
 
     width, height = frame.window.client_size
     if (width, height) not in ((2240, 1260), (1280, 720)):
-        return False
+        return ""
     rect = tuple(round(v * width / 2240) for v in (1900, 1082, 2072, 1148))
     lines = asyncio.run(ocr.read(Region(frame, rect), scale=2, threshold=120))
-    return "".join("".join(line.text.split()) for line in lines) == "开始游戏"
+    return "".join("".join(line.text.split()) for line in lines)
 
 
-def advance(profile, cancel=None):
+def start_button(frame, ocr):
+    return button_label(frame, ocr) == "开始游戏"
+
+
+def advance(profile, cancel=None, *, update_only=False):
     from visual_processing import WindowsOCR
 
     from . import windows
@@ -47,7 +51,10 @@ def advance(profile, cancel=None):
                 return
             if windows.find_window(f.window.pid, "Qt51517QWindowToolSaveBitsOwnDC"):
                 raise LaunchError("LAUNCHER_PENDING", "异环启动器有单独弹窗，需检查版本")
-            if not f.input_ready or not start_button(f, ocr):
+            label = button_label(f, ocr) if f.input_ready else ""
+            if not update_only and label == "开始更新":
+                raise LaunchError("UPDATE_REQUIRED", "异环官方启动器要求先更新游戏")
+            if label != ("开始更新" if update_only else "开始游戏"):
                 # The Qt window can precede the actual button by several seconds.
                 previous = None
                 continue

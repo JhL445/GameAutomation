@@ -26,6 +26,19 @@ from tests.test_local_agent import obs
 from tests.test_observation import sample
 
 
+class PublishedContextTests(TestCase):
+    def test_all_planning_references_ship_with_the_repo(self):
+        from apps.terra_context import GAMES, context
+
+        root = Path(__file__).resolve().parents[1]
+        for game in GAMES:
+            with self.subTest(game=game):
+                data = context(game, "plan", {})
+                self.assertTrue(data["nodes"])
+                for reference in data["references"]:
+                    self.assertTrue((root / reference).is_file(), reference)
+
+
 class MailboxTests(TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
@@ -262,7 +275,14 @@ class DailyGateTests(TestCase):
     @patch("visual_processing.demonstration.Trace")
     def test_wave_only_fresh_matching_pair_can_continue(self, trace):
         for scene in ("DAILY", "WORLD"):
-            port = Mock(game="wuthering", farm=False, assume_points=True, external_reviews=[])
+            # Use the real observation wrapper and its failure recorder. Only
+            # the environment, recognizers and reviewer are simulated.
+            port = LivePort.__new__(LivePort)
+            port.game, port.farm, port.assume_points = "wuthering", False, True
+            port.folder, port.serial, port.external_reviews = Path("offline"), 0, []
+            port.advisor, port.steps, port.reader = Mock(), Mock(), Mock()
+            port.guard, port._check, port.model = Mock(), Mock(), Mock()
+            trace.return_value.directory = port.folder / "001-view"
             cam = Mock()
             port.advisor.review.return_value = {"choice": "observe", "scene": scene}
             cam.read.side_effect = lambda cam=cam: sample(cam.read.call_count, game="wuthering")
@@ -279,10 +299,15 @@ class DailyGateTests(TestCase):
             }
             port.steps.merge.side_effect = [bad, bad, bad, good]
             if scene == "DAILY":
-                facts, frame, _ = LivePort._observe(port, cam)
+                facts, frame, _ = port._observe(cam)
                 self.assertEqual((facts, frame.frame_id), (good, 8))
+                self.assertIsNone(port.menu_failure)
             else:
                 with self.assertRaisesRegex(Review, "disagreement"):
-                    LivePort._observe(port, cam)
+                    port._observe(cam)
+                self.assertEqual(port.menu_failure["frame_id"], 8)
+                self.assertEqual(port.menu_failure["previous_frame_id"], 7)
+                self.assertEqual(port.menu_failure["trace"], "001-view")
+                self.assertEqual(trace.return_value.append.call_args.args, ("stop",))
             port.advisor.review.assert_called_once()
             self.assertEqual(len(port.external_reviews), 1)

@@ -19,6 +19,40 @@ class QueueTest(TestCase):
         self.adapter.execute.return_value = ("done", "ok")
         self.adapter.released.return_value = True
 
+    def test_rail_recording_and_strategy_are_independent(self):
+        from scripts import daily_sweep as worker
+
+        for options, wanted in (
+            ({}, set()),
+            ({"record": True}, {"--record"}),
+            ({"terra": True}, {"--terra", "--record"}),
+            ({"demo": Mock(), "record": True}, {"--record", "--demo-default"}),
+        ):
+            with (
+                self.subTest(options=options),
+                patch("apps.starrail.daily.main", return_value=0) as rail,
+                patch("apps.starrail.monitor.load", return_value={}),
+            ):
+                worker.Live(self.stop, **options).rail(Mock())
+                args = rail.call_args.args[0]
+                self.assertEqual(set(args) & {"--record", "--terra", "--demo-default"}, wanted)
+                self.assertLessEqual(args.count("--record"), 1)
+
+    def test_queue_cli_can_request_rail_evidence_without_demo(self):
+        from scripts import daily_sweep as worker
+
+        with (
+            patch("sys.argv", ["test", "--execute", "--record"]),
+            patch.object(worker, "Thread"),
+            patch.object(worker.windows, "launch_lock"),
+            patch.object(worker, "run_queue") as run,
+        ):
+            worker.main()
+            live = run.call_args.args[0]
+            self.assertTrue(live.record)
+            self.assertFalse(live.terra)
+            self.assertIsNone(live.demo)
+
     def queue(self, **options):
         with TemporaryDirectory() as root:
             rows = run_queue(

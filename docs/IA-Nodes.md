@@ -188,24 +188,25 @@
 | ID | 定位依据 | 模式 | VP / FPS | 允许到达的下一个画面节点 | 本地预案 |
 |---|---|---|---|---|---|
 | daily.F2_COMBAT | 手册作战页转日常 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE | 重读关键区域，3 次 / 14 秒 |
+| daily.F2_TARGETS | 手册目标页转日常 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE | 重读关键区域，3 次 / 14 秒 |
 | daily.ENTRY | 登录入口 | 事件 | L2 / 3 | daily.READY | 等加载和前台稳定，4 次 / 120 秒 |
 | daily.READY | 进入游戏 | 事件 | L2 / 3 | daily.WORLD、daily.MONTHLY | 等加载和前台稳定，4 次 / 120 秒 |
 | daily.MONTHLY | 月卡提示 | 事件 | L2 / 3 | daily.WORLD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
-| daily.WORLD | 世界与日常入口 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE、daily.F2_COMBAT、daily.MONTHLY | 等世界界面稳定，4 次 / 150 秒 |
-| daily.DAILY_START | 初始活跃 | 事件 | L2 / 3 | daily.CAFE_COUNTER | 重读关键区域，3 次 / 14 秒 |
+| daily.WORLD | 世界与日常入口 | 事件 | L2 / 3 | daily.DAILY_START、daily.DAILY_200、daily.DAILY_300、daily.DAILY_FULL、daily.DONE、daily.F2_COMBAT、daily.F2_TARGETS、daily.MONTHLY | 等世界界面稳定，4 次 / 150 秒 |
+| daily.DAILY_START | 初始活跃 | 事件 | L2 / 3 | daily.CAFE_COUNTER | 等待传送和柜台交互提示，3 次 / 60 秒 |
 | daily.CAFE_COUNTER | 咖啡店柜台 | 事件 | L2 / 3 | daily.CAFE_DIALOG | 重读关键区域，3 次 / 14 秒 |
 | daily.CAFE_DIALOG | 咖啡店对话 | 事件 | L2 / 3 | daily.CAFE_CHOICES | 重读关键区域，3 次 / 14 秒 |
-| daily.CAFE_CHOICES | 咖啡选项 | 事件 | L2 / 3 | daily.COFFEE_REWARD | 重读关键区域，3 次 / 14 秒 |
+| daily.CAFE_CHOICES | 咖啡选项 | 事件 | L2 / 3 | daily.COFFEE_REWARD | 等演出结束，只复查后继，3 次 / 50 秒 |
 | daily.COFFEE_REWARD | 电量奖励 | 事件 | L2 / 3 | daily.WORLD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
-| daily.DAILY_200 | 200 活跃 | 事件 | L2 / 3 | daily.BOX_COUNTER | 重读关键区域，3 次 / 14 秒 |
+| daily.DAILY_200 | 200 活跃 | 事件 | L2 / 3 | daily.BOX_COUNTER | 等待传送和柜台交互提示，3 次 / 60 秒 |
 | daily.BOX_COUNTER | 盲盒柜台 | 事件 | L2 / 3 | daily.FREE_BOX | 重读关键区域，3 次 / 14 秒 |
 | daily.FREE_BOX | 免费次数 | 事件 | L2 / 3 | daily.BOX_REVEAL | 重读关键区域，3 次 / 14 秒 |
-| daily.BOX_REVEAL | 开盒 | 事件 | L2 / 3 | daily.BOX_HALF | 重读关键区域，3 次 / 14 秒 |
-| daily.BOX_HALF | 翻卡 | 事件 | L2 / 3 | daily.BOX_REWARD | 重读关键区域，3 次 / 14 秒 |
+| daily.BOX_REVEAL | 开盒 | 事件 | L2 / 3 | daily.BOX_HALF | 等演出结束，只复查后继，3 次 / 50 秒 |
+| daily.BOX_HALF | 翻卡 | 事件 | L2 / 3 | daily.BOX_REWARD | 等演出结束，只复查后继，3 次 / 50 秒 |
 | daily.BOX_REWARD | 盲盒奖励 | 事件 | L2 / 3 | daily.CARD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | daily.CARD | 卡片详情 | 事件 | L2 / 3 | daily.SOLD | 重读关键区域，3 次 / 14 秒 |
 | daily.SOLD | 售罄 | 事件 | L2 / 3 | daily.WORLD | 重读关键区域，3 次 / 14 秒 |
-| daily.DAILY_300 | 300 活跃 | 事件 | L2 / 3 | daily.STORE_COUNTER | 重读关键区域，3 次 / 14 秒 |
+| daily.DAILY_300 | 300 活跃 | 事件 | L2 / 3 | daily.STORE_COUNTER | 等待传送和柜台交互提示，3 次 / 60 秒 |
 | daily.STORE_COUNTER | 录像店柜台 | 事件 | L2 / 3 | daily.STORE_DIALOG | 重读关键区域，3 次 / 14 秒 |
 | daily.STORE_DIALOG | 录像店对话 | 事件 | L2 / 3 | daily.STORE_CHOICES | 重读关键区域，3 次 / 14 秒 |
 | daily.STORE_CHOICES | 营业选项 | 事件 | L2 / 3 | daily.STORE_YESTERDAY | 重读关键区域，3 次 / 14 秒 |
@@ -215,9 +216,9 @@
 | daily.NEED_TAPES | 待选录像带 | 事件 | L2 / 3 | daily.TAPES | 重读关键区域，3 次 / 14 秒 |
 | daily.TAPES | 推荐录像带 | 事件 | L2 / 3 | daily.READY_STORE | 重读关键区域，3 次 / 14 秒 |
 | daily.READY_STORE | 准备开店 | 事件 | L2 / 3 | daily.CONFIRM_STORE | 重读关键区域，3 次 / 14 秒 |
-| daily.CONFIRM_STORE | 确认开店 | 事件 | L2 / 3 | daily.OPENED | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| daily.CONFIRM_STORE | 确认开店 | 事件 | L2 / 3 | daily.OPENED | 等演出结束，只复查后继，3 次 / 50 秒 |
 | daily.OPENED | 营业结果 | 事件 | L2 / 3 | daily.WORLD | 重读关键区域，3 次 / 14 秒 |
-| daily.DAILY_FULL | 400 活跃待领取 | 事件 | L3 / 2 | daily.DAILY_REWARD、daily.DONE | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| daily.DAILY_FULL | 400 活跃待领取 | 事件 | L3 / 2 | daily.DAILY_REWARD、daily.DONE | 等演出结束，只复查后继，3 次 / 50 秒 |
 | daily.DAILY_REWARD | 领取结果 | 事件 | L2 / 3 | daily.DONE | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | daily.DONE | 400 且四档已领 | 事件 | L3 / 2 | disc.training | 重读关键区域，3 次 / 14 秒 |
 
@@ -241,9 +242,10 @@
 | disc.stage | 关卡与电量 | 事件 | L3 / 2 | disc.team | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | disc.team | 巡防编队与电量 | 事件 | L3 / 2 | disc.opening | 等加载和前台稳定，4 次 / 120 秒 |
 | disc.opening | 三人上场与起手 | 周期 | L1 / 24 | disc.result | 只复核结果，禁止重复提交，3 次 / 22 秒 |
-| disc.result | 电量、结算及本场掉落 | 事件 | L3 / 2 | disc.detail、disc.opening、disc.stage | 只观察下一场入场或离开关卡，3 次 / 50 秒 |
+| disc.result | 电量、结算及本场掉落 | 事件 | L3 / 2 | disc.detail、disc.opening、disc.stage、disc.card | 只观察下一场入场或离开关卡，3 次 / 50 秒 |
 | disc.detail | 新盘、词条与标记 | 事件 | L3 / 2 | disc.marked、disc.result | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | disc.marked | 同一件盘的标记回读 | 事件 | L3 / 2 | disc.result | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| disc.card | 已获得心意卡 | 事件 | L3 / 2 | disc.stage | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 
 ## 原神
 
@@ -340,7 +342,8 @@
 | world.WORLD | 世界界面 | 周期 | L2 / 3 | world.PHONE、plan.INDEX、daily.PASS、daily.LOGIN_TASK、daily.DAILY20、daily.DAILY_DONE、entry.DOOR | 等世界界面稳定，4 次 / 150 秒 |
 | world.PHONE | 手机 | 事件 | L2 / 3 | world.GIFTS_DONE、world.EVENT_UNKNOWN、world.WORLD、entry.DOOR | 重读关键区域，3 次 / 14 秒 |
 | world.GIFTS_DONE | 签到已领 | 事件 | L2 / 3 | world.PHONE | 重读关键区域，3 次 / 14 秒 |
-| world.EVENT_UNKNOWN | 活动待确认 | 事件 | L2 / 3 | world.PHONE | 重读关键区域，3 次 / 14 秒 |
+| world.EVENT_UNKNOWN | 活动待确认 | 事件 | L2 / 3 | world.PHONE、world.GIFT_RECEIPT、world.GIFTS_DONE | 重读关键区域，3 次 / 14 秒 |
+| world.GIFT_RECEIPT | 签到领取回执 | 事件 | L2 / 3 | world.EVENT_UNKNOWN、world.GIFTS_DONE | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | daily.PASS | 赏令入口 | 事件 | L2 / 3 | daily.TASKS_READY、daily.TASKS_OPEN、daily.TASKS_RETURN、pass.TASKS_FINAL、pass.PASS_DONE | 重读关键区域，3 次 / 14 秒 |
 | daily.TASKS_READY | 初始任务可领取 | 事件 | L2 / 3 | daily.TASKS_OPEN | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | daily.TASKS_OPEN | 每日任务入口 | 事件 | L2 / 3 | daily.LOGIN_TASK、daily.DAILY20、boxes.TASKS_EARNED | 重读关键区域，3 次 / 14 秒 |
@@ -362,7 +365,7 @@
 | plan.MATERIALS | 资源列表 | 事件 | L2 / 3 | entry.MAP | 重读关键区域，3 次 / 14 秒 |
 | entry.MAP | 传送 | 周期 | L2 / 3 | entry.ARRIVED、entry.DOOR | 等加载和前台稳定，4 次 / 120 秒 |
 | entry.ARRIVED | 靠近入口 | 周期 | L2 / 3 | entry.DOOR | 暂停移动并重找目标，3 次 / 5 秒 |
-| entry.DOOR | 交互入口 | 事件 | L2 / 3 | entry.BOOK、entry.COIN、daily.PASS、world.PHONE、plan.INDEX、daily.DAILY_DONE、world.WORLD | 重读关键区域，3 次 / 14 秒 |
+| entry.DOOR | 交互入口 | 事件 | L2 / 3 | entry.BOOK、entry.COIN、daily.PASS、world.PHONE、plan.INDEX、daily.LOGIN_TASK、daily.DAILY20、daily.DAILY_DONE、world.WORLD | 重读关键区域，3 次 / 14 秒 |
 | entry.BOOK | 副本列表 | 事件 | L2 / 3 | entry.COIN | 重读关键区域，3 次 / 14 秒 |
 | entry.COIN | 资源关卡 | 事件 | L3 / 2 | supply.RESERVE、supply.VIAL、combat.FIGHT | 等加载和前台稳定，4 次 / 120 秒 |
 | entry.DOVE | 材料关卡 | 事件 | L3 / 2 | supply.RESERVE、supply.VIAL、combat.FIGHT | 等加载和前台稳定，4 次 / 120 秒 |

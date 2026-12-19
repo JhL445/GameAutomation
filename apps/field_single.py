@@ -13,7 +13,7 @@ from apps.field_policy import GAMES
 from apps.field_route import traverse
 from apps.genshin import agent as genshin
 from apps.wuthering import agent as wuthering
-from apps.wuthering.controller import payment_matches
+from apps.wuthering.controller import payment_matches, recovered_during_payment
 from ext_intf import LaunchError
 from visual_processing.games.field import patch
 from visual_processing.games.resource import Counter
@@ -44,18 +44,24 @@ def tab_balance(model, image, counter):
     if model.game == "wuthering" and model.match(image, "LILY", 0.91):
         value = counter.read(image, (652, 19, 727, 45), r"([0-9]{1,3})/240")
         if value is None:
-            # At the cap this client omits /240.  Do not mistake the denominator
-            # of an unreadable fraction for the balance: its left side must be empty.
+            # Some clients omit /240 even below the cap. Require the two icon
+            # anchors and blank prefix so an isolated denominator cannot qualify.
             import cv2
 
             candidate = counter.read(image, (652, 19, 727, 45), r"([0-9]{1,3})")
             left = cv2.cvtColor(patch(image, (652, 23, 680, 42)), cv2.COLOR_BGR2GRAY)
-            value = 240 if candidate == 240 and int((left > 200).sum()) == 0 else None
+            if (
+                type(candidate) is int
+                and 0 <= candidate <= 240
+                and not (left > 200).any()
+                and model.match(image, "RESERVE", 0.93)
+            ):
+                value = candidate
         return value if type(value) is int and 0 <= value <= 240 else None
     return None
 
 
-def read_balance(p, owner, model, folder, *, supervisor=None, settling=False):
+def read_balance(p, owner, model, folder, *, supervisor=None, settling=False, progress=None):
     """Open only the reviewed tab, require stable OCR and return to the daily page."""
     agent, _, _, maximum = _route(p, model)
     counter = Counter()
@@ -74,7 +80,9 @@ def read_balance(p, owner, model, folder, *, supervisor=None, settling=False):
         return None
 
     route = [("DAILY", None), ("BALANCE", None), ("DAILY", None)]
-    kwargs = dict(supervisor=supervisor, settling=settling) if supervisor else {}
+    kwargs = {"supervisor": supervisor, "settling": settling} if supervisor else {}
+    if progress:
+        kwargs["progress"] = progress
     traverse(p, owner, model, route, Path(folder), decide=check, **kwargs)
     if balance is None:
         raise LaunchError("UNVERIFIED", "未核实普通体力余额")
@@ -82,7 +90,20 @@ def read_balance(p, owner, model, folder, *, supervisor=None, settling=False):
 
 
 def run_one(
-    p, owner, model, folder, *, stage, balance, cost=40, multiplier=1, guard=None, supervisor=None
+    p,
+    owner,
+    model,
+    folder,
+    *,
+    stage,
+    balance,
+    cost=40,
+    multiplier=1,
+    guard=None,
+    supervisor=None,
+    progress=None,
+    task_remaining=None,
+    read_task=None,
 ):
     """One attempt per directory. Return only independently verified settlements."""
     agent, level, currency, maximum = _route(p, model)
@@ -103,7 +124,9 @@ def run_one(
 
     # This independently rules out an already completed day. Only the caller's
     # task-level observations can authorize an unfinished one.
-    options = dict(supervisor=supervisor) if supervisor and p.game == "wuthering" else {}
+    options = {"supervisor": supervisor} if supervisor and p.game == "wuthering" else {}
+    if progress:
+        options["progress"] = progress
     frame = traverse(p, owner, model, (("DAILY", None),), folder / "check", **options)
     if model.daily(frame.pixels).get("complete") is True:
         raise LaunchError("DAILY_COMPLETE", "已确认当日完成，无需开本")
@@ -147,11 +170,26 @@ def run_one(
     paid_from = result.get("payment_balance", balance)
     if paid_from != balance and not (p.game == "wuthering" and payment_matches(balance, paid_from)):
         raise LaunchError("UNVERIFIED_SETTLEMENT", "支付前余额来源不明")
+    regen = False
+    if (
+        p.game == "wuthering"
+        and read_task
+        and type(after) is int
+        and type(paid_from) is int
+        and paid_from - after == payment - 1
+    ):
+        current = read_task()
+        observed = current.get("waveplate_task_remaining")
+        regen = current.get("scene") == "daily" and recovered_during_payment(
+            paid_from, after, payment, task_remaining, observed
+        )
+        if regen:
+            result.update(passive_recovery=1, task_remaining_after=observed)
     if (
         type(after) is not int
         or not 0 <= after <= maximum
         or type(paid_from) is not int
-        or paid_from - after != payment
+        or (paid_from - after != payment and not regen)
     ):
         raise LaunchError("UNVERIFIED_SETTLEMENT", "领奖后余额变化与费用不符，禁止自动重试")
     return {
@@ -159,7 +197,7 @@ def run_one(
         "game": p.game,
         "stage": stage,
         "difficulty": difficulty,
-        "opener": opener,
+        "opener": 1 if result.get("combo") == "wuthering.ash.vi.main" else opener,
         "currency": currency,
         "clear": True,
         "settled": True,

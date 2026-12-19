@@ -812,6 +812,23 @@ class DailyRoute(Task):
                 feedback_dir=self.feedback_dir,
             )
             self.phase = "drops"
+        if (
+            self.phase == "drops"
+            and obs.scene == "RELIC"
+            and (f.get("detail_only") is True or self.snapshot.get("detail_origin"))
+            and not self.trial
+            and not self.pending
+            and self.drops.phase == "item"
+            and not self.drops.history
+            and f.get("mark") == "none"
+            and self.drops.expected == ["none"] * battle["gold_drops"]
+            and battle["gold_drops"]
+            and verified_cost(battle["before"], battle["after"], battle["payment"], battle["cost"])
+        ):
+            self.deferred_marks = list(self.drops.expected)
+            return self._key(obs, "verify_grid", "CLOSE_DROPS")
+        if self.snapshot.get("detail_origin"):
+            return self.stop("恢复对账时只允许关闭已确认的未标记详情")
         part = self.drops.step(obs)
         battle["decisions"] = [d["decision"] for d in self.drops.history]
         battle["reviews"] = [
@@ -928,6 +945,30 @@ class DailyRoute(Task):
             self.pending = ("supply", days)
             return self._click(obs, "supply_result", "CLAIM_SUPPLY", "supply_today")
         if self.phase in ("supply_result", "after_supply"):
+            if self.phase == "supply_result" and obs.scene == "TRAIN_SUPPLY":
+                card = self.snapshot.get("supply", {})
+                days = card.get("days")
+                first = getattr(self, "supply_first_ns", None)
+                if (
+                    first
+                    and obs.frame.captured_ns - first >= 2_500_000_000
+                    and self.pending == ("supply", days)
+                    and card.get("status") == "pending"
+                    and not card.get("confirmed")
+                    and obs.status == "ok"
+                    and not obs.issues
+                    and type(days) is int
+                    and 1 <= days <= 999
+                    and obs.facts.get("supply_days") == days
+                    and sum(
+                        e.get("id") == "supply_today" and e.get("label") == "点击领取今日补给"
+                        for e in obs.elements
+                    )
+                    == 1
+                ):
+                    card["confirmed"] = True
+                    return self._click(obs, "supply_result", "CONFIRM_SUPPLY", "supply_today")
+                return self.stop("列车补给确认条件不满足，停止输入")
             if self.phase == "supply_result" and obs.scene == "REWARDS" and obs.status == "ok":
                 self.snapshot["supply"]["status"] = "reward_shown"
                 return self._click(obs, "after_supply", "CLOSE_SUPPLY", "dismiss")
@@ -1012,6 +1053,28 @@ class DailyRoute(Task):
                 self.event("BUILD_PARTIAL", step.reason)
                 return self.done()
             return step
+        if self.phase == "verify_grid":
+            battle = self.snapshot["pending_battle"]
+            if (
+                obs.scene != "BATTLE_RESULT"
+                or obs.status != "ok"
+                or obs.facts.get("success") is not True
+                or obs.facts.get("power") != battle["after"]
+                or obs.facts.get("runs") != battle["runs"]
+                or obs.facts.get("gold_drops") != battle["gold_drops"]
+                or obs.facts.get("marks") != self.deferred_marks
+                or sum(e["id"] == "exit_stage" for e in obs.elements) != 1
+            ):
+                return self.stop("退出详情后结算批次、体力或原标记不符")
+            battle.update(marks=self.deferred_marks, drops_status="deferred")
+            self.snapshot["unresolved_drops"] = dict(
+                stage=battle["stage"],
+                status="deferred",
+                reason="详情识别不全，整批保留，已复核未标记",
+            )
+            self.snapshot["battles"].append(self.snapshot.pop("pending_battle"))
+            self.event("DROPS_DEFERRED", "详情识别不全，原标记未变，返回实训")
+            return self._click(obs, "exited", "EXIT_STAGE", "exit_stage")
         if self.phase in ("stage", "friend", "battle", "drops"):
             return self._battle(obs)
         if self.phase == "exited" and obs.scene == "STAGE":

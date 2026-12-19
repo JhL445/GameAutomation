@@ -19,7 +19,17 @@ def direction(x, y=250):
     return "field_" + ("fine_" if abs(offset) < 205 else "") + ("left" if offset < 0 else "right")
 
 
-def fight(s, scene, stage, level, *, resume=False, wait=time.sleep, combat_only=False):
+def fight(
+    s,
+    scene,
+    stage,
+    level,
+    *,
+    resume=False,
+    wait=time.sleep,
+    combat_only=False,
+    on_scene=None,
+):
     v = s.vision
     if not resume:
         if scene != "FIGHT" or not all(v.fresh(f.pixels) for f in s.pair):
@@ -60,9 +70,16 @@ def fight(s, scene, stage, level, *, resume=False, wait=time.sleep, combat_only=
         return scene
     backed = False
     previous = None
+    reported = None
     for _ in range(23):
-        if scene == "PAY":
+        if scene == "PAY" and resume and previous is None:
             return scene
+        # Each accepted scene came from Session.observe. Stop combat even when
+        # the souvenir prompt appeared before we sampled the victory banner.
+        if scene in ("VICTORY", "LOOT") and scene != reported:
+            if on_scene:
+                on_scene(scene)
+            reported = scene
         if scene == "LOOT":
             s.submit("souvenir", "field_interact")
             return s.observe(expected=("PAY",))

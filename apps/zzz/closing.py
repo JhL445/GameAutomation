@@ -27,7 +27,7 @@ def step(scene, facts, *, saved=False):
             return "f2", None
         if scene in {"EXP_4", "CHECK_POWER", "DISC_STAGE"}:
             return "escape", None
-        if scene == "F2_COMBAT":
+        if scene in {"F2_COMBAT", "F2_TARGETS"}:
             return "click_element", (1162, 174, 1170, 182)
     return None
 
@@ -82,6 +82,7 @@ def close_tasks(live, vp, ctrl, campaign, check_window):
                         "DONE",
                         "DISC_TRAINING",
                         "F2_COMBAT",
+                        "F2_TARGETS",
                         "EXP_4",
                         "CHECK_POWER",
                         "DISC_STAGE",
@@ -154,12 +155,19 @@ def close_tasks(live, vp, ctrl, campaign, check_window):
                 else:
                     campaign.run["refresh"] = "verified"
                 campaign.monitor.update(campaign.run, training=training)
-                if not any(k[0] == "open_pass" for k in menu.steps.routes):
+                if not live.status.get("free_fund") and not any(
+                    k[0] == "open_pass" for k in menu.steps.routes
+                ):
                     review(menu.report, "needs_calibration_open_pass")
                     return training
                 previous = None
                 continue
             if op == "pass":
+                if live.status.get("free_fund"):
+                    from .fund import from_daily
+
+                    from_daily(live, stream, ctrl, menu, campaign)
+                    return training
                 menu.city_fund(f)
                 if menu.report["pending"]:
                     raise LaunchError("PENDING", "城募奖励未复核")

@@ -61,7 +61,7 @@ def next_step(s):
     if (
         a < 100
         and s.get("task_ready") is True
-        and s.get("ready_task") in ("liberation", "waveplate")
+        and s.get("ready_task") in ("liberation", "waveplate", "supply")
     ):
         return "claim_activity"
     if s.get("claimable") is True:

@@ -4,12 +4,13 @@ import time
 from dataclasses import asdict
 
 from apps import field_match
-from apps.wuthering.controller import wait_seconds as wu_wait
+from apps.action_retry import RULES, ActionRetry, same_control
 from apps.combo_library import Unavailable
-from ext_intf.reference import model_view, target_matches
+from apps.wuthering.controller import wait_seconds as wu_wait
 from ext_intf import FrameCapture, LaunchError
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
+from ext_intf.reference import model_view, target_matches
 from visual_processing.demonstration import Trace
 from visual_processing.inspection import emit
 
@@ -27,6 +28,7 @@ def traverse(
     supervisor=None,
     multiplier=1,
     settling=False,
+    progress=None,
 ):
     if supervisor and guard is None:
         guard = supervisor.check
@@ -41,6 +43,15 @@ def traverse(
     ):
         for i, (scene, action) in enumerate(route):
             trace = Trace(folder / f"{i:02}", p.game, source="local", version=model.version)
+            if progress:
+                target = scene
+                if scene == "CLAIM":
+                    target = (
+                        ("TREE", "RESIN", "LOOT")
+                        if p.game == "genshin"
+                        else ("REWARD", "DOUBLE" if multiplier == 2 else "SINGLE", "SETTLED")
+                    )[i]
+                progress.segment(trace, target)
             until = time.monotonic() + (wu_wait(scene) if p.game == "wuthering" else 24)
             ready = False
             last_value = None
@@ -48,6 +59,18 @@ def traverse(
             world_since = None
             window = f = None
             guide = None
+            retry = retry_frame = None
+            if i and receipt and not (decide or settling or combat):
+                source, point = route[i - 1]
+                edge = f"{source}>{scene}"
+                if (
+                    edge in RULES[p.game]
+                    and isinstance(point, tuple)
+                    and receipt.action == "reviewed_click"
+                ):
+                    retry = ActionRetry(
+                        p.game, edge, receipt.completed_ns, session=before.session_id
+                    )
             if (
                 p.game == "genshin"
                 and scene == "BOOK"
@@ -100,6 +123,8 @@ def traverse(
                 if receipt:
                     validate_after(receipt, before, f)
                 trace.record(f)
+                if progress:
+                    progress.frame(f)
                 if (
                     receipt
                     and scene in ("DAILY", "TARGET")
@@ -121,6 +146,59 @@ def traverse(
                     ok = value is not None
                 else:
                     ok = model.match(f.pixels, scene, 0.82)
+                if retry and not (window and window.attempted):
+                    unchanged = (
+                        not ok
+                        and model.match(f.pixels, source, 0.86)
+                        and same_control(before.pixels, f.pixels, point)
+                    )
+                    decision = retry.sample(f, same=unchanged)
+                    if decision in ("retry", "exhausted"):
+                        trace.append(
+                            "action_feedback",
+                            frame_id=f.frame_id,
+                            node=scene,
+                            session_id=f.session_id,
+                            **retry.evidence(),
+                        )
+                        if decision == "exhausted":
+                            if window and window.ask(
+                                f,
+                                "exhausted",
+                                scene=source,
+                                expected=expected,
+                                pending=False,
+                                targets={"recover": expected},
+                                level="L2 / unchanged tab",
+                                trace=trace,
+                                attempts=retry.failures,
+                            ):
+                                ready, previous_ns = False, None
+                                until = time.monotonic() + window.duration
+                                continue
+                            if window:
+                                window.unresolved()
+                            raise LaunchError("UNVERIFIED", "菜单切换重试已耗尽 " + edge)
+                        x, y = point
+                        step = Trace(
+                            folder / f"{i:02}-retry-{retry.failures}",
+                            p.game,
+                            source="local",
+                            version=model.version,
+                        )
+                        step.record(retry_frame)
+                        step.record(f)
+                        cmd = Command.for_frame(
+                            f, "click_element", (2 * x - 4, 2 * y - 4, 2 * x + 4, 2 * y + 4)
+                        )
+                        if guard:
+                            guard()
+                        receipt = step.send(ctrl, cmd, source)
+                        retry.sent(receipt.completed_ns)
+                        before = f
+                        ready, previous_ns = False, None
+                        continue
+                    retry_frame = f if unchanged else None
                 if guide:
                     status = guide.check(f, ok, model.match(f.pixels, "WORLD", 0.82))
                     ok = status == "book"
@@ -145,6 +223,16 @@ def traverse(
                         ok = bool(value)
                     elif scene == "START":
                         ok = combo is not None and field_match.ready(model, f.pixels, combo)
+                        if not ok and combo and combo.id == "wuthering.ash.vi.main":
+                            # The activation controller can correct a missed swap.
+                            # It requires a new pair on the opener before interact.
+                            current, slot = model.read(f.pixels)
+                            value = slot
+                            ok = (
+                                current == "START"
+                                and slot in (1, 2, 3)
+                                and model.party(f.pixels, hud=True) == combo.battle.slots
+                            )
                 if previous_ns is not None and not 0 < f.captured_ns - previous_ns <= 800_000_000:
                     ready = False
                     world_since = None
@@ -180,13 +268,13 @@ def traverse(
                 ):
                     marker = model.chest(f.pixels)
                     side = "左" if action == "field_left" else "右"
-                    details = dict(
-                        reason="chest_bearing",
-                        scene=scene,
-                        attempt=i + 1,
-                        action=f"根据宝箱方向向{side}转",
-                        marker=marker,
-                    )
+                    details = {
+                        "reason": "chest_bearing",
+                        "scene": scene,
+                        "attempt": i + 1,
+                        "action": f"根据宝箱方向向{side}转",
+                        "marker": marker,
+                    }
                     trace.append("recovery", **details)
                     emit("recovery", f, **details)
                 if combat:
@@ -194,13 +282,20 @@ def traverse(
                         level = value
                     if scene == "TEAM":
                         try:
-                            combo = field_match.choose(model, level, value)
+                            mode = (
+                                "main"
+                                if p.game == "wuthering" and ("READY", "field_1") in route
+                                else "standard"
+                            )
+                            combo = field_match.choose(model, level, value, mode=mode)
                         except Unavailable as exc:
                             trace.append("combo_stop", code=exc.code, battle=asdict(exc.battle))
                             raise
                         trace.append("combo", **combo.metadata())
-                    if scene == "START":
-                        return combo
+                if progress:
+                    progress.pair(scene)
+                if combat and scene == "START":
+                    return combo
                 print(scene, action, flush=True)
                 if action is None:
                     return f

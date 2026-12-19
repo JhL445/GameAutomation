@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net">
   <diagram name="03   驱动盘本">
-    <mxGraphModel pageWidth="1400" grid="0" pageHeight="860">
+    <mxGraphModel pageWidth="1400" grid="0" pageHeight="1014">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -125,29 +125,50 @@
         <mxCell id="disc.opening@r" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#885919&quot;&gt;&lt;b&gt;三人上场与起手&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#885919&quot;&gt;disc.opening  ·  L1 / 24&lt;/span&gt;">
           <mxGeometry x="751" y="682" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="edge-42" edge="1" parent="1" source="disc.result@r" target="disc.detail" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+        <mxCell id="disc.result@exit" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;电量、结算及本场掉落&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;disc.result  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="47" y="836" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="disc.card" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;已获得心意卡&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;disc.card  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="399" y="836" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="disc.stage@final" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;关卡与电量&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;disc.stage  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="751" y="836" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-45" edge="1" parent="1" source="disc.result@r" target="disc.detail" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="edge-43" edge="1" parent="1" source="disc.detail" target="disc.marked" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+        <mxCell id="edge-46" edge="1" parent="1" source="disc.detail" target="disc.marked" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="edge-44" edge="1" parent="1" source="disc.marked" target="disc.result@back" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+        <mxCell id="edge-47" edge="1" parent="1" source="disc.marked" target="disc.result@back" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="edge-45" edge="1" parent="1" source="disc.result@r" target="disc.stage@r" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.5;exitY=1.0;entryX=0.5;entryY=0.0;">
+        <mxCell id="edge-48" edge="1" parent="1" source="disc.result@r" target="disc.stage@r" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.5;exitY=1.0;entryX=0.5;entryY=0.0;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-46" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="退出">
+        <mxCell id="tag-49" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="退出">
           <mxGeometry x="184" y="633.0" width="50" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="edge-47" edge="1" parent="1" source="disc.result@next" target="disc.opening@r" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+        <mxCell id="edge-50" edge="1" parent="1" source="disc.result@next" target="disc.opening@r" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-48" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="再战">
+        <mxCell id="tag-51" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="再战">
           <mxGeometry x="675" y="693.0" width="50" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="tag-49" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    保留待复核的盘只记录已核实扣电，不写成功历史。未决标记和扣费不得跳过。">
-          <mxGeometry x="44" y="810" width="729" height="27" as="geometry" />
+        <mxCell id="edge-52" edge="1" parent="1" source="disc.result@exit" target="disc.card" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-53" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="退出后获赠">
+          <mxGeometry x="298" y="847.0" width="101" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-54" edge="1" parent="1" source="disc.card" target="disc.stage@final" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-55" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="仅确认">
+          <mxGeometry x="666" y="847.0" width="67" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-56" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    保留待复核的盘只记录已核实扣电，不写成功历史。未决标记和扣费不得跳过。">
+          <mxGeometry x="44" y="964" width="729" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

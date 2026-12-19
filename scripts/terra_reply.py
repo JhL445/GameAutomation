@@ -8,7 +8,10 @@ from apps.terra import RECOVERY, submit
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("token")
-    cli.add_argument("choice", choices=("adopt", "disc", "material", "defer", "stop", *RECOVERY))
+    cli.add_argument(
+        "choice",
+        choices=("adopt", "disc", "material", "coin", "dove", "clock", "defer", "stop", *RECOVERY),
+    )
     cli.add_argument("reason")
     cli.add_argument("--scene")
     args = cli.parse_args()

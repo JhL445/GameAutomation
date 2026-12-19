@@ -57,7 +57,7 @@ class ZZZNodeTests(TestCase):
     def test_modes_and_isolated_branches(self):
         p = profile("zzz")
         self.assertEqual(DAILY.keys(), LIMITS.keys())
-        self.assertEqual(len(p.views), 47)
+        self.assertEqual(len(p.views), 49)
         self.assertEqual(p.views["disc.detail"].mode, EVENT)
         w = Workflow("zzz")
         self.assertEqual(w.signal("materials"), "material")
@@ -257,12 +257,29 @@ class ZZZNodeTests(TestCase):
         self.assertIsNone(a.offer)
 
     def test_diagram_nodes_match_routes(self):
+        import xml.etree.ElementTree as et
+
         from tests.test_ia_diagrams import chart
 
         states, arrows = chart("ZZZ-IA-Routes")
         p = profile("zzz")
+        # The overview is historical. The current HSM adds a post-exit
+        # event branch. Check both new diagrams against every live view.
+        diagrams = Path(__file__).resolve().parents[1] / "docs" / "hsm"
+        current = set()
+        for number in ("02", "03"):
+            for cell in et.parse(diagrams / f"ZZZ-{number}.drawio").iter("mxCell"):
+                key = cell.get("id", "").split("@")[0]
+                if key.startswith(("disc.", "material.")):
+                    current.add(key)
+                    req = p.views[key].request
+                    self.assertIn(f"{key}  ·  {req.level} / {req.fps}", cell.attrib["value"])
+                if cell.get("edge"):
+                    start, end = (cell.attrib[k].split("@")[0] for k in ("source", "target"))
+                    self.assertIn(end, p.views[start].edges)
+        self.assertEqual(current, {k for k in p.views if k.startswith(("material.", "disc."))})
         visible = {k.split("@")[0] for k in states if "." in k}
-        self.assertTrue({k for k in p.views if k.startswith(("material.", "disc."))} <= visible)
+        self.assertTrue(current - {"disc.card"} <= visible)
         for k, v in states.items():
             if "." in k:
                 name = k.split("@")[0]
@@ -273,10 +290,13 @@ class ZZZNodeTests(TestCase):
                 self.assertIn(b, p.views[a].edges)
         daily, links = chart("ZZZ")
         self.assertEqual(set(daily.values()), DAILY.keys())
-        # V2 allows a delayed monthly, the F2 detour and a missed reward animation.
-        detour = {("WORLD", "F2_COMBAT"), ("WORLD", "MONTHLY"), ("DAILY_FULL", "DONE")} | {
-            ("F2_COMBAT", b) for a, b in links if a == "WORLD"
-        }
+        # The original diagram describes the trained v1 policy. The v2
+        # guide detour rejoins its exact destinations, including DONE.
+        # A short world glimpse can precede the startup monthly overlay.
+        detour = {("WORLD", "MONTHLY"), ("DAILY_FULL", "DONE")}
+        for guide in ("F2_COMBAT", "F2_TARGETS"):
+            detour.add(("WORLD", guide))
+            detour.update((guide, b) for a, b in links if a == "WORLD")
         self.assertEqual(
             links | detour,
             {

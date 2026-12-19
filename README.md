@@ -6,7 +6,9 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 ## 开发进度
 
-**本轮更新**　[原神与异环的分级观测和本地恢复](docs/Field-Nodes.md) · [状态自检](docs/IA-Recovery.md) · [绝区零日常与清电分开验收](docs/ZZZ-IA-Replay.md#local-recovery) · [可选 Terra 接口](docs/Terra.md)
+**本轮更新**　五款游戏共用 [L3 文字识别](docs/L3-OCR-Replay.md) 和 [Action Retry](docs/VP-IA-Retry-OCR.md)。本地 IA 按节点选择识别级别，复核结果后再转移。共 19 项可重复导航或柜台交互有明确的补发上限。领奖、消耗和装备标记未决时只复核。
+
+[星铁和鸣潮菜单实验](docs/L3-Menu-Replay.md) · [绝区零、原神和异环菜单实验](docs/L3-Menu-Three.md) · [本地异常恢复](docs/IA-Recovery.md) · [可选外部 Agent](docs/Terra.md)
 
 本页对应公开 `dev` 分支，更新于 2026-12-18。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
 

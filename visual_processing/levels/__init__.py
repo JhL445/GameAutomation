@@ -173,6 +173,7 @@ class Pipeline:
             evidence=evidence,
             model=self.owner.model,
             guide=self.owner.guide,
+            line_ocr=depth == 3 and self.owner.line_ocr,
         )
         if reuse:
             reader.probes = last[4]
@@ -198,6 +199,12 @@ class Pipeline:
         if temporal:
             result.temporal = self.history.update(result)
         if depth < 3 and not source.pixels.flags.writeable:
-            self._upgrade = (ref(source), ref(frame), depth, self.owner._ocr, reader.probes)
+            self._upgrade = (
+                ref(source),
+                ref(frame),
+                depth,
+                self.owner._ocr,
+                reader.probes,
+            )
         result.elapsed_ms = round((perf_counter_ns() - start) / 1e6, 3)
         return result

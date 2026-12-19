@@ -185,6 +185,39 @@ def goal_html(game, goal, refresh):
     return section("下次规划 · 培养档案", rows) + extra
 
 
+def diagnostic_rows(run):
+    """A last observed frame may differ from the last image actually retained."""
+    point = run.get("trace_point") or run.get("failure") or {}
+    if not point:
+        return []
+    seen = point.get("last_observation") or point
+    frame = seen.get("frame")
+    info = frame if isinstance(frame, dict) else seen
+    session = info.get("session_id") or info.get("session")
+    number = info.get("frame_id") or info.get("frame")
+    rows = []
+    current = point.get("source_phase") or point.get("phase") or "—"
+    target = point.get("requested_phase")
+    if target:
+        current += f" → {target}（预期）"
+    rows.append(
+        (
+            "故障节点",
+            f"{current} · {seen.get('node') or seen.get('observed') or seen.get('scene') or '未知'}",
+        )
+    )
+    if session and number:
+        rows.append(("最后观测", f"{session} / {number}"))
+    kept = point.get("last_kept")
+    if kept:
+        rows.append(("已存证据", f"{kept['events']} · 行 {kept['line']} · 帧 {kept['frame']}"))
+    elif point.get("journal"):
+        rows.append(("状态日志", "supervision/" + point["journal"]))
+    elif point.get("trace"):
+        rows.append(("分段日志", f"{run.get('run_id') or ''}/{point['trace']}"))
+    return rows
+
+
 def profile_html(game, state):
     currency, daily, season, gear = GAMES[game]
     run = state.get("current", {})
@@ -266,6 +299,9 @@ def profile_html(game, state):
         )
     if run.get("error"):
         progress.append(("异常", run["error"]))
+        progress.extend(diagnostic_rows(run))
+    if run.get("trace_error"):
+        progress.append(("证据记录失败", run["trace_error"]))
     parts = [
         section("本轮进度" if not state.get("legacy") else "最近记录 · 旧版档案", progress),
         section(

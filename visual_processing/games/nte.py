@@ -131,10 +131,11 @@ REGIONS = {
     "ENTRY": (
         "official_enter",
         (448, 456, 512, 475),
-        (110, 526, 206, 539),
-        # Right-hand entry icons rotate with events. Keep button + version text.
+        (16, 24, 78, 90),
+        (4, 483, 48, 517),
+        (914, 4, 950, 43),
     ),
-    "MONTHLY": ("monthly", (399, 55, 558, 85), (421, 476, 546, 499)),
+    "MONTHLY": ("monthly", (399, 55, 558, 85), (421, 476, 546, 499), (395, 147, 540, 304)),
     "MONTHLY_RECEIPT": (
         "monthly_receipt",
         (456, 242, 508, 262),
@@ -166,8 +167,126 @@ class Vision(Templates):
             (r, patch(image, r).copy())
             for r in ((702, 11, 734, 51), (797, 14, 888, 51), (143, 37, 158, 53))
         ]
+        # The minimap, area and quest marker move after teleporting. Use
+        # independent lower-left and top-row HUD anchors as a second test.
+        self.world_hud = [
+            (r, patch(image, r).copy())
+            for r in (
+                (8, 494, 70, 522),
+                (749, 10, 774, 50),
+                (697, 31, 733, 54),
+                (787, 30, 821, 54),
+                (875, 26, 950, 55),
+            )
+        ]
 
+        # The resource number and App build change on every patch. The age
+        # badge, power icon and settings must all corroborate a faded CTA.
+        self.entry_anchors = self.templates["ENTRY"][1:]
         self.setup_battle(root, specs)
+
+    def match(self, image, key, threshold=0.87):
+        if super().match(image, key, threshold):
+            return True
+        if key == "WORLD" and image.shape[:2] == (1080, 1920) and threshold <= 0.88:
+            import cv2
+            from .field import patch
+
+            if all(
+                cv2.matchTemplate(patch(image, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.90
+                for r, ref in self.world_hud
+            ):
+                return True
+        # 4K downsampling moves thin strokes by a fraction of a model pixel.
+        # Restrict the tolerant path to navigation and login. Never use it to
+        # infer a balance, a multiplier, a mark, or an available reward tier.
+        if (
+            key
+            in {
+                "MONTHLY_RECEIPT",
+                "WORLD",
+                "PHONE",
+                "INDEX",
+                "EVENT_UNKNOWN",
+                "PASS",
+                "TARGET",
+                "TOTAL",
+                "MATERIALS",
+                "BOOK",
+                "MAP",
+                "DOOR",
+            }
+            and image.shape[:2] == (1080, 1920)
+            and threshold <= 0.88
+            and len(self.templates[key]) >= 2
+        ):
+            import cv2
+
+            for (x, y, r, b), ref in self.templates[key]:
+                area = image[max(2 * y - 2, 0) : 2 * b + 2, max(2 * x - 2, 0) : 2 * r + 2, :3]
+                if cv2.matchTemplate(area, ref, cv2.TM_CCOEFF_NORMED).max() < 0.67:
+                    return False
+                smooth = cv2.GaussianBlur(area, (5, 5), 1.3)
+                base = cv2.GaussianBlur(ref, (5, 5), 1.3)
+                if cv2.matchTemplate(smooth, base, cv2.TM_CCOEFF_NORMED).max() < 0.89:
+                    return False
+            return True
+        if key == "MONTHLY" and image.shape[:2] == (1080, 1920):
+            import cv2
+            from .field import patch
+
+            title, prompt, ticket = [
+                cv2.matchTemplate(patch(image, b), ref, cv2.TM_CCOEFF_NORMED)[0, 0]
+                for b, ref in self.templates[key]
+            ]
+            return title >= 0.83 and prompt >= 0.65 and ticket >= 0.94 and threshold <= 0.88
+        if key == "LOGIN_TASK" and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
+            import cv2
+            from .field import patch
+
+            scores = [
+                cv2.matchTemplate(patch(image, b), ref, cv2.TM_CCOEFF_NORMED)[0, 0]
+                for b, ref in self.templates[key]
+            ]
+            # The task name + 1/1 and claim button remain strict. The small
+            # guide title has thinner strokes at 4K and does not grant a claim.
+            return scores[0] >= 0.90 and scores[1] >= 0.93 and scores[2] >= 0.82
+        if key != "ENTRY" or image.shape[:2] != (1080, 1920) or not hasattr(self, "entry_anchors"):
+            return False
+        import cv2
+        from .field import patch
+
+        def present(pair, score):
+            box, ref = pair
+            return cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= score
+
+        if present(self.templates[key][0], max(0.78, threshold - 0.10)) and all(
+            present(pair, max(0.94, threshold)) for pair in self.entry_anchors
+        ):
+            return True
+        # Dusk and daylight change the translucent settings icon. A verified
+        # prompt and two stable icons suffice for a login-only recovery.
+        if (
+            threshold > 0.88
+            or not present(self.templates[key][0], 0.57)
+            or not present(self.entry_anchors[0], 0.82)
+            or not present(self.entry_anchors[1], 0.86)
+        ):
+            return False
+        import asyncio
+        from types import SimpleNamespace
+        from ..visual import WindowsOCR
+
+        if not hasattr(self, "_login_ocr"):
+            self._login_ocr = WindowsOCR()
+        roi = SimpleNamespace(rect=(870, 895, 1050, 957), pixels=image[895:957, 870:1050, :3])
+        for threshold in (185, 165, None):
+            lines = asyncio.run(
+                self._login_ocr.read(roi, scale=3, invert=True, threshold=threshold)
+            )
+            if "".join("".join(s.text.split()) for s in lines) in ("进入游戏", "点击进入游戏"):
+                return True
+        return False
 
     def setup_battle(self, root, specs):
         from visual_processing.demonstration import events, load_image

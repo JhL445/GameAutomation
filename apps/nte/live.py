@@ -14,6 +14,7 @@ class Live:
         self.s = session
         self.report = report
         self.counter = Counter()
+        self.on_battle_scene = None
 
     def login(self, policy):
         from .nodes import TASKS
@@ -25,7 +26,11 @@ class Live:
         seen = set()
         blocked = False
         while time.monotonic() < until:
-            scene = self.s.observe(until - time.monotonic())
+            left = until - time.monotonic()
+            # Only loading the world needs the full cold-start allowance.
+            scene = self.s.observe(
+                min(left, 24) if last in ("MONTHLY", "MONTHLY_RECEIPT") else left
+            )
             now = time.monotonic()
             if now >= until:
                 break
@@ -35,7 +40,7 @@ class Live:
             last_seen = now
             if last != scene:
                 last, started = scene, now
-                self.report(scene=scene)
+                self.report(scene=scene, observed_at=time.time())
             elapsed = min(now - started, self.s.entry_streak.seconds)
             if scene in ("WORLD", "DOOR") and elapsed >= 8:
                 return "ready"
@@ -82,7 +87,7 @@ class Live:
             require(self.s.observe(8, expected=(scene,)) == scene, "CHECK_BALANCE")
 
     def battle(self, stage, level):
-        return fight(self.s, "FIGHT", stage, level)
+        return fight(self.s, "FIGHT", stage, level, on_scene=self.on_battle_scene)
 
     def go(self, name, move, *after):
         from .agent import Step
@@ -97,9 +102,52 @@ class Live:
         return b
 
     def signin(self):
+        import asyncio
+
+        from visual_processing import WindowsOCR
+        from visual_processing.games.nte_event import daily_gift
+
         self.go("phone", "escape", "PHONE")
         scene = self.go("event", (774, 233), "GIFTS_DONE", "EVENT_UNKNOWN")
-        self.report(signin="seven_claimed" if scene == "GIFTS_DONE" else "review_event")
+        status = "seven_claimed" if scene == "GIFTS_DONE" else "review_event"
+        if scene == "EVENT_UNKNOWN":
+            ocr = WindowsOCR()
+            first, second = [asyncio.run(daily_gift(f.pixels, ocr)) for f in self.s.pair]
+            if first and first == second:
+                self.report(pending="claim_signin", gift=first)
+                scene = self.go(
+                    "claim_signin", first["button"], "GIFT_RECEIPT", "GIFTS_DONE", "EVENT_UNKNOWN"
+                )
+                return self.finish_gift(scene, first["day"])
+        self.leave_event(status)
+
+    def finish_gift(self, scene, day):
+        """Never repeat the claim. Close its receipt and re-read the same tile."""
+        import asyncio
+
+        from visual_processing import WindowsOCR
+        from visual_processing.games.nte_event import claimed_gift
+
+        if scene == "GIFT_RECEIPT":
+            require(all(self.s.prompt(f, scene) for f in self.s.pair), "GIFT_PROMPT")
+            self.report(gift_receipt=True, pending=None)
+            scene = self.go("dismiss_signin", (480, 475), "EVENT_UNKNOWN", "GIFTS_DONE")
+        ocr = WindowsOCR()
+        confirmed = scene == "GIFTS_DONE" or all(
+            asyncio.run(claimed_gift(f.pixels, ocr, day)) for f in self.s.pair
+        )
+        require(confirmed or self.s.state.get("gift_receipt"), "GIFT_NOT_CONFIRMED")
+        status = (
+            "seven_claimed"
+            if scene == "GIFTS_DONE"
+            else "today_claimed"
+            if confirmed
+            else "review_event"
+        )
+        self.leave_event(status)
+
+    def leave_event(self, status):
+        self.report(signin=status, pending=None)
         self.go("close_event", "escape", "PHONE")
         self.go("close_phone", "escape", "WORLD", "DOOR")
 
@@ -113,7 +161,15 @@ class Live:
 
         first = self.go("target_tab", (54, 235), "TARGET", "TOTAL", "UNKNOWN_TARGET")
         if first == "UNKNOWN_TARGET":
-            return {}
+            import asyncio
+
+            from visual_processing.games.nte_growth import guide_target
+
+            from .strategy import SOURCE
+
+            a, b = [asyncio.run(guide_target(f.pixels)) for f in self.s.pair]
+            # A name alone cannot authorize a material or equipment route.
+            return {"name": a, "source": SOURCE, "verified": False} if a and a == b else {}
         if first == "TARGET":
             self.go("summary", (870, 204), "TOTAL")
         totals = self.consensus(lambda im: self.s.vision.totals(self.counter, im))

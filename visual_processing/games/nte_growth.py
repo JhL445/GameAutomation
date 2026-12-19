@@ -126,6 +126,31 @@ def number(reader, im, rect, pattern, red=False):
     return results[0] if len(results) >= 2 and len(set(results)) == 1 else None
 
 
+async def guide_target(pixels):
+    """Identify the page and visible goal without inferring any material deficits."""
+    from visual_processing import WindowsOCR
+
+    if pixels.shape[:2] != (1080, 1920):
+        return None
+    ocr = WindowsOCR()
+
+    async def text(box):
+        l, t, r, b = box
+        region = SimpleNamespace(rect=box, pixels=pixels[t:b, l:r, :3])
+        return ["".join(line.text.split()) for line in await ocr.read(region, scale=2)]
+
+    if await text((695, 204, 1010, 278)) != ["培养所需材料"]:
+        return None
+    lines = await text((275, 833, 486, 941))
+    if (
+        len(lines) == 2
+        and lines[0] == "培养目标"
+        and re.fullmatch(r"[\u4e00-\u9fff]{1,10}", lines[1])
+    ):
+        return lines[1]
+    return None
+
+
 class GrowthVision(Vision):
     def __init__(self, root):
         super().__init__(root / "dev1")
@@ -249,7 +274,22 @@ class GrowthVision(Vision):
         if not hits:
             import cv2
 
+            # Accept only the fixed reward title AND bottom close prompt.
+            # The items in the centre vary with the day of the event.
+            receipt = self.templates["MONTHLY_RECEIPT"]
+            if all(
+                cv2.matchTemplate(patch(pixels, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= 0.72
+                for r, ref in (receipt[0], receipt[-1])
+            ):
+                return "GIFT_RECEIPT"
             for name, regions in self.generic.items():
+                if name == "UNKNOWN_TARGET":
+                    tab, title, _ = regions
+                    if all(
+                        cv2.matchTemplate(patch(pixels, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.86
+                        for r, ref in (tab, title)
+                    ) and asyncio.run(guide_target(pixels)):
+                        return name
                 if all(
                     cv2.matchTemplate(patch(pixels, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.89
                     for r, ref in regions

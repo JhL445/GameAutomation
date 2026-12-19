@@ -10,7 +10,11 @@ from ext_intf.launch import LaunchError
 from ..games.field import patch
 from ..games.field_steps import Steps
 from ..games.field_tasks import FieldTasks, _ConflictingReadings
+from ..games.menu_ocr import menu
+from ..games.waveplate_ocr import prompt, read_currency
 from ..games.wuthering import Wuthering
+from ..games.wuthering_daily import daily_details
+from ..games.wuthering_menu import inspect_panel
 
 FIELDS = {
     "scene": 1,
@@ -20,6 +24,17 @@ FIELDS = {
     "interaction_prompt": 1,
     "activity": 2,
     "waveplate": 2,
+    "monthly_prompt": 3,
+    "login_prompt": 3,
+    "daily_task": 3,
+    "due": 3,
+    "ready_task": 3,
+    "reward_prompt": 3,
+    "pass_level": 3,
+    "pass_tab": 3,
+    "pass_xp": 3,
+    "pass_max": 3,
+    "dialog": 3,
     "reward_options": 2,
     "elements": 2,
     "party": 2,
@@ -182,6 +197,8 @@ def card_anchors(im, pages):
 async def login_card(reader, pages):
     if not card_anchors(reader.result.frame.pixels, pages):
         return None
+    if reader.line_ocr and reader.once("monthly_line", prompt, reader, "monthly_card"):
+        return "monthly_card"
     text = "点击领取今日月相观测卡奖励"
     box = (757, 925, 1165, 999)
     if (
@@ -310,6 +327,8 @@ class Adapter:
                 and all(v is not None for v in out.facts["waveplate"].values())
                 else "low"
             )
+        if "monthly_prompt" in out.facts:
+            q.fields["monthly_prompt"] = "high" if out.facts["monthly_prompt"] else "unknown"
         if "reward_options" in out.facts:
             options = out.facts["reward_options"] or []
             q.fields["reward_options"] = (
@@ -356,6 +375,16 @@ class Adapter:
                 out.facts["waveplate"]["reserve"] = await number(
                     reader, "reserve", (557, 19, 630, 45), r"([0-9]{1,4})"
                 )
+                if reader.line_ocr:
+                    extra = read_currency(reader)
+                    # Keep the independent multi-read payment guard. Disagreement
+                    # must never promote a value to an authorization to spend.
+                    if extra:
+                        for k in ("current", "reserve"):
+                            prior = out.facts["waveplate"][k]
+                            if prior is not None and extra[k] is not None and extra[k] != prior:
+                                out.facts["waveplate"][k] = None
+                                out.issues.append("waveplate_conflict")
         if names and not names.intersection({"elements", "reward_options"}):
             return
         options = []
@@ -426,11 +455,23 @@ class Adapter:
             if model.match(im, key, threshold):
                 out.scene = scene
                 break
-        if out.scene == "UNKNOWN" and depth >= 2 and model.match(im, "ENTRY", 0.83):
-            out.scene = "ENTRY"
-            out.confidence.score("login_ncc", model.score(im, "ENTRY"))
-            out.elements.append({"id": "enter", "box_client": [956, 1008, 964, 1016]})
-            return
+        if out.scene == "UNKNOWN" and depth >= 2:
+            is_entry = model.match(im, "ENTRY", 0.83)
+            if depth == 3 and reader.line_ocr:
+                lines = menu(reader)
+                prompt_text = lines.line("entry", (873, 982, 1050, 1040))
+                if prompt_text == "点击连接" and (
+                    is_entry
+                    or lines.line("entry.settings", (1753, 666, 1870, 775), ("light", 131))
+                    == "设置"
+                ):
+                    is_entry = True
+                    out.facts["login_prompt"] = prompt_text
+            if is_entry:
+                out.scene = "ENTRY"
+                out.confidence.score("login_ncc", model.score(im, "ENTRY"))
+                out.elements.append({"id": "enter", "box_client": [956, 1008, 964, 1016]})
+                return
         label = None
         if out.scene in ("UNKNOWN", "DAILY") and depth >= 2:
             try:
@@ -450,6 +491,15 @@ class Adapter:
                 # and "signin" after scrolling. A badge is not a page transition.
                 if label in ("monthly_card", "monthly_received"):
                     out.scene = label.upper()
+                    if reader.line_ocr and (
+                        not names or "monthly_prompt" in names or "elements" in names
+                    ):
+                        message = reader.once("monthly_line", prompt, reader, label)
+                        if message is not None:
+                            out.facts["monthly_prompt"] = message or None
+                            if not message:
+                                out.issues.append("monthly_prompt_unverified")
+                                return
                     y = 958 if label == "monthly_card" else 956
                     out.elements.append({"id": label, "box_client": [956, y - 4, 964, y + 4]})
                 elif label == "leave_free":
@@ -469,6 +519,10 @@ class Adapter:
                         if k not in ("activity", "waveplate_task_remaining")
                     }
                 )
+        if depth == 3 and reader.line_ocr and out.scene in ("UNKNOWN", "MENU", "PASS"):
+            inspect_panel(reader)
+            if "unverified_modal" in out.issues:
+                return
         if out.scene == "UNKNOWN":
             for key in ("GUIDE", "WORLD"):
                 if model.match(im, key, 0.85):
@@ -494,6 +548,14 @@ class Adapter:
             out.confidence.candidates["transition_hint"] = "combat_clock"
             out.confidence.score("clock_ncc", model.score(im, "CLOCK"))
             out.confidence.score("hud_ncc", model.score(im, "HUD"))
+        if (
+            out.scene in ("DOMAIN", "TRAINING_TARGET")
+            and reader.line_ocr
+            and (not names or "waveplate" in names)
+        ):
+            value = read_currency(reader)
+            if value:
+                out.facts["waveplate"] = value
         if out.scene == "REWARD_CONFIRM":
             await self.payment(reader, depth, names)
         elif out.scene == "DAILY":
@@ -502,7 +564,26 @@ class Adapter:
                 return
             if training_tab_visible(model, im, out.confidence):
                 out.elements.append({"id": "training_tab", "box_client": [70, 324, 78, 332]})
-            if not names or "activity" in names:
+            details = (
+                depth == 3
+                and reader.line_ocr
+                and (
+                    not names
+                    or names
+                    & {
+                        "activity",
+                        "task_ready",
+                        "claimable",
+                        "claimed_tiers",
+                        "due",
+                        "daily_task",
+                        "ready_task",
+                        "complete",
+                        "waveplate_task_remaining",
+                    }
+                )
+            )
+            if not names or "activity" in names or details:
                 try:
                     value = (await self.daily._numbers(im))["activity"]
                     if value is None and single_zero(im):
@@ -514,6 +595,14 @@ class Adapter:
                 if value is None:
                     out.issues.append("activity_unreadable")
                 out.facts["activity"] = value
+                if details and menu(reader).model and value is not None:
+                    extra = daily_details(im, self.steps.pages, value, menu(reader))
+                    if any(out.facts[k] != v for k, v in extra.items() if k in out.facts):
+                        out.issues.append("conflicting_daily_observations")
+                        out.confidence.suspect("conflicting_daily_observations")
+                        out.facts.clear()
+                        return
+                    out.facts.update(extra)
             if depth == 3:
                 if label == "kill_gap" and (not names or "defeated" in names):
                     out.facts["defeated"] = await number(
@@ -525,6 +614,8 @@ class Adapter:
                     **self.steps.waveplate_rows,
                 }
                 if names and "waveplate_task_remaining" not in names:
+                    return
+                if "waveplate_task_remaining" in out.facts:
                     return
                 counter = label
                 if counter is None:

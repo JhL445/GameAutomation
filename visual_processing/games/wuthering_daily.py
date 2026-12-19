@@ -9,6 +9,8 @@ import re
 from types import SimpleNamespace
 
 from .field import patch
+from .menu_ocr import for_image
+from .wuthering_menu import daily_rows, radio, receipt, wave_remaining
 from ..visual import WindowsOCR
 
 
@@ -21,8 +23,14 @@ TICKS = (
 )
 CENTERS = (755, 1009, 1264, 1518, 1773)
 TASKS = {
+    "使用任意1个补给品": ("supply", "1/1"),
     "累计释放3次共鸣解放": ("liberation", "3/3"),
     "累计消耗180点结晶波片": ("waveplate", "180/180"),
+}
+VISIBLE_TASKS = {
+    **TASKS,
+    "登录游戏": ("login", "1/1"),
+    "成功闪避或逆势回击1次": ("dodge", "1/1"),
 }
 
 
@@ -62,6 +70,32 @@ def tiers(im, refs, score):
     return claimed, due
 
 
+def daily_details(im, pages, score, lines):
+    """Cross-check the current score against this frame's ticks and red badges."""
+    refs = pages.get("tier100_done", (None, None, {}))[2]
+    if not _match(im, refs, (138, 61, 202, 78)):
+        return {}
+    status = tiers(im, refs, score)
+    if status is None:
+        return {}
+    claimed, due = status
+    facts = {"claimed_tiers": claimed, "claimable": bool(due), "due": due}
+    rows = daily_rows(lines)
+    first = rows[0]
+    facts["daily_task"] = first
+    if score >= 100:
+        return facts
+    left = wave_remaining(rows)
+    if left is not None:
+        facts["waveplate_task_remaining"] = left
+    kind, target = VISIBLE_TASKS.get(first["title"], (None, None))
+    if kind and first["ratio"] == target and first["button"] == "领取":
+        facts.update(task_ready=True, ready_task=kind)
+    elif left and first["button"] == "前往" and rows[-1]["button"] == "前往":
+        facts["task_ready"] = False
+    return facts
+
+
 class MenuEvidence:
     def __init__(self, steps):
         self.pages = steps.pages
@@ -89,6 +123,18 @@ class MenuEvidence:
             return facts
         # Only the first row may be acted on. Do not click based on a score or
         # an assumed ordering. The waveplate counter may move down after a clear.
+        lines = for_image(im)
+        if lines.model:
+            extra = daily_details(im, self.pages, score, lines)
+            # Login and dodge already have calibrated routes. Do not expand the
+            # dynamic controller's allowlist on the strength of a text read.
+            if (
+                extra.get("ready_task") not in ("login", "dodge")
+                and "task_ready" in extra
+                and "waveplate_task_remaining" in extra
+            ):
+                extra.pop("daily_task")
+                return {**facts, **extra}
         button = await self._text(im, (1570, 240, 1810, 292), scale=3)
         for offset in (0, 140, 280):
             title = await self._text(im, (435, 220 + offset, 930, 270 + offset))
@@ -98,6 +144,15 @@ class MenuEvidence:
                 im, (440, 270 + offset, 565, 310 + offset), digits=True, scale=3
             )
             kind, target = TASKS[title]
+            if not offset and kind == "supply" and button == "领取" and not value:
+                # Narrow 1/1 is regularly blank in en-US OCR on the scaled HUD.
+                # Verify the +20 reward and the yellow claim control independently.
+                import cv2
+
+                tile = im[249:283, 1598:1640, :3]
+                yellow = cv2.countNonZero(cv2.inRange(tile, (110, 190, 210), (202, 255, 255)))
+                if yellow > 840 and await self._text(im, (317, 239, 414, 303)) == "+20":
+                    facts.update(task_ready=True, ready_task=kind)
             if not offset and button == "领取" and value == target:
                 facts.update(task_ready=True, ready_task=kind)
             if kind == "waveplate" and re.fullmatch(r"(0|[1-9][0-9]{0,2})/180", value):
@@ -120,6 +175,9 @@ class MenuEvidence:
             ):
                 return dict(scene="menu", label="events_unknown")
         if scope == "radio":
+            panel = radio(for_image(im))
+            if panel and panel.get("pass_max"):
+                return {"scene": "pass", "label": "radio_max", "pass_max": True}
             title = await self._text(im, (67, 30, 249, 104))
             if (
                 title.endswith(("先约电台", "电台任务"))
@@ -128,8 +186,14 @@ class MenuEvidence:
             ):
                 return dict(scene="pass", label="radio_max", pass_max=True)
         if scope == "tier_popup":
+            monthly = self.pages.get("monthly_received", (None, None, {}))[2]
+            if monthly and all(_match(im, monthly, r) for r in monthly):
+                return None
             refs = self.pages.get("tier20_received", (None, None, {}))[2]
             if all(_match(im, refs, r) for r in ((456, 126, 503, 151), (441, 471, 518, 484))):
+                lines = for_image(im)
+                if lines.model and not receipt(lines):
+                    return None
                 return dict(scene="menu", label="tier_popup")
         return None
 

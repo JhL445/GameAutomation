@@ -23,6 +23,7 @@ RISK = frozenset(
         "CONFIRM_SWAP",
         "PICK_FRIEND",
         "CLAIM_SUPPLY",
+        "CONFIRM_SUPPLY",
         "CLAIM_TASK",
         "CLAIM_MILESTONES",
         "CLAIM_HONOR",

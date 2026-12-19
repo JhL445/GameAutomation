@@ -7,7 +7,8 @@ import re
 from ext_intf.launch import LaunchError
 from ext_intf.reference import is_scaled
 from ..observation import Reader, compact
-from ..visual import Region
+from ..visual import Region, TextLine
+from .menu_ocr import menu as menu_lines
 from .starrail_daily import daily_training, has_spinner, loading_guide
 from .starrail_panels import drop, party_panel
 from .starrail_battle import battle_panel
@@ -76,8 +77,22 @@ def _loading(frame):
     )
 
 
+async def _login_line(reader, key, rect, search, expected):
+    prompt = await reader.lines(key, rect)
+    lines = menu_lines(reader)
+    if (
+        lines
+        and lines.line(key, search, ("light", 190), score=0.94) == expected
+        and (len(prompt) != 1 or compact(prompt[0].text) != expected)
+    ):
+        return [TextLine(expected, lines.box(key))]
+    return prompt
+
+
 async def _resumed_entry(reader):
-    prompt = await reader.lines("entry_resumed", (800, 790, 1130, 875))
+    prompt = await _login_line(
+        reader, "entry_resumed", (800, 790, 1130, 875), (837, 786, 1097, 872), "开始游戏"
+    )
     if (
         len(prompt) == 1
         and compact(prompt[0].text) == "开始游戏"
@@ -260,7 +275,7 @@ async def extract(reader: Reader, *, brief=False):
     menu = row == "编队背包任务游戏工具" and assignments == "委托"
     guide = await reader.text("guide", GUIDE) == "星际和平指南"
     daily = guide and await reader.text("guide_tab", DAILY) == "每日实训"
-    prompt = await reader.lines("entry", ENTRY)
+    prompt = await _login_line(reader, "entry", ENTRY, (879, 994, 1040, 1034), "点击进入")
     entry = len(prompt) == 1 and compact(prompt[0].text) == "点击进入"
     resumed_prompt = await _resumed_entry(reader) if not entry else []
     resumed_entry = bool(resumed_prompt)

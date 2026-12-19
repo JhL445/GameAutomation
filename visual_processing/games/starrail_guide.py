@@ -3,6 +3,7 @@
 import re
 
 from .starrail_panels import _element
+from .menu_ocr import menu
 
 
 def character_name(header, isolated):
@@ -56,14 +57,35 @@ async def navigation(reader):
 async def interruption(reader):
     result = reader.result
     title = await reader.text("notice", (876, 377, 1045, 457))
+    lines = menu(reader)
+    if lines:
+        header = lines.line("notice", (870, 384, 1040, 452), ("dark", 110), score=0.94)
+        if header in ("提示", "网络异常", "背包已满"):
+            title = header
     if title in ("提示", "网络异常", "背包已满"):
         message = await reader.text("login_network", (526, 465, 1398, 527))
         code = await reader.text("login_code", (806, 515, 1106, 579))
         confirm = (946, 643, 1040, 699)
+
+        async def confirmed(name):
+            ack = await reader.text(name, confirm)
+            if not lines:
+                return ack == "确认"
+            choice = lines.line("notice.confirm", (940, 644, 1040, 699), ("dark", 114))
+            return (ack or choice) == "确认" and choice in ("", "确认")
+
+        if lines:
+            body_text = lines.line("notice.message", (526, 457, 1398, 547), ("dark", 110))
+            if "登录异常" in body_text or "断开连接" in body_text or not message:
+                message = body_text or message
+            if "登录异常" in message:
+                number = lines.line("notice.code", (797, 523, 1112, 572), ("dark", 110))
+                if number.startswith("错误代码"):
+                    code = number
         if (
             message == "登录异常:请检查网络状态,关闭网络代理,在良好网络下重新连接。"
             and re.fullmatch(r"错误代码:1001[_一]0", code)
-            and await reader.text("login_ack", confirm) == "确认"
+            and await confirmed("login_ack")
         ):
             result.scene = "LOGIN_NETWORK_ERROR"
             result.facts["error_code"] = "1001_0"
@@ -84,7 +106,7 @@ async def interruption(reader):
             if (
                 "与服务器断开连接" in body
                 and "请重新登录" in body
-                and await reader.text("disconnect_ack", confirm) == "确认"
+                and await confirmed("disconnect_ack")
             ):
                 _element(result, "network_ack", "确认", confirm)
             return True
@@ -96,11 +118,16 @@ async def interruption(reader):
 async def additional_panel(reader, brief):
     result = reader.result
     close = (853, 752, 1075, 828)
-    if (
-        await reader.text("reward_hint", close) == "点击空白处关闭"
-        and await reader.text("reward_title", (875, 138, 1057, 204), scale=3, invert=True)
-        == "获得物品"
-    ):
+    lines = menu(reader)
+    hint = lines.line("reward.hint", (849, 766, 1070, 819)) if lines else ""
+    if hint != "点击空白处关闭":
+        hint = await reader.text("reward_hint", close)
+    title = ""
+    if hint == "点击空白处关闭":
+        title = lines.line("reward.title", (878, 154, 1045, 195), ("light", 155)) if lines else ""
+        if title != "获得物品":
+            title = await reader.text("reward_title", (875, 138, 1057, 204), scale=3, invert=True)
+    if title == "获得物品":
         result.scene = "REWARDS"
         _element(result, "dismiss", "点击空白处关闭", close)
         return True

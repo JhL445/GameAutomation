@@ -15,6 +15,7 @@ from ext_intf.feedback import validate_after
 from visual_processing import VisualProcessor, inspection
 from visual_processing.trace import record_frame
 from apps.state_watch import ProgressClock, StateWatch
+from apps.action_retry import ActionRetry
 from .agent import FriendSupport, ReviewDrops, Step
 from .supervision import (
     SupplyCheck,
@@ -46,7 +47,15 @@ def _signature(obs):
     return (obs.scene, facts, obs.issues, obs.elements)
 
 
-async def _recheck_honor(camera, processor, task, blocked, step, check_stop):
+TAB_KEYS = {
+    "OPEN_DAILY_TAB": "daily_tab",
+    "OPEN_BUILD": "build_tab",
+    "OPEN_MISSIONS": "missions_tab",
+    "OPEN_REWARDS": "rewards_tab",
+}
+
+
+async def _recheck_honor(camera, processor, task, blocked, step, check_stop, evidence=None):
     """Only helper code 16 precedes mouse-down. Rebind to a new, identical pair."""
     first = blocked.frame
     previous = first
@@ -72,7 +81,11 @@ async def _recheck_honor(camera, processor, task, blocked, step, check_stop):
             )
         ):
             raise LaunchError("UNVERIFIED", "勋礼受阻后窗口或连续帧不符")
+        if evidence:
+            evidence.reading(frame)
         obs = await processor.process(frame)
+        if evidence:
+            evidence.observe(obs)
         if (
             obs.status != "ok"
             or obs.scene != "NAMELESS_HONOR"
@@ -80,7 +93,11 @@ async def _recheck_honor(camera, processor, task, blocked, step, check_stop):
             or game_day(task.clock()) != task.day
         ):
             raise LaunchError("UNVERIFIED", "勋礼受阻后目标已变，停止重试")
+        if previous is first:
+            start = obs
         previous = frame
+    if evidence:
+        evidence.pair(start, obs)
     return obs, Step(
         step.intent, Command.for_frame(frame, "click_element", step.command.box_client)
     )
@@ -104,8 +121,9 @@ async def run_task(
     advisor=None,
     owned=False,
     checkpoint=None,
+    evidence=None,
 ):
-    """One foreground task. A submitted input cannot repeat while waiting for proof."""
+    """Only verified navigation can be re-bound. Never repeat a pending transaction."""
     from apps.terra import Recheck
 
     receipt = before = old = None
@@ -123,6 +141,8 @@ async def run_task(
 
     for _ in range(max_steps):
         budget, expected = (waits or {}).get(last_intent, (timeout, None))
+        if evidence:
+            evidence.wait(expected)
         started = time.monotonic()
         deadline = started + budget
         if daily:
@@ -143,6 +163,28 @@ async def run_task(
         grid_reads, grid_signature = 0, None
         obs = None
         recheck = Recheck(advisor)
+        retry = retry_obs = None
+        tab = last_intent in TAB_KEYS
+        if (
+            daily
+            and getattr(receipt, "action", None) == "reviewed_click"
+            and (
+                (tab and not pending(task, last_intent))
+                or last_intent
+                in (
+                    "CLAIM_TASK",
+                    "CLAIM_MILESTONES",
+                    "CLAIM_HONOR",
+                    "MARK_LOCK",
+                    "MARK_DISCARD",
+                    "INCREASE_RUNS",
+                    "DECREASE_RUNS",
+                )
+            )
+        ):
+            retry = ActionRetry(
+                "starrail", last_intent, receipt.completed_ns, session=before.session_id
+            )
 
         def escalate(trigger):
             nonlocal deadline, previous, expected, target, trigger_reason, failed_reads
@@ -227,11 +269,15 @@ async def run_task(
                 raise LaunchError("NOT_FOREGROUND", "仅接受前台实机画面。")
             if receipt:
                 validate_after(receipt, before, frame)
+            if evidence and frame.window.is_foreground:
+                evidence.reading(frame)
             if inspection.enabled():
                 obs = await processor.process(frame, evidence=True)
                 inspection.emit("starrail", frame, observation=obs)
             else:
                 obs = await processor.process(frame)
+            if evidence and frame.window.is_foreground:
+                evidence.observe(obs)
             if check_stop:
                 check_stop()
             interrupt = obs.scene in ("LOGIN_NETWORK_ERROR", "NETWORK_ERROR", "RELIC_BAG_FULL")
@@ -265,6 +311,7 @@ async def run_task(
                     and obs.issues == ["insufficient_anchors"]
                 ):
                     hint = True  # Bound by the original entry deadline; never send input on this frame.
+                detail = None
                 if (
                     obs.scene == "UNKNOWN"
                     and not hint
@@ -277,6 +324,12 @@ async def run_task(
                 conflict = not relocating and contradicts(
                     task, obs, admission, last_intent, expected, old
                 )
+                if evidence and (conflict or (obs.scene == "UNKNOWN" and not hint)):
+                    evidence.suspect(
+                        "unexpected_scene" if conflict else "unknown_scene",
+                        attempts=watch.attempts + 1,
+                        detail=detail,
+                    )
                 failure_kind = watch.check(frame, obs.scene, conflict=conflict, waiting=hint)
                 if failure_kind:
                     failed_reads = watch.attempts
@@ -324,11 +377,65 @@ async def run_task(
                 previous = None
                 continue
             signature = _signature(obs)
+            if retry and not recheck.result and not interrupt:
+                unchanged = (
+                    signature == old
+                    and obs.status == "ok"
+                    and not obs.issues
+                    and (
+                        not tab
+                        or sum(e.get("id") == TAB_KEYS[last_intent] for e in obs.elements) == 1
+                    )
+                )
+                decision = retry.sample(
+                    frame, same=unchanged, pending=not tab or pending(task, last_intent)
+                )
+                if decision in ("retry", "recheck", "exhausted"):
+                    note("ACTION_FEEDBACK", obs, intent=last_intent, **retry.evidence())
+                if decision == "exhausted":
+                    failed_reads = retry.failures
+                    if escalate("exhausted"):
+                        continue
+                    break
+                if decision == "retry":
+                    if check_stop:
+                        check_stop()
+                    if game_day(task.clock()) != task.day or pending(task, last_intent):
+                        raise LaunchError("UNCONFIRMED", "重试前任务已变化")
+                    # Re-locate the element on the new pair without advancing the task again.
+                    step = task.click(obs, last_intent, TAB_KEYS[last_intent])
+                    if not step.command:
+                        raise LaunchError("UNVERIFIED", "标签目标不唯一")
+                    if evidence:
+                        evidence.pair(retry_obs, obs)
+                    if report:
+                        report(obs, step)
+                    if check_stop:
+                        check_stop()
+                    receipt = control.perform(frame, step.command)
+                    if sent:
+                        sent(receipt)
+                    retry.sent(receipt.completed_ns)
+                    before, previous, previous_obs = frame, None, None
+                    after_action = last_intent
+                    continue
+                retry_obs = obs if unchanged else None
             persistent_error = (
                 last_intent == "ACK_NETWORK"
                 and interrupt
                 and time.perf_counter_ns() - receipt.completed_ns >= 2_000_000_000
             )
+            # The card stays visible during its first animation. Both frames
+            # used for confirmation must postdate the settled first click.
+            if daily and last_intent == "CLAIM_SUPPLY" and obs.scene == "TRAIN_SUPPLY":
+                if (
+                    not receipt
+                    or getattr(receipt, "state", None) != "SENT"
+                    or frame.captured_ns - receipt.completed_ns < 2_500_000_000
+                ):
+                    previous = None
+                    continue
+                persistent_error = True
             if (
                 obs.scene in ("LOADING", "UNKNOWN")
                 or (signature == old and not persistent_error and not target)
@@ -371,6 +478,8 @@ async def run_task(
                     reason = task.preview_review(obs)
                     if reason:
                         failed_reads += 1
+                        if evidence:
+                            evidence.suspect(reason, attempts=failed_reads)
                         inspection.emit(
                             "recheck",
                             frame,
@@ -417,6 +526,8 @@ async def run_task(
             raise LaunchError(
                 "UNVERIFIED", f"{trigger_reason} · 未见连续两帧一致的新状态，停止输入。"
             )
+        if evidence:
+            evidence.pair(previous_obs, obs)
         if target:
             # Only these pre-declared, reversible navigation actions exist.
             # Never reissue an old command or reinterpret a receipt as progress.
@@ -451,7 +562,11 @@ async def run_task(
                 raise
             task.snapshot["honor_input_retried"] = True
             note("NOT_SENT", obs, intent=step.intent, reason=exc.code)
-            obs, step = await _recheck_honor(camera, processor, task, obs, step, check_stop)
+            if evidence:
+                evidence.dispatch("NOT_SENT", reason=exc.code)
+            obs, step = await _recheck_honor(
+                camera, processor, task, obs, step, check_stop, evidence
+            )
             before = frame = obs.frame
             old = _signature(obs)
             if report:
@@ -460,6 +575,8 @@ async def run_task(
                 check_stop()
             receipt = control.perform(frame, step.command)
         last_intent = step.intent
+        if daily and last_intent == "CLAIM_SUPPLY" and getattr(receipt, "state", None) == "SENT":
+            task.supply_first_ns = receipt.completed_ns
         if daily:
             recovery.submitted(last_intent, obs.scene, task.phase)
         if daily and last_intent in ("ENTER", "ACK_NETWORK", "ACK_DISCONNECT", "RECOVER_WORLD"):
@@ -467,9 +584,12 @@ async def run_task(
             task.snapshot.pop("supply_check", None)
         if sent:
             sent(receipt)
-        if daily and last_intent in (
+        if evidence:
+            after_action = last_intent
+        elif daily and last_intent in (
             "ENTER",
             "CLAIM_SUPPLY",
+            "CONFIRM_SUPPLY",
             "CLOSE_SUPPLY",
             "CLAIM_TASK",
             "CLAIM_MILESTONES",

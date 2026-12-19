@@ -12,7 +12,7 @@ DOMAIN = (
     ("SUPPORTED_TARGET", (856, 140)),
     ("DOMAIN", (856, 491)),
     ("TEAM", (826, 496)),
-    ("READY", "field_3"),
+    ("READY", "field_1"),
     ("READY", "field_walk"),
     ("START", None),
 )
@@ -98,6 +98,7 @@ def collect(
     multiplier=1,
     cleared=False,
     supervisor=None,
+    progress=None,
 ):
     from apps.field_route import traverse
     from ext_intf import LaunchError
@@ -112,6 +113,8 @@ def collect(
     supervision = (
         {"guard": guard, "supervisor": supervisor, "multiplier": multiplier} if supervisor else {}
     )
+    if progress:
+        supervision.update(progress=progress, multiplier=multiplier)
     traverse(
         p,
         owner,
@@ -155,7 +158,16 @@ def collect(
 
 
 def trial(
-    p, owner, model, folder, *, expected_balance=None, guard=None, multiplier=1, supervisor=None
+    p,
+    owner,
+    model,
+    folder,
+    *,
+    expected_balance=None,
+    guard=None,
+    multiplier=1,
+    supervisor=None,
+    progress=None,
 ):
     """Fight once, collect the selected number of reward shares, return to daily."""
     from apps.field import play
@@ -184,7 +196,9 @@ def trial(
         return None
 
     folder.mkdir(exist_ok=False, parents=True)
-    options = dict(supervisor=supervisor) if supervisor else {}
+    options = {"supervisor": supervisor} if supervisor else {}
+    if progress:
+        options["progress"] = progress
     traverse(p, owner, model, [("BUDGET", None)], folder / "pre", decide=budget, **options)
     combo = traverse(p, owner, model, DOMAIN, folder / "entry", combat=True, **options)
     result = play(
@@ -210,7 +224,7 @@ def trial(
         guard=guard,
         multiplier=multiplier,
         cleared=True,
-        supervisor=supervisor,
+        **options,
     )
     f = traverse(
         p,

@@ -23,6 +23,7 @@ LOGIN = {
 }
 MOVES = {
     "genshin": (960, 1022),
+    "blessing": (958, 855),
     "wuthering": (960, 1012),
     "monthly_card": (960, 958),
     "monthly_received": (960, 956),
@@ -144,7 +145,7 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
             if not w.is_foreground:
                 if focused or receipt:
                     raise LaunchError("NOT_FOREGROUND", "游戏失去焦点")
-                if game == "wuthering" and name == game:
+                if game in ("wuthering", "genshin") and name == game:
                     if (
                         not previous
                         or previous[0] != name
@@ -153,7 +154,10 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                     ):
                         previous = name, frame.frame_id, frame.captured_ns
                         continue
-                    ctrl.activate_wu_entry(frame)
+                    if game == "genshin":
+                        ctrl.activate_genshin_entry(frame)
+                    else:
+                        ctrl.activate_wu_entry(frame)
                 else:
                     ctrl.request_foreground(frame, via_helper=True)
                 focused = True
@@ -171,7 +175,12 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                 emit("bridge", frame, scene=name)
             if name == route[-1]:
                 return
-            if not entry and name != route[len(seen)]:
+            optional_gift = game == "genshin" and name == "blessing" and (focused or game in seen)
+            if (
+                not entry
+                and not optional_gift
+                and (len(seen) >= len(route) or name != route[len(seen)])
+            ):
                 raise LaunchError("UNEXPECTED_PAGE", "未核实页面顺序")
             x, y = MOVES[name]
             check()
@@ -208,6 +217,11 @@ def login(port, check):
     model = Templates(
         TRACES / game / "field-calibration", game, port.model.version, {game: LOGIN[game]}
     )
+    if game == "genshin":
+        from visual_processing import WindowsOCR
+        from visual_processing.games.genshin import blessing_prompt, entry_prompt
+
+        ocr = WindowsOCR()
 
     def identify(source):
         im = source
@@ -220,6 +234,11 @@ def login(port, check):
             return "WORLD"
         if model.match(im, game, 0.83):
             return game
+        if game == "genshin":
+            if entry_prompt(im, ocr, model.templates[game]):
+                return game
+            if blessing_prompt(im, ocr):
+                return "blessing"
         return None
 
     if game == "wuthering":

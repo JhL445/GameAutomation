@@ -62,8 +62,8 @@ $py = ".\.venv-capture\Scripts\python.exe"
 
 莉莉是示例培养目标。材料可以补齐且目标合鸣匹配时，建议「沉心域无音区」。材料确有缺口且无法补齐时，可选已适配的「余烬终课」。声骸交给游戏内管理方案，脚本只复核结算。
 
-本地轮换从 3 号莉莉开始，使用技能、重击、声骸与共鸣解放，随后切 2 号锁暝，再切 1 号心。后段在锁暝和心之间轮换。变身未结束或换人未生效时，仅按已验证条件做有限纠正。角色和轮换思路可对照[库洛攻略站](https://mcguide.kurogames.com/zh-Hans/?channelId_cloud=211&client_entry=0&packageId_cloud=A1493&role_id=1312&strategy_id=10233)。执行器未逐招核实协奏和命中。[本地实现](../apps/wuthering/agent.py)
+同一阵容支持两种起手。当前每日路线选 `main`，先核实 1 号心在场，再由[战斗控制器](../apps/wuthering/reflex.py)按 HUD 反馈执行。保留的 `standard` 轮换从 3 号莉莉开始，使用技能、重击、声骸与共鸣解放，随后切 2 号锁暝，再切 1 号心。后段在锁暝和心之间轮换。变身未结束或换人未生效时，仅按已验证条件做有限纠正。角色和轮换思路可对照[库洛攻略站](https://mcguide.kurogames.com/zh-Hans/?channelId_cloud=211&client_entry=0&packageId_cloud=A1493&role_id=1312&strategy_id=10233)。执行器未逐招核实协奏和命中。[本地实现](../apps/wuthering/agent.py)
 
 ## 如何解读输出
 
-原神与鸣潮的 `suggested` 来自合成培养条件，`routines` 列出已有实机依据的方案。`has_stage_entry=false` 表示建议关卡没有对应条目。即使命中关卡名，仍须核实版本、难度、实际编队、起手位和资源。缺少方案时暂停，不能将其他关卡的动作直接套用。
+原神与鸣潮的 `suggested` 来自合成培养条件，`routines` 列出已登记的方案，部分变体只经过离线验证。`has_stage_entry=false` 表示建议关卡没有对应条目。即使命中关卡名，仍须核实版本、难度、实际编队、起手位和资源。缺少方案时暂停，不能将其他关卡的动作直接套用。

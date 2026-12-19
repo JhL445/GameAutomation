@@ -11,7 +11,6 @@ from threading import Event, Thread
 from types import SimpleNamespace
 from uuid import uuid4
 
-from dataset_paths import DATASET
 from apps.launcher_pipe import watch_launcher
 from apps.sweep import (
     DEFAULT_LINEUP,
@@ -22,6 +21,7 @@ from apps.sweep import (
     VISION,
     run_queue,
 )
+from dataset_paths import DATASET
 from ext_intf import LaunchError, Manager, WindowManager, load_profile, windows
 from scripts.field_daily import Journal, game_day
 
@@ -34,11 +34,10 @@ def inspect(game, *, disc_demo=False):
     """No launch, capture, network, or state writes."""
     p = load_profile(game)
     if game == "genshin":
-        from apps.genshin.strategy import VERSION
+        from scripts.check_daily import check_genshin
         from scripts.run_field import installed
 
-        if installed(p) != VERSION:
-            raise LaunchError("VERSION_CHANGED", "原神版本已变化，录制前需重新校准，本次未启动")
+        check_genshin(installed(p))
     target = Manager(p).launch(dry_run=True)["target"]
     left, top, right, bottom = target["bounds"]
     if (right - left, bottom - top) not in ((1920, 1080), (3840, 2160)):
@@ -68,10 +67,13 @@ def inspect(game, *, disc_demo=False):
 
 
 class Live:
-    def __init__(self, cancel, demo=None, *, terra=False, terra_session=None):
+    def __init__(self, cancel, demo=None, *, terra=False, terra_session=None, record=False):
         self.terra_session = terra_session
         self.terra = terra and not demo
         self.demo = demo
+        # Recording is independent of planning. Never select the demo policy
+        # merely to retain supervision evidence from a regular run.
+        self.record = bool(record or self.terra or demo)
         self.proposal = None
         self.cancel = cancel
         self.manager = None
@@ -185,7 +187,8 @@ class Live:
                 "--execute",
                 "--launch",
                 "--allow-elevation",
-                *(["--record", "--demo-default"] if self.demo else []),
+                *(["--record"] if self.record else []),
+                *(["--demo-default"] if self.demo else []),
                 *(["--terra"] if self.terra else []),
                 *(["--terra-session", self.terra_session] if self.terra_session else []),
                 "--launcher-run",
@@ -392,31 +395,36 @@ class Live:
     def zzz(self, p, update):
         from apps.sweep_routes import restore_preset, training
         from apps.zzz import daily, simulator
+        from apps.zzz.controller import campaign_result, reward_text
+        from apps.zzz.monitor import Monitor, check_entries
         from apps.zzz.strategy import EXPERIENCE
-
-        day = game_day(OFFSET)
-        last = daily.STATE / "latest.json"
-        latest = json.loads(last.read_text(encoding="utf8")) if last.exists() else {}
-        ledger = daily.STATE / "sweep.json"
-        old = json.loads(ledger.read_text(encoding="utf8")) if ledger.exists() else {}
-        if old.get("restore_random"):
-            return "review", "上次随机预设未确认恢复，请先复核绝区零记录"
-        if (
-            latest.get("rewards", {}).get("pending")
-            or old.get("rewards", {}).get("pending")
-            or old.get("farm_pending")
-        ):
-            return "review", "上次领取或刷本待确认"
-        if old.get("sweep_day") == day and old.get("daily_verified") and old.get("farm_finished"):
-            return "skipped", "今日已执行 · " + old.get("state", "")
-        from apps.zzz.monitor import Monitor
         from visual_processing.levels.zzz import VERSION
 
-        current = Monitor(daily.STATE, ACCOUNT, VERSION).view().get("current") or {}
+        day = game_day(OFFSET)
+        try:
+            old = check_entries(daily.STATE)
+        except LaunchError as exc:
+            return "review", str(exc)
+        if old.get("sweep_day") == day:
+            if old.get("daily_verified") is True and old.get("farm_finished") is True:
+                detail = reward_text(old, previous=True)
+                if old.get("spent"):
+                    detail += f" · 已消耗 {old['spent']} 电量"
+                elif old.get("disc_summary", {}).get("reason") == "low_power":
+                    detail += " · 电量不足，跳过清电"
+                else:
+                    detail += " · 没有已核实的扣电记录"
+                if old.get("state") == "REVIEW":
+                    detail += " · 可选项目待复核"
+                return "skipped", detail
+            if self.terra and old.get("spent"):
+                return "review", "普通队列已有当日扣电，需核实剩余预算后再切换执行器"
+        monitor = Monitor(daily.STATE, ACCOUNT, VERSION)
+        current = monitor.view().get("current") or {}
         if current.get("day") == day:
             if current.get("node") == "A7":
-                return "skipped", "今日任务与清电已核实"
-            if current.get("spent") or current.get("rounds"):
+                return campaign_result(current, previous=True)
+            if current.get("spent") or current.get("rounds") or current.get("observed"):
                 return "review", "当日已有部分清电记录，需先核实余额与预算"
         if self.terra:
             from apps.terra import Terra
@@ -426,7 +434,14 @@ class Live:
             update("Terra 并行规划 · 日常、清电与训练目标复核")
             provider = Terra.configured("live", cancel=self.cancel, session=self.terra_session)
             result = experiment(full=True, account=ACCOUNT, provider=provider)
-            return ("review", "查看绝区零监督记录") if result else ("done", "日常与清电已核实")
+            finished = monitor.view().get("current") or {}
+            if (
+                finished.get("day") != day
+                or not finished.get("id")
+                or finished["id"] == current.get("id")
+            ):
+                return "review", "未收到本轮绝区零监督记录"
+            return campaign_result(finished, failed=bool(result))
         version = daily.installed(p)
         rules = json.loads((daily.MODEL / "daily.json").read_text(encoding="utf8"))
         if version != rules["version"]:
@@ -532,13 +547,15 @@ class Live:
                 status["farm_finished"] = True
                 review = daily.rewards(status)["review"]
                 status["state"] = "REVIEW" if review else "COMPLETE"
-                detail = f"每日已领 · 调查专项已消耗 {status['spent']} 电量"
+                detail = f"{reward_text(status)} · 调查专项已消耗 {status['spent']} 电量"
                 return ("review" if review else "done"), detail + (
                     " · 签到或城募待复核" if review else ""
                 )
         except Exception as exc:  # noqa: BLE001 - checkpoint any failed game adapter
             status.update(state="STOPPED", message=str(exc))
-            return "review", ("每日已领 · " if status.get("daily_verified") else "") + str(exc)
+            return "review", (
+                reward_text(status) + " · " if status.get("daily_verified") else ""
+            ) + str(exc)
         finally:
             daily.save(status)
 
@@ -546,6 +563,11 @@ class Live:
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--execute", action="store_true")
+    cli.add_argument(
+        "--record",
+        action="store_true",
+        help="保留星铁决策依据帧、输入回执与监督日志。Terra 联测与 Demo 默认启用",
+    )
     cli.add_argument(
         "--demo", action="store_true", help="启用录制采样与可视化，三款接力采用本地默认路线"
     )
@@ -577,12 +599,10 @@ def main():
 
     with windows.launch_lock("launcher.sweep"):
         if not args.demo:
-            run_queue(
-                Live(cancel, terra=args.terra, terra_session=args.terra_session),
-                cancel,
-                notify,
-                games=games,
+            worker = Live(
+                cancel, terra=args.terra, terra_session=args.terra_session, record=args.record
             )
+            run_queue(worker, cancel, notify, games=games)
             return
         from apps.demo import Demo
         from visual_processing.inspection import observe_with

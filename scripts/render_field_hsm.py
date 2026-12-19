@@ -124,22 +124,27 @@ def draw(map_type, game):
             "未见月卡时要有稳定世界界面。活动不明单独记录。",
             [
                 "login.ENTRY login.MONTHLY login.MONTHLY_RECEIPT world.WORLD",
-                "world.EVENT_UNKNOWN world.PHONE world.GIFTS_DONE world.PHONE@exit",
+                "- world.PHONE@direct world.GIFTS_DONE world.PHONE@exit",
+                "world.PHONE world.EVENT_UNKNOWN world.GIFT_RECEIPT -",
             ],
             [
                 "login.ENTRY login.MONTHLY login.MONTHLY_RECEIPT world.WORLD",
-                "world.PHONE world.EVENT_UNKNOWN",
-                "world.PHONE world.GIFTS_DONE world.PHONE@exit world.WORLD",
+                "world.PHONE world.EVENT_UNKNOWN world.GIFT_RECEIPT world.GIFTS_DONE",
+                "world.PHONE@direct world.GIFTS_DONE world.PHONE@exit world.WORLD",
             ],
         )
         group(
             "日常入口",
-            "领取登录积分后读取缺口，转入选本。",
+            "入口附近打开指南也可直达登录积分或活跃页。领取后回读缺口。",
             [
                 "daily.PASS daily.TASKS_READY daily.TASKS_OPEN daily.LOGIN_TASK",
-                "- - - daily.DAILY20",
+                "- daily.LOGIN_TASK@near entry.DOOR daily.DAILY20",
             ],
-            ["daily.PASS daily.TASKS_READY daily.TASKS_OPEN daily.LOGIN_TASK daily.DAILY20"],
+            [
+                "daily.PASS daily.TASKS_READY daily.TASKS_OPEN daily.LOGIN_TASK daily.DAILY20",
+                "entry.DOOR daily.DAILY20",
+                "entry.DOOR daily.LOGIN_TASK@near",
+            ],
         )
         group(
             "打完返回",

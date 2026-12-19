@@ -25,6 +25,7 @@ from apps.launcher_pipe import watch_launcher
 from apps.menu_rewards import MenuRewards, rewards, review as flag_reward
 from . import _with_feedback
 from .live import run_task
+from .evidence import RouteEvidence
 from .supervision import ATTACH_TIMEOUT, LOGIN_TIMEOUT, RISK
 from .monitor import ROOT, publish, read, load
 from .planning import choose, skip_today
@@ -53,7 +54,8 @@ WAITS = {
     "BACK_TO_CHARACTER": (12, {"CHARACTER"}),
     "ENTER": (120, {"ENTRY", "WORLD", "LOGIN_NETWORK_ERROR", "TRAIN_SUPPLY"}),
     "RECOVER_WORLD": (30, {"WORLD", "TRAIN_SUPPLY"}),
-    "CLAIM_SUPPLY": (30, {"REWARDS", "WORLD"}),
+    "CLAIM_SUPPLY": (30, {"TRAIN_SUPPLY", "REWARDS", "WORLD"}),
+    "CONFIRM_SUPPLY": (30, {"REWARDS", "WORLD"}),
     "CLOSE_SUPPLY": (30, {"WORLD"}),
     "ACK_NETWORK": (120, {"ENTRY", "WORLD", "TRAIN_SUPPLY"}),
     "ACK_DISCONNECT": (120, {"ENTRY", "WORLD", "TRAIN_SUPPLY", "LOGIN_NETWORK_ERROR"}),
@@ -495,6 +497,118 @@ def sent_honor_result(saved, log, instance, hwnd):
     )
 
 
+def resume_supply(saved, log, instance):
+    """Bind a stopped first-step receipt to its original, still running client."""
+    if len(log) < 4 or not instance or log[0].get("instance") != instance:
+        raise ValueError("补给日志与游戏实例不符")
+    click, receipt, end = log[-3], log[-2].get("receipt") or {}, log[-1]
+    card = saved.get("supply") or {}
+    days = card.get("days")
+    last = saved.get("last_observation") or {}
+    if (
+        saved.get("pending_action") != "CLAIM_SUPPLY"
+        or saved.get("trial") is not False
+        or saved.get("mode") != "daily"
+        or not saved.get("preserved_for_review")
+        or saved.get("battles")
+        or saved.get("claims")
+        or saved.get("pending_battle")
+        or saved.get("rewards", {}).get("pending")
+        or card.get("confirmed")
+        or type(days) is not int
+        or not 1 <= days <= 999
+        or card.get("status") != "pending"
+        or click.get("intent") != "CLAIM_SUPPLY"
+        or end.get("intent") != "TIMEOUT"
+        or not click.get("action_id")
+        or end.get("follows") != click["action_id"]
+        or any(
+            r.get("scene") != "TRAIN_SUPPLY"
+            or r.get("issues")
+            or r.get("facts", {}).get("supply_days") != days
+            for r in (end, click)
+        )
+        or receipt != saved.get("last_receipt")
+        or receipt.get("state") != "SENT"
+        or receipt.get("action") != "reviewed_click"
+        or not receipt.get("completed_ns")
+        or not receipt.get("session_id")
+        or receipt["session_id"] != click.get("session_id")
+        or end.get("session_id") != receipt["session_id"]
+        or last.get("session_id") != receipt["session_id"]
+        or receipt.get("frame_id") != click.get("frame")
+        or end.get("frame") != last.get("frame_id")
+    ):
+        raise ValueError("不能核实上次列车补给的第一步，保留原记录")
+    return days, receipt["completed_ns"]
+
+
+def resume_unmarked(task, saved, log, instance):
+    """Reconcile a verified settlement and an opened, untouched first item."""
+    from .agent import ReviewDrops
+    from .route import verified_cost
+
+    if not instance or len(log) < 4 or log[0].get("instance") != instance:
+        raise ValueError("遗器日志与游戏实例不匹配")
+    click, receipt, end = log[-3], log[-2].get("receipt", {}), log[-1]
+    facts, battle = click.get("facts", {}), saved.get("pending_battle") or {}
+    count = battle.get("gold_drops")
+    if (
+        saved.get("pending_action") != "OPEN_DROPS"
+        or saved.get("battles")
+        or saved.get("trial") is not False
+        or saved.get("mode") != "daily"
+        or saved.get("rewards", {}).get("pending")
+        or battle.get("decisions") != []
+        or click.get("intent") != "OPEN_DROPS"
+        or click.get("scene") != "BATTLE_RESULT"
+        or not click.get("action_id")
+        or end.get("follows") != click["action_id"]
+        or end.get("intent") != "TIMEOUT"
+        or end.get("issues") != ["unsupported_relic_layout"]
+        or receipt != saved.get("last_receipt")
+        or receipt.get("state") != "SENT"
+        or receipt.get("action") != "reviewed_click"
+        or receipt.get("frame_id") != click.get("frame")
+        or not receipt.get("session_id")
+        or receipt["session_id"] != click.get("session_id")
+        or end.get("session_id") != receipt["session_id"]
+        or facts.get("success") is not True
+        or facts.get("power") != battle.get("after")
+        or battle.get("origin") != "侵蚀隧洞"
+        or facts.get("runs") != battle.get("runs")
+        or type(count) is not int
+        or not 1 <= count <= 20
+        or facts.get("gold_drops") != count
+        or facts.get("marks") != ["none"] * count
+        or not verified_cost(battle["before"], battle["after"], battle["payment"], battle["cost"])
+    ):
+        raise ValueError("缺少同批未标记的结算、详情和回执，禁止续接")
+    keep = (
+        "battles",
+        "claims",
+        "selection",
+        "strategy",
+        "growth",
+        "supply",
+        "supply_check",
+        "daily",
+        "daily_before",
+        "planned_runs",
+        "pending_battle",
+        "rewards",
+        "pending_action",
+        "last_receipt",
+    )
+    task.snapshot.update({k: saved[k] for k in keep if k in saved})
+    task.snapshot.update(resume_only=True, detail_origin=click["action_id"])
+    task.strategy = saved["strategy"]
+    task.runs, task.origin = battle["runs"], battle["origin"]
+    task.phase = "drops"
+    task.drops = ReviewDrops(task.strategy, target=task.strategy["target"], origin=task.origin)
+    task.drops.phase, task.drops.expected = "item", facts["marks"]
+
+
 async def execute(profile, task, processor, instance, args, check_stop):
     journal = TRACE_ROOT.parent / f"route-{uuid4().hex}.jsonl"
 
@@ -506,6 +620,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
     def sent(receipt):
         task.snapshot["last_receipt"] = asdict(receipt)
         event(receipt=task.snapshot["last_receipt"])
+        evidence.dispatch(receipt.state, receipt=task.snapshot["last_receipt"])
         inspection.emit("receipt", data=task.snapshot["last_receipt"])
 
     samples = {}
@@ -518,6 +633,8 @@ async def execute(profile, task, processor, instance, args, check_stop):
             samples[key] = record_frame(frame)
         return samples[key]
 
+    evidence = RouteEvidence(task, journal if args.record else None, save)
+
     def checkpoint(event_name, obs, payload):
         # Keep the original input/receipt journal replayable. State evidence lives
         # alongside it and reuses the same sample when the frame is also an action.
@@ -526,7 +643,13 @@ async def execute(profile, task, processor, instance, args, check_stop):
         )
         if obs:
             path = save(obs.frame)
-            row.update(observed=obs.scene, frame_id=obs.frame.frame_id, issues=obs.issues)
+            row.update(
+                observed=obs.scene,
+                frame_id=obs.frame.frame_id,
+                issues=obs.issues,
+                session_id=obs.frame.session_id,
+                action_id=evidence.action.get("action_id"),
+            )
             if path:
                 row["sample"] = str(path.parent.relative_to(TRACE_ROOT.parent))
         if args.record:
@@ -559,9 +682,14 @@ async def execute(profile, task, processor, instance, args, check_stop):
             phase=task.phase,
             scene=obs.scene,
             intent=intent,
+            session_id=obs.frame.session_id,
             issues=obs.issues,
             reason=step.reason if step else "",
         )
+        if step:
+            info.update(evidence.decision(step))
+        else:
+            info["follows"] = evidence.action.get("action_id")
         if path:
             info["sample"] = str(path.parent.relative_to(TRACE_ROOT.parent))
         event(
@@ -586,6 +714,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
         )
     check_stop()
     with (
+        evidence,
         VisualInterface(
             profile, fps=5 if inspection.enabled() else 2, reference_1080=True
         ) as camera,
@@ -615,7 +744,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
                     or identity(profile, frame.window.pid) != instance
                 ):
                     raise LaunchError("STALE_WINDOW", "对账时窗口身份或焦点不符")
-                observation = await processor.process(frame)
+                observation = await evidence.recheck(processor, frame)
                 if (
                     observation.scene != "STAGE"
                     or observation.facts.get("stage") != task.strategy["stage"]
@@ -630,9 +759,11 @@ async def execute(profile, task, processor, instance, args, check_stop):
                 or not 0 < b.captured_ns - a.captured_ns <= 1_300_000_000
             ):
                 raise LaunchError("UNVERIFIED", "对账需要连续新帧")
-            evidence = task.historical_settlement
+            settlement = task.historical_settlement
             battle = task.snapshot.pop("pending_battle")
-            battle.update(after=evidence["after"], drops_status="unknown", result_evidence=evidence)
+            battle.update(
+                after=settlement["after"], drops_status="unknown", result_evidence=settlement
+            )
             task.snapshot["battles"].append(battle)
             task.snapshot["unresolved_drops"] = dict(
                 stage=battle["stage"], status="unknown", reason="结算页已离开，未逐件核验"
@@ -664,7 +795,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
                     or identity(profile, frame.window.pid) != instance
                 ):
                     raise LaunchError("STALE_WINDOW", "勋礼结果复核时窗口身份或焦点不符")
-                observation = await processor.process(frame)
+                observation = await evidence.recheck(processor, frame)
                 if (
                     observation.scene != "NAMELESS_HONOR"
                     or observation.status != "ok"
@@ -698,7 +829,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
                     or identity(profile, frame.window.pid) != instance
                 ):
                     raise LaunchError("STALE_WINDOW", "勋礼复核时窗口身份或焦点不符")
-                observation = await processor.process(frame)
+                observation = await evidence.recheck(processor, frame)
                 keys = (
                     "tab",
                     "level",
@@ -777,7 +908,11 @@ async def execute(profile, task, processor, instance, args, check_stop):
             )
         if not getattr(args, "owned", False):
             waits[None] = (ATTACH_TIMEOUT, waits[None][1])
-        if task.phase == "battle":
+        if task.phase == "drops":
+            waits[None] = (20, {"RELIC"})
+        elif task.phase == "supply_result":
+            waits[None] = WAITS["CLAIM_SUPPLY"]
+        elif task.phase == "battle":
             waits[None] = (60, {"BATTLE_RESULT"})
         elif getattr(task, "historical_settlement", None):
             waits[None] = (30, {"STAGE"})
@@ -841,6 +976,7 @@ async def execute(profile, task, processor, instance, args, check_stop):
             advisor=getattr(args, "advisor", None),
             owned=getattr(args, "owned", False),
             checkpoint=checkpoint,
+            evidence=evidence,
             focus_result=lambda f: control.request_foreground(f, via_helper=args.allow_elevation),
         )
 
@@ -912,10 +1048,37 @@ def main(argv=None, *, cancel=None, provider=None):
     parser.add_argument("--resume-login", type=Path, help="断网提示已确认后的原始回执日志")
     parser.add_argument("--resume-entry", type=Path, help="开始游戏已发送后的原始回执日志")
     parser.add_argument("--resume-honor", type=Path, help="勋礼领取已发送后需要核验的原日志")
+    parser.add_argument(
+        "--resume-supply", type=Path, help="从原实例的列车补给第一步回执继续，只允许一次确认"
+    )
+    parser.add_argument(
+        "--resume-drops", type=Path, help="从已核实结算的首件未标记详情继续，仅对账和领奖"
+    )
     parser.add_argument("--trial", action="store_true", help="明确执行一次专项测试，即使活跃度已满")
     parser.add_argument("--max-runs", type=int, default=5, choices=range(6))
     args = parser.parse_args(argv)
     args.queue_cancel = cancel
+    if args.resume_drops and (
+        args.resume_supply
+        or args.launch
+        or args.launch_if_needed
+        or args.trial
+        or args.refresh_build
+        or args.resume_battle
+        or not args.execute
+        or not args.record
+    ):
+        parser.error("--resume-drops 只用于原窗口的 --execute --record")
+    if args.resume_supply and (
+        not args.execute
+        or args.launch
+        or args.launch_if_needed
+        or args.trial
+        or args.refresh_build
+        or args.resume_battle
+        or not args.record
+    ):
+        parser.error("--resume-supply 只用于原窗口的 --execute --record")
     args.advisor = None
     if args.terra_session and not args.terra:
         parser.error("--terra-session 需要 --terra")
@@ -933,6 +1096,7 @@ def main(argv=None, *, cancel=None, provider=None):
             parser.error("--terra 仅用于普通每日，不与其他策略来源并用")
         from apps.terra import Terra
 
+        args.record = True
         args.advisor = provider = Terra.configured(
             "live", cancel=cancel, session=args.terra_session
         )
@@ -1044,6 +1208,22 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
         selection=dict(source="manual", reason="启动检查", account=args.account),
     )
     previous = load(root / "daily.json")
+    supply_log = getattr(args, "resume_supply", None)
+    drops_log = getattr(args, "resume_drops", None)
+    if drops_log and (
+        previous.get("account") != args.account
+        or previous.get("game_day") != day.isoformat()
+        or previous.get("pending_action") != "OPEN_DROPS"
+    ):
+        output(state="STOPPED", error="缺少当日未处理的遗器批次")
+        return 1
+    if supply_log and (
+        previous.get("account") != args.account
+        or previous.get("game_day") != day.isoformat()
+        or previous.get("pending_action") != "CLAIM_SUPPLY"
+    ):
+        output(state="STOPPED", error="不属于当日待确认的补给")
+        return 1
     if (
         previous.get("account") == args.account
         and previous.get("game_day") == day.isoformat()
@@ -1053,7 +1233,10 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
             previous.get("rewards", {}).get("pending")
             or (
                 not args.resume_battle
-                and (previous.get("pending_battle") or previous.get("pending_action") in RISK)
+                and (
+                    (previous.get("pending_battle") and not drops_log)
+                    or (previous.get("pending_action") in RISK and not supply_log)
+                )
             )
         )
     ):
@@ -1077,7 +1260,14 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
             if (args.trial or args.resume_battle or getattr(args, "demo_default", False))
             else installed(profile.executable)
         )
-        task = prepare(args, root, clock, provider, version=version)
+        task = prepare(args, root, clock, provider, version=None if drops_log else version)
+        if drops_log:
+            if not version or previous.get("growth", {}).get("version") != version:
+                raise ValueError("遗器续接时版本已变化")
+            args.drops_proof = (
+                previous,
+                [json.loads(line) for line in drops_log.read_text(encoding="utf8").splitlines()],
+            )
         if args.refresh_build and version:
             task.snapshot["version"] = {"installed_version": version}
         if (
@@ -1088,6 +1278,11 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
         ):
             # Even force-check must not replay a benefit claim with an unresolved receipt.
             task.snapshot["supply"] = previous["supply"]
+        if supply_log:
+            args.supply_proof = (
+                previous,
+                [json.loads(line) for line in supply_log.read_text(encoding="utf8").splitlines()],
+            )
         task.snapshot["run_id"] = snapshot["run_id"]
         snapshot = task.snapshot
     except (LaunchError, OSError, ValueError) as exc:
@@ -1146,6 +1341,27 @@ def run_session(args, task, profile, manager):
         check_stop()
         if current["state"] != "ON_TARGET" or not instance:
             raise LaunchError("NOT_READY", "星铁未在目标屏幕就绪  ·  " + current["state"])
+        if getattr(args, "drops_proof", None):
+            from .growth import RailPlanning
+
+            saved, log = args.drops_proof
+            resume_unmarked(task, saved, log, instance)
+            growth = task.snapshot["growth"].copy()
+            task.planning = RailPlanning(
+                ROOT, args.account, growth["version"], task, None, local_only=True
+            )
+            task.planning.frozen = True
+            task.snapshot["growth"] = growth
+            task.inspect_build = False
+        if getattr(args, "supply_proof", None):
+            saved, log = args.supply_proof
+            days, task.supply_first_ns = resume_supply(saved, log, instance)
+            task.phase, task.pending = "supply_result", ("supply", days)
+            task.snapshot.update(
+                pending_action="CLAIM_SUPPLY",
+                last_receipt=saved["last_receipt"],
+                supply_origin=log[-3]["action_id"],
+            )
         if args.resume_battle:
             log = [
                 json.loads(line)

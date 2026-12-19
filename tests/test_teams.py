@@ -33,9 +33,12 @@ class TeamExamplesTest(TestCase):
         zzz = case("zzz")
         entry = next(r for r in zzz["routines"] if r["stage"] == zzz["refine"])
         self.assertEqual(PatrolVision.party(patrol, None), entry["slots"])
-        row = case("wuthering")["routines"][0]
-        self.assertEqual(Wuthering.party(wu, None), row["slots"])
-        self.assertEqual(row["slots"][row["opener"] - 1], "莉莉")
+        rows = {r["mode"]: r for r in case("wuthering")["routines"]}
+        for mode, role in (("standard", "莉莉"), ("main", "心")):
+            with self.subTest(mode=mode):
+                row = rows[mode]
+                self.assertEqual(Wuthering.party(wu, None), row["slots"])
+                self.assertEqual(row["slots"][row["opener"] - 1], role)
 
     def test_suggested_stages_still_require_calibration(self):
         for game in ("genshin", "wuthering"):

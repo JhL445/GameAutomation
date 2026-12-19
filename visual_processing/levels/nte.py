@@ -4,9 +4,12 @@ import asyncio
 from copy import copy
 
 from ..games.nte_growth import GrowthVision, number
+from ..games.nte_menu import FIELDS as MENU_FIELDS
+from ..games.nte_menu import inspect_panel
 from ..games.resource import Counter
 
 FIELDS = {
+    **MENU_FIELDS,
     "scene": 1,
     "active_slot": 1,
     "interaction_prompt": 1,
@@ -88,7 +91,9 @@ class Adapter:
         if scene == "UNKNOWN":
             scene = action_view(self.arena, im)
         if depth >= 2 and scene == "UNKNOWN":
-            scene = v.read(im)
+            # The login-only fallback runs synchronous Windows OCR. Keep the
+            # VP event loop free, and never nest a synchronous run inside it.
+            scene = await asyncio.to_thread(v.read, im)
         o.scene = scene
         facts = o.facts
         if scene == "FIGHT":
@@ -125,7 +130,9 @@ class Adapter:
             "RESERVE",
         }:
             facts.update(await asyncio.to_thread(details, v, im, scene))
-        reader.note("layout", method="reviewed_regions", value=scene)
+        if depth == 3 and reader.line_ocr:
+            inspect_panel(reader)
+        reader.note("layout", method="reviewed_regions", value=o.scene)
 
     def assess(self, obs, depth, candidates):
         for k, v in obs.facts.items():

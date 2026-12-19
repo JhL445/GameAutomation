@@ -6,8 +6,8 @@ information is a feature. Each label is a normalized mean of local shape vectors
 
 from __future__ import annotations
 
-from collections import defaultdict
 import re
+from collections import defaultdict
 
 import cv2
 import numpy as np
@@ -107,7 +107,7 @@ class Classifier:
         return cls(trained)
 
     def save(self, path, *, runs, hashes):
-        data = dict(schema=SCHEMA, runs=sorted(runs), hashes=sorted(hashes))
+        data = {"schema": SCHEMA, "runs": sorted(runs), "hashes": sorted(hashes)}
         for key, (labels, centers) in self.groups.items():
             data[key + "_labels"], data[key + "_centers"] = labels, centers
         with open(path, "xb") as stream:
@@ -150,7 +150,7 @@ class Classifier:
             value += labels[best]
         return int(value) if value else None
 
-    def predict(self, p, shift):
+    def predict(self, p, shift, *, support=None):
         scores = {}
 
         def classify(group, key, v):
@@ -161,6 +161,10 @@ class Classifier:
             best = int(s.argmax())
             margin = float(s[best] - np.partition(s, -2)[-2]) if len(s) > 1 else 1.0
             scores[key] = [round(float(s[best]), 4), round(margin, 4)]
+            # A second recognizer may corroborate the nearest glyph, never
+            # replace it or rescue an ambiguous nearest-neighbour decision.
+            if support and support.get(key) == labels[best] and s[best] >= 0.75 and margin >= 0.065:
+                return labels[best]
             if s[best] < 0.90 or margin < 0.035:
                 return None
             return labels[best]

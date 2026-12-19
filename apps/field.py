@@ -44,6 +44,8 @@ def play(
     extend=None,
     supervisor=None,
     resume_finisher=False,
+    progress=None,
+    resume_slot=None,
 ):
     import cv2
 
@@ -58,6 +60,24 @@ def play(
     cv2.setNumThreads(1)
     if profile.game != vision.game or not 1 <= len(steps) <= 48 or not 0 < timeout <= 75:
         raise ValueError("unreviewed experiment")
+    if (
+        combo.id == "wuthering.ash.vi.main"
+        and start
+        and not resume_finisher
+        and resume_slot is None
+    ):
+        from apps.wuthering.reflex import run_trial
+
+        return run_trial(
+            profile,
+            owner,
+            vision,
+            combo,
+            Path(folder),
+            limit=timeout,
+            progress=progress,
+            supervisor=supervisor,
+        )
     if resume_finisher and (
         start
         or profile.game != "wuthering"
@@ -126,6 +146,18 @@ def play(
                 if resume_finisher
                 else sequence(combo, start)
             )
+            if resume_slot is not None:
+                if (
+                    start
+                    or resume_finisher
+                    or combo.id != "wuthering.ash.vi.v1"
+                    or type(resume_slot) is not int
+                    or resume_slot not in (1, 2, 3)
+                ):
+                    raise ValueError("unsupported resume slot")
+                plan = plan[
+                    next(i for i, step in enumerate(plan) if step[:2] == ("FIGHT", resume_slot)) :
+                ]
             i = 0
             watch = supervisor.window("C4.fight") if supervisor else None
             f = None
@@ -138,6 +170,8 @@ def play(
                     source="local",
                     version=vision.version,
                 )
+                if progress:
+                    progress.segment(trace, scene)
                 previous = warm = None
                 prepared = None
                 until = min(end, time.monotonic() + (8 if op else 5))
@@ -149,6 +183,8 @@ def play(
                         validate_after(receipt, before, f)
                     now = f.captured_ns
                     trace.record(f)
+                    if progress:
+                        progress.frame(f)
                     trace.append("prediction", frame_id=f.frame_id, scene=state[0], slot=state[1])
                     if state[0]:
                         emit("field", f, model=vision, scene=state[0], slot=state[1])
@@ -156,6 +192,8 @@ def play(
                         if not receipt:
                             raise LaunchError("UNVERIFIED", "开战前已显示结算")
                         if previous and previous[0] == state and now - previous[1] < 150_000_000:
+                            if progress:
+                                progress.pair("CLEAR")
                             report["verified"] = True
                             return report
                         previous = state, now
@@ -213,7 +251,41 @@ def play(
                         continue
                     if not chosen or time.monotonic() >= until:
                         raise LaunchError("UNVERIFIED", "未确认战斗结果")
-                    receipt = trace.send(warm or ctrl, Command.for_frame(f, chosen), state[0])
+                    if (
+                        warm
+                        and profile.game == "wuthering"
+                        and time.perf_counter_ns() - now > 90_000_000
+                    ):
+                        # Saving the keyframe may consume most of the 150 ms budget.
+                        # Drop the pair before signalling the native input helper.
+                        trace.append("stale_before_send", frame_id=f.frame_id, scene=state[0])
+                        previous = None
+                        continue
+                    if progress and state[0] == "FIGHT":
+                        progress.pair("FIGHT")
+                    try:
+                        receipt = trace.send(warm or ctrl, Command.for_frame(f, chosen), state[0])
+                    except LaunchError as exc:
+                        if (
+                            exc.code != "STALE_FRAME"
+                            or not warm
+                            or state[0] != "FIGHT"
+                            or profile.game != "wuthering"
+                            or report.get("expired", 0) >= 3
+                        ):
+                            raise
+                        report["expired"] = report.get("expired", 0) + 1
+                        warm.close()
+                        warm = previous = prepared = None
+                        trace = Trace(
+                            folder / f"{i:02}-fresh-{report['expired']}",
+                            profile.game,
+                            source="local",
+                            version=vision.version,
+                        )
+                        if progress:
+                            progress.segment(trace, scene)
+                        continue
                     row = {
                         "slot": state[1],
                         "operation": chosen,
@@ -257,6 +329,8 @@ def play(
                         fresh, state = stream.take(f.captured_ns)
                         validate_after(receipt, before, fresh)
                         trace.record(fresh)
+                        if progress:
+                            progress.frame(fresh)
                         tail = last_enemy_tail(combo, vision, f, fresh)
                         f = fresh
                         if tail:
@@ -292,9 +366,13 @@ def play(
                                 continue
                             validate_after(receipt, before, f)
                             trace.record(f)
+                            if progress:
+                                progress.frame(f)
                             cutoff = f.captured_ns
                             if state[0] == "CLEAR" and watch.agrees("CLEAR"):
                                 if previous and 0 < cutoff - previous < 150_000_000:
+                                    if progress:
+                                        progress.pair("CLEAR")
                                     report["verified"] = True
                                     supervisor.record("C4.fight", "CLEAR", "verified")
                                     return report

@@ -1,4 +1,4 @@
-"""Optional, bounded F1/F3 calibration after verified free daily. No clicks."""
+"""Bounded F1/F3 calibration after verified free daily. No reward clicks."""
 
 import time
 from dataclasses import asdict
@@ -65,19 +65,27 @@ def probe(live, stream, ctrl, hud, log, check_window):
                     and o.facts.get("rewards_claimed") is True
                     and o.facts.get("engagement") == 400
                 )
+            elif key == "levels":
+                ok = o.scene in {"CITY_FUND_LEVELS", "FUND_LEVELS_READY"}
             elif key:
-                ok = o.scene == "WORLD" and key_visible(hud, f.pixels, key)
+                ok = o.scene in {
+                    "WORLD",
+                    "CAFE_COUNTER",
+                    "BOX_COUNTER",
+                    "STORE_COUNTER",
+                } and key_visible(hud, f.pixels, key)
             else:
                 # A new menu is an unlabeled sample. Require two non-blank,
                 # visibly changed frames. Only one Escape is allowed after F1.
                 thumb = cv2.resize(f.pixels[:, :, :3], (64, 36))
                 ref = cv2.resize(anchor.pixels[:, :, :3], (64, 36))
+                accepted = {
+                    "f1": {"EVENTS_LIST"},
+                    "f3": {"CITY_FUND_LEVELS", "FUND_LEVELS_READY"},
+                    "reviewed_click": {"FUND_TASKS"},
+                }[receipt.action]
                 ok = (
-                    o.scene
-                    in {
-                        "UNKNOWN",
-                        "EVENTS_LIST" if receipt.action == "f1" else "CITY_FUND_LEVELS",
-                    }
+                    (o.scene == "UNKNOWN" or o.scene in accepted)
                     and thumb.std() > 20
                     and cv2.absdiff(thumb, ref).mean() > 25
                 )
@@ -122,3 +130,36 @@ def probe(live, stream, ctrl, hud, log, check_window):
         log.record(item, loc, calibration=page, sample_record=row)
         live.persist()
         print("probe", page, anchor.frame_id, flush=True)
+    # The reviewed levels header is a prerequisite for switching tabs.
+    # This probe never clicks a task, reward, purchase or selection.
+    if item.observation.scene in {"CITY_FUND_LEVELS", "FUND_LEVELS_READY"}:
+        # F3 was already checked on the preceding sample pair. That pair
+        # is not the source frame of F3 and cannot validate its receipt.
+        receipt = None
+        first, item = pair("levels")
+        anchor = item.observation.frame
+        loc = Location(None, None, "probe", "open_tasks", 0, DETAIL, None)
+        log.record(first, loc, calibration="open_tasks")
+        cmd = Command.for_frame(anchor, "click_element", (1496, 46, 1504, 54))
+        row = {
+            "page": "open_tasks",
+            "frame": anchor.frame_id,
+            "basis": first.observation.frame.frame_id,
+            "command": asdict(cmd),
+        }
+        live.prepare(row)
+        receipt = ctrl.perform(anchor, cmd)
+        row["receipt"] = asdict(receipt)
+        rows.append(row)
+        log.record(item, loc, calibration="open_tasks", sample_record=row)
+        first, item = pair(None)
+        row = {
+            "page": "tasks_sample",
+            "frame": item.observation.frame.frame_id,
+            "basis": first.observation.frame.frame_id,
+        }
+        rows.append(row)
+        log.record(first, loc, calibration="tasks_sample")
+        log.record(item, loc, calibration="tasks_sample", sample_record=row)
+        live.persist()
+        print("probe tasks_sample", row["frame"], flush=True)

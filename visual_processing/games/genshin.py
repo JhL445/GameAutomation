@@ -1,13 +1,86 @@
 """Chinese PC 7.2.0. One reviewed party and one domain."""
 
 from .field import Templates
+from .genshin_menu import ENTRY, blessing, login, login_anchors
+from .menu_ocr import for_image
+
+
+def entry_prompt(image, reader, entry):
+    """Localize the Chinese CTA independently of the changing sidebar icons."""
+    import asyncio
+    from types import SimpleNamespace
+
+    if image.shape[:2] != (1080, 1920):
+        return None
+    if not login_anchors(image, entry):
+        return None
+    box = (825, 986, 1090, 1048)
+    roi = SimpleNamespace(rect=box, pixels=image[986:1048, 825:1090, :3])
+    lines = asyncio.run(reader.read(roi, scale=2))
+    if len(lines) != 1 or "".join(lines[0].text.split()) != "点击进入":
+        return login(for_image(image), entry)
+    return {"text": "点击进入", "box_client": tuple(lines[0].box_client)}
+
+
+def blessing_prompt(image, reader):
+    """A free daily Welkin prompt requires both its CTA and the remaining-days line."""
+    import asyncio
+    import re
+    from types import SimpleNamespace
+
+    if image.shape[:2] != (1080, 1920):
+        return None
+    roi = SimpleNamespace(rect=(699, 789, 1198, 953), pixels=image[789:953, 699:1198, :3])
+    lines = asyncio.run(reader.read(roi, scale=2))
+    if len(lines) != 2:
+        return blessing(for_image(image))
+    action, duration = ["".join(line.text.split()) for line in lines]
+    if action != "点击领取今日空月祝福奖励" or not re.fullmatch(r"剩余[0-9]{1,3}天", duration):
+        return blessing(for_image(image))
+    return {
+        "text": action,
+        "box_client": tuple(lines[0].box_client),
+        "duration": duration,
+        "duration_box": tuple(lines[1].box_client),
+    }
 
 
 class Genshin(Templates):
+    def _world_icons(self, image):
+        if image.shape[:2] != (1080, 1920):
+            return False
+        import cv2
+
+        from .field import patch
+
+        # Ignore the rotating event shortcut. The Paimon, book and inventory
+        # controls must still agree independently before opening the guide.
+        (left, avatar), (right, icons) = self.templates["WORLD"]
+        region = patch(image, right)
+        return cv2.matchTemplate(patch(image, left), avatar, cv2.TM_CCOEFF_NORMED)[
+            0, 0
+        ] >= 0.90 and all(
+            cv2.matchTemplate(region[:, x : x + 48], icons[:, x : x + 48], cv2.TM_CCOEFF_NORMED)[
+                0, 0
+            ]
+            >= 0.81
+            for x in (100, 150, 200, 250)
+        )
+
     def __init__(self, root=None):
         super().__init__("genshin", "7.2.0", "field", root)
 
+    def load_entry(self, root):
+        """Load only locally verified login anchors, separate from the public field model."""
+        from .field import SampleTemplates
+
+        if (root / ENTRY[0]).is_dir():
+            bank = SampleTemplates(root, self.game, self.version, {"LOGIN": ENTRY})
+            self.templates["LOGIN"] = bank.templates["LOGIN"]
+
     def match(self, image, key, threshold=0.87):
+        if key == "WORLD" and threshold <= 0.88 and self._world_icons(image):
+            return True
         if key == "DOOR" and super().match(image, "FROST", threshold):
             return True
         if key == "DOOR" and image.shape[:2] == (1080, 1920):

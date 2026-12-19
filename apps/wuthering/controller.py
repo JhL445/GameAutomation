@@ -13,6 +13,23 @@ def payment_matches(planned, observed):
     )
 
 
+def recovered_during_payment(paid, after, cost, remaining, observed):
+    """Corroborate a single regen tick with the independent 180-point task.
+
+    A capped counter cannot prove a larger spend than the remaining task.
+    In that case keep the original strict balance check.
+    """
+    return (
+        all(type(n) is int for n in (paid, after, cost, remaining, observed))
+        and cost in (40, 80)
+        and cost <= paid <= 240
+        and 0 <= after <= 240
+        and paid - after == cost - 1
+        and cost <= remaining <= 180
+        and observed == remaining - cost
+    )
+
+
 def supplement(facts, available):
     """Prefer reviewed free routes that cover the actual daily gap.
 

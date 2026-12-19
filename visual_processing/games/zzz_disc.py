@@ -95,13 +95,25 @@ def power(image, page, ocr):
     strip = cv2.copyMakeBorder(digits, 2, 2, 6, 6, cv2.BORDER_CONSTANT, value=0)
     pixels = cv2.cvtColor(np.tile(strip, (1, 2)), cv2.COLOR_GRAY2BGRA)
     area = Region(SimpleNamespace(pixels=pixels), (0, 0, pixels.shape[1], pixels.shape[0]))
+    # A red numerator means the current balance cannot buy another run.
+    # Keep the price and the two literal slash characters in the OCR check.
+    green = image[y:b, x:r, 1]
+    red = np.count_nonzero((digits > 120) & (green < 85)) >= 40
     readings = []
     for scale, threshold in ((3, 160), (4, 155)):
         lines = asyncio.run(ocr.read(area, scale=scale, threshold=threshold, invert=True))
         readings.append(parse_power("".join("".join(line.text.split()) for line in lines)))
-    if readings[0] is None or readings[0] != readings[1]:
+    if red and None in readings:
+        for scale, threshold in ((3, 130), (4, 140)):
+            lines = asyncio.run(ocr.read(area, scale=scale, threshold=threshold, invert=True))
+            value = parse_power("".join("".join(line.text.split()) for line in lines))
+            if value is None or value >= 60:
+                return None
+            readings.append(value)
+        readings = [v for v in readings if v is not None]
+    if readings[0] is None or len(set(readings)) != 1:
         return None
-    if short and readings[0] >= 60:
+    if (short or red) and readings[0] >= 60:
         return None
     return readings[0]
 
@@ -110,6 +122,26 @@ class PatrolMenus:
     def __init__(self, root, version):
         self.pages = Templates(root, "zzz", version, {**SCREENS, "ROW": ("b37", *ROW)})
         self.ocr = WindowsOCR("en-US")
+
+    def score(self, image, name, threshold=0.90):
+        score = self.pages.accepted_score(image, name, threshold)
+        if name != "TEAM" or score >= threshold:
+            return score
+        # After 4K capture the three nameplates can land one 1080p row
+        # higher or lower. The submit button does not move. Require all
+        # three approved names at the same offset, never just the button.
+        import cv2
+
+        def shifted(dy):
+            scores = []
+            for i, ((x, y, r, b), template) in enumerate(self.pages.templates["TEAM"]):
+                off = dy if i < 3 else 0
+                patch = image[2 * y + off : 2 * b + off, 2 * x : 2 * r, :3]
+                scores.append(float(cv2.matchTemplate(patch, template, cv2.TM_CCOEFF_NORMED)[0, 0]))
+            return min(scores)
+
+        aligned = max(shifted(-1), shifted(1))
+        return aligned if aligned >= max(threshold, 0.94) else score
 
     def row(self, image):
         """Locate the exact name, then require every cue on that same row."""
@@ -135,7 +167,7 @@ class PatrolMenus:
         return 540 + dy
 
     def read(self, image, allowed):
-        names = [name for name in allowed if self.pages.match(image, name, 0.90)]
+        names = [name for name in allowed if self.score(image, name) >= 0.90]
         if len(names) != 1:
             return None
         name = names[0]

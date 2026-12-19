@@ -25,7 +25,7 @@ NEXT = (1582, 502, 1653, 576)
 
 
 def _element(result, key, name, rect):
-    result.elements.append(dict(id=key, label=name, box_client=rect))
+    result.elements.append({"id": key, "label": name, "box_client": rect})
 
 
 def _crop(p, rect):
@@ -62,23 +62,51 @@ async def drop(reader, brief):
         return False
     facts, scores = reader.model.predict(p, shift)
     reader.note("relic", method="normalized_glyph_centroids", offset_y=shift, scores=scores)
+    words = None
+    conflicts = []
+    if not brief and reader.line_ocr:
+        from .relic_ocr import read_drop, reconcile
+
+        words = read_drop(reader, shift)
+        missing = [k for k in ("slot", "level", "main") if facts[k] is None]
+        missing.extend(f"substat{i}" for i, value in enumerate(facts["substats"]) if value is None)
+        conflicts = reconcile(facts, words, reader.model, p, shift)
+        if words and missing:
+            reader.note("relic_crosscheck", missing_glyphs=missing, conflicts=conflicts)
+        if conflicts:
+            result.issues.append("relic_ocr_conflict")
+            reader.note("relic_disagreement", fields=conflicts)
     if facts["level"] is None or facts["slot"] is None:
         result.issues.append("unsupported_relic_layout")
+        # Evidence for leaving a detail view only. Never expose mark controls
+        # when the slot or enhancement level cannot be read.
+        if facts["set"] and facts["main"] and _mark(p) == "none":
+            result.scene = "RELIC"
+            result.facts.update(detail_only=True, mark="none", **facts)
+            if not brief and reader.record_evidence:
+                # Text and boxes are diagnostic only. Do not expose any mark
+                # action or promote an OCR guess into a verified equipment stat.
+                await reader.lines("relic_slot_level", (535, 700, 655, 773), scale=4, threshold=165)
+                await reader.lines("relic_stats", (829, 400 + shift, 1486, 587 + shift), scale=4)
         return True
     result.scene = "RELIC"
     if brief:
         return True
     facts["mark"] = _mark(p)
-    text = await reader.text("set_label", (780, 595 + shift, 1150, 645 + shift))
+    text = words["set"] if words else ""
+    if not text:
+        text = await reader.text("set_label", (780, 595 + shift, 1150, 645 + shift))
     facts["set_verified"] = bool(text and facts["set"] == text)
     if not facts["set_verified"]:
         result.issues.append("unverified_set")
+        if words and words["set"] and facts["set"]:
+            conflicts.append("set")
     if any(v is None for k, v in facts.items() if k not in ("active_lines", "substats")):
         result.issues.append("incomplete_relic")
     if facts.get("active_lines") is None or not facts.get("substats") or None in facts["substats"]:
         result.issues.append("incomplete_substats")
     result.facts.update(facts)
-    if facts["mark"] == "none":
+    if facts["mark"] == "none" and not conflicts:
         _element(result, "lock", "锁定", LOCK)
         _element(result, "discard", "弃置", DISCARD)
     arrow = _crop(p, NEXT).min(axis=2) > 210
@@ -104,7 +132,7 @@ async def _members(reader, rects):
     p = reader.result.frame.pixels
     members, slots = [], []
     for n, rect in enumerate(rects, 1):
-        l, t, r, b = rect
+        l, _t, r, b = rect
         name = await reader.text(f"member{n}", rect, scale=3, invert=True)
         if not re.fullmatch(r"[\u4e00-\u9fff★*·]{1,10}", name):
             name = await reader.text(f"member{n}_bright", rect, scale=3, invert=True, threshold=192)

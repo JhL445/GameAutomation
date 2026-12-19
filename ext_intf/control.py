@@ -409,6 +409,22 @@ class InputController:
         current = self._check_target(frame, for_input=True)
         return self._invoke_target(frame, current, action, x, y)
 
+    def activate_genshin_entry(self, frame):
+        """Focus this confirmed login window, never click through an overlay."""
+        target = self._check_target(frame, for_input=False)
+        if (
+            self._profile.game != "genshin"
+            or not model_view(frame)
+            or target.window_mode != "fullscreen_like"
+            or not target_matches(target, self._profile.monitor)
+        ):
+            raise LaunchError("ACTION_DENIED", "原神登录页窗口不匹配")
+        if not target.is_foreground:
+            try:
+                self._invoke_target(frame, target, "genshin_entry_focus", 0, 0)
+            finally:
+                self._focus_changed_ns = time.perf_counter_ns()
+
     def activate_nte_entry(self, frame):
         """Activate only the uncovered fixed top strip of the NTE login screen."""
         target = self._check_target(frame, for_input=False)
@@ -566,6 +582,7 @@ class InputController:
                         and (
                             action in ("escape", "focus", "reviewed_click", *FIELD_KEYS)
                             or (game == "nte" and action == "nte_entry_focus")
+                            or (game == "genshin" and action == "genshin_entry_focus")
                             or (
                                 game == "wuthering"
                                 and action in ("wu_entry_focus", "wu_events_down")

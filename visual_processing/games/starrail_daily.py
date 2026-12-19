@@ -7,6 +7,7 @@ import re
 
 from ..observation import Reader, compact
 from ..visual import Region
+from .menu_ocr import menu
 
 ACTIVITY = (305, 340, 377, 374)
 TRACK_END = (1582, 337, 1646, 374)
@@ -120,17 +121,57 @@ async def _unwrap(reader, prefix, mid, title):
     return title
 
 
+def complete_title(lines, prefix, mid, title):
+    """Recover a wrapped tail only when the new reading extends the visible prefix."""
+    if not lines or not lines.model:
+        return title
+    parts = []
+    for i, (top, bottom) in enumerate(((477, 511), (511, 546), (542, 578))):
+        text = lines.line(prefix + f"title{i}", (mid - 123, top, mid + 126, bottom), ("dark", 90))
+        if not text:
+            break
+        parts.append(text)
+    joined = "".join(parts)
+    if joined.count("「") != joined.count("」"):
+        return title
+    if joined.startswith(title):
+        return joined
+    # An isolated Han glyph substitution in a long, wrapped label can be
+    # repaired independently of progress, reward and interaction permissions.
+    if len(parts) > 1 and len(title) == len(joined) and len(title) >= 10:
+        diff = [(a, b) for a, b in zip(title, joined) if a != b]
+        if (
+            len(diff) == 1
+            and all("一" <= c <= "鿿" for c in diff[0])
+            and all(lines.lines[prefix + f"title{i}"]["score"] >= 0.98 for i in range(len(parts)))
+        ):
+            return joined
+    return title
+
+
 async def _card(reader: Reader, index, left, right):
     mid = (left + right) // 2
     prefix = f"tasks.{index}."
+    lines = menu(reader)
     progress = parse_progress(
         await reader.text(prefix + "progress", (mid - 140, 413, mid + 17, 455))
     )
-    if not progress:
+    if lines and (not index or not progress):
+        value = parse_progress(
+            lines.line(prefix + "progress", (mid - 137, 414, mid + 65, 453), ("dark", 128))
+        )
+        conflict = bool(value and progress and value != progress)
+        progress = progress or value
+        if conflict:
+            reader.result.issues.append(prefix + "progress_conflict")
+            progress = None
+    else:
+        conflict = False
+    if not progress and not conflict:
         progress = parse_progress(
             await reader.text(prefix + "progress_wide", (mid - 140, 413, mid + 68, 455))
         )
-    if not progress:
+    if not progress and not conflict:
         progress = parse_progress(
             await reader.text(prefix + "progress_padded", (mid - 146, 404, mid + 99, 465))
         )
@@ -140,8 +181,10 @@ async def _card(reader: Reader, index, left, right):
         title = re.sub(r"(?<=[次或])r", "「", wider or title)
         if reader.guide is not None and title.count("「") != title.count("」"):
             title = await _unwrap(reader, prefix, mid, title)
-        if title.count("「") != title.count("」"):
-            reader.result.issues.append(prefix + "title_truncated")
+    if not index or not title or len(title) >= 10 or title.count("「") != title.count("」"):
+        title = complete_title(lines, prefix, mid, title)
+    if title.count("「") != title.count("」"):
+        reader.result.issues.append(prefix + "title_truncated")
     reward = await reader.text(prefix + "reward", (mid - 32, 668, mid + 70, 727))
     amount = re.fullmatch(r"\+([0-9]{1,3})", reward)
     if amount and int(amount[1]) > 500:
@@ -156,11 +199,32 @@ async def _card(reader: Reader, index, left, right):
         ("label_retry", (mid - 32, 799, mid + 58, 850)),
         ("label_full", (mid - 116, 792, mid + 116, 858)),
     ):
-        lines = await reader.lines(prefix + name, rect)
-        matches = [line for line in lines if compact(line.text) in labels]
+        labels_read = await reader.lines(prefix + name, rect)
+        matches = [line for line in labels_read if compact(line.text) in labels]
         if matches:
             break
     label = compact(matches[0].text) if len(matches) == 1 else None
+    status_box = matches[0].box_client if label else None
+    if lines and (not index or not matches):
+        key = prefix + "status"
+        full = label == "本日活跃度已满"
+        rect = (mid - 123, 800, mid + 124, 852) if full else (mid - 35, 802, mid + 61, 850)
+        status = lines.line(key, rect, ("light", 173) if full else ("dark", 100))
+        if label and status in labels and status != label:
+            reader.result.issues.append(prefix + "status_conflict")
+            label = status_box = None
+        elif (
+            not matches
+            and status == "领取"
+            and progress
+            and progress["current"] == progress["target"]
+        ):
+            # Never create a claim from progress, colour or a single partial glyph.
+            tile = reader.result.frame.pixels[808:844, mid - 46 : mid + 70]
+            if ((tile[:, :, 2] > 215) & (tile[:, :, 0] < 140)).mean() > 0.60:
+                label, status_box = status, lines.box(key)
+    if conflict:
+        label = status_box = None
     values = dict(
         title=title or None,
         progress=progress,
@@ -173,7 +237,7 @@ async def _card(reader: Reader, index, left, right):
     return dict(
         **values,
         button=label if label in ("领取", "前往") else None,
-        status_box_client=matches[0].box_client if label else None,
+        status_box_client=status_box,
         box_client=(left, 403, right, 884),
     )
 
@@ -225,6 +289,14 @@ async def daily_training(reader: Reader, brief: bool, *, counters_only=False):
         return
     current = await reader.text("activity.current", ACTIVITY)
     last = await reader.text("activity.track_end", TRACK_END)
+    lines = menu(reader)
+    if lines:
+        digits = lines.line("activity.current", (306, 332, 376, 378), ("dark", 112), score=0.94)
+        if not current.isdecimal() and digits.isdecimal():
+            current = digits
+        elif current.isdecimal() and digits.isdecimal() and current != digits:
+            result.issues.append("activity_conflict")
+            current = "?"
     end = int(last) if re.fullmatch(r"[1-9][0-9]{1,3}", last) else None
     value = int(current) if re.fullmatch(r"[0-9]{1,3}", current) else None
     if value is None and not current and _single_zero(result.frame):

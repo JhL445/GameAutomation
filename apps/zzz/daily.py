@@ -2,23 +2,32 @@
 
 from __future__ import annotations
 
-from ext_intf.reference import model_view
-from dataset_paths import DATASET
 import argparse
 import json
-from pathlib import Path
 import time
+from pathlib import Path
 from uuid import uuid4
 
-from ext_intf import FrameCapture, LaunchError, Manager, WindowManager, load_profile, windows
+from apps.menu_rewards import MenuRewards, review, rewards
+from dataset_paths import DATASET
+from ext_intf import (
+    FrameCapture,
+    LaunchError,
+    Manager,
+    WindowManager,
+    load_profile,
+    windows,
+)
 from ext_intf.control import InputController
 from ext_intf.feedback import validate_after
-from visual_processing.demonstration import Trace
+from ext_intf.reference import model_view
 from visual_processing import inspection
+from visual_processing.demonstration import Trace
 from visual_processing.games.zzz import Vision
-from apps.menu_rewards import MenuRewards, rewards, review
+
 from .agent import Policy
 from .controller import reward_source
+from .monitor import check_entries
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = ROOT / "models" / "zzz"
@@ -147,6 +156,7 @@ def run(profile, instance, model, agent, version, status, trace_root, *, check=N
                 trace = None
                 number += 1
             if action.operation == "finish":
+                status.pop("pending", None)
                 status["daily_verified"] = True
                 status["activity_reward_source"] = reward_source(status["actions"])
                 if menu.report["signin"] == "unchecked":
@@ -161,12 +171,16 @@ def run(profile, instance, model, agent, version, status, trace_root, *, check=N
                 trace = Trace(trace_root / f"{number:02d}", "zzz", source="local", version=version)
                 trace.record(frame)
             command = action.bind(frame)
+            if reading.scene == "DAILY_FULL":
+                # A receipt or a reward animation alone cannot settle this claim.
+                status["pending"] = {"intent": action.intent, "frame": frame.frame_id}
+                save(status)
             receipt = (
                 trace.send(ctrl, command, action.intent) if trace else ctrl.perform(frame, command)
             )
             before = frame
             status["actions"].append(
-                dict(scene=reading.scene, intent=action.intent, frame=frame.frame_id)
+                {"scene": reading.scene, "intent": action.intent, "frame": frame.frame_id}
             )
             save(status)
             print(reading.scene, action.intent, flush=True)
@@ -182,22 +196,16 @@ def main():
     parser.add_argument("--trace", action="store_true", help="在本机保留动作周围的游戏画面")
     args = parser.parse_args()
     with windows.launch_lock("zzz.daily"):
-        last = STATE / "latest.json"
-        if last.exists() and json.loads(last.read_text(encoding="utf8")).get("rewards", {}).get(
-            "pending"
-        ):
+        try:
+            check_entries(STATE)
+        except LaunchError as exc:
             print(
                 json.dumps(
-                    dict(
-                        state="STOPPED",
-                        code="PENDING_REWARD",
-                        message="上一轮奖励操作未核实，请先复核 latest.json",
-                    ),
-                    ensure_ascii=False,
+                    {"state": "STOPPED", "code": exc.code, "message": str(exc)}, ensure_ascii=False
                 )
             )
             return 1
-        status = dict(game="zzz", run_id=uuid4().hex, state="STARTING", actions=[])
+        status = {"game": "zzz", "run_id": uuid4().hex, "state": "STARTING", "actions": []}
         profile = load_profile("zzz")
         manager = Manager(profile)
         instance = None
@@ -228,7 +236,7 @@ def main():
             save(status)
             run(profile, instance, model, agent, version, status, trace_root)
             status.update(state="REVIEW" if rewards(status)["review"] else "COMPLETE")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - persist pending claims on driver failure
             if status.get("rewards", {}).get("pending"):
                 review(status["rewards"], "pending_reward")
             status.update(
@@ -246,7 +254,7 @@ def main():
                             raise LaunchError("INSTANCE_CHANGED", "保留新实例。")
                         manager.close(expected_pid=instance.pid)
                     status["closed"] = manager.status()["state"] == "NOT_RUNNING"
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - keep the original failure on cleanup
                     status.update(closed=False, cleanup_error=str(exc))
             save(status)
         print(json.dumps(status, ensure_ascii=False))

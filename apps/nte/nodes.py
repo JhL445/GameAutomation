@@ -67,7 +67,8 @@ VIEWS = screens(
             READ,
         ),
         "world.GIFTS_DONE": ("签到已领", MENU, "PHONE", EVENT, READ),
-        "world.EVENT_UNKNOWN": ("活动待确认", MENU, "PHONE", EVENT, READ),
+        "world.EVENT_UNKNOWN": ("活动待确认", MENU, "PHONE GIFT_RECEIPT GIFTS_DONE", EVENT, READ),
+        "world.GIFT_RECEIPT": ("签到领取回执", MENU, "EVENT_UNKNOWN GIFTS_DONE", EVENT, VERIFY),
         "daily.PASS": (
             "赏令入口",
             MENU,
@@ -134,7 +135,7 @@ VIEWS = screens(
         "entry.DOOR": (
             "交互入口",
             MENU,
-            "BOOK COIN PASS PHONE INDEX DAILY_DONE WORLD",
+            "BOOK COIN PASS PHONE INDEX LOGIN_TASK DAILY20 DAILY_DONE WORLD",
             EVENT,
             READ,
         ),

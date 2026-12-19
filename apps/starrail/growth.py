@@ -153,6 +153,8 @@ def record(data):
     current = snapshot_of(data)
     return {
         "day": data["game_day"],
+        "trace_point": data.get("trace_point"),
+        "trace_error": data.get("trace_error"),
         "node": ("A7" if status == "COMPLETE" else "D6" if final else data["message"]),
         "daily": complete(data["daily"]) if data.get("daily") else False,
         "activity": (data.get("daily") or {}).get("activity", {}).get("current"),

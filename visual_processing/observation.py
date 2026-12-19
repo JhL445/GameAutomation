@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import time
 import unicodedata
+from dataclasses import dataclass, field
 
 from ext_intf.frame_capture import Frame
-from .games import adapter_for
 from ext_intf.launch import Rect
+
+from .games import adapter_for
 from .visual import Region, TextLine, WindowsOCR
 
 SCHEMA = "gameautomation.observation.v1"
@@ -35,18 +36,22 @@ class Observation:
 
     def as_dict(self, *, evidence=False):
         window = self.frame.window
-        result = dict(
-            schema=SCHEMA,
-            game_schema=adapter_for(window.game).GAME_SCHEMA,
-            source={**self.frame.metadata(), "dpi": window.dpi, "window_mode": window.window_mode},
-            scene=self.scene,
-            status=self.status,
-            detail=self.detail,
-            facts=self.facts,
-            elements=self.elements,
-            issues=self.issues,
-            elapsed_ms=self.elapsed_ms,
-        )
+        result = {
+            "schema": SCHEMA,
+            "game_schema": adapter_for(window.game).GAME_SCHEMA,
+            "source": {
+                **self.frame.metadata(),
+                "dpi": window.dpi,
+                "window_mode": window.window_mode,
+            },
+            "scene": self.scene,
+            "status": self.status,
+            "detail": self.detail,
+            "facts": self.facts,
+            "elements": self.elements,
+            "issues": self.issues,
+            "elapsed_ms": self.elapsed_ms,
+        }
         if evidence:
             result["evidence"] = self.evidence
         return result
@@ -61,9 +66,17 @@ class Reader:
     """One per frame. Reuse anchor reads when extracting additional fields."""
 
     def __init__(
-        self, observation: Observation, ocr: WindowsOCR, *, evidence=True, model=None, guide=None
+        self,
+        observation: Observation,
+        ocr: WindowsOCR,
+        *,
+        evidence=True,
+        model=None,
+        guide=None,
+        line_ocr=False,
     ):
         self.result = observation
+        self.line_ocr = line_ocr
         self.guide = guide
         self.model = model
         self.ocr = ocr
@@ -88,10 +101,10 @@ class Reader:
             self.probes[key] = tuple(await self.ocr.read(region, **options))
         lines = list(self.probes[key])
         if self.record_evidence:
-            self.result.evidence[name] = dict(
-                method="Windows.Media.Ocr",
-                roi_client=rect,
-                options={
+            self.result.evidence[name] = {
+                "method": "Windows.Media.Ocr",
+                "roi_client": rect,
+                "options": {
                     "language": getattr(self.ocr, "language", "zh-CN"),
                     "scale": 2,
                     "invert": False,
@@ -99,8 +112,8 @@ class Reader:
                     "threshold": None,
                     **options,
                 },
-                lines=[dict(text=line.text, box_client=line.box_client) for line in lines],
-            )
+                "lines": [{"text": line.text, "box_client": line.box_client} for line in lines],
+            }
         return lines
 
     async def text(self, name: str, rect: Rect, **options) -> str:
@@ -116,6 +129,7 @@ async def observe(
     collect_evidence=True,
     model=None,
     guide=None,
+    line_ocr=False,
 ) -> Observation:
     """Inspect a captured frame. Reuse a WindowsOCR instance across frames for low latency."""
     adapter = adapter_for(frame.window.game)
@@ -127,6 +141,7 @@ async def observe(
         result,
         ocr if ocr is not None else WindowsOCR(),
         evidence=collect_evidence,
+        line_ocr=line_ocr,
         model=model,
         guide=guide,
     )

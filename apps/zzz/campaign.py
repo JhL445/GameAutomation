@@ -42,7 +42,7 @@ class Campaign:
         self.run["node"] = self.workflow.signal(event)
         self.monitor.update(self.run)
 
-    def start(self, provider=None):
+    def start(self, provider=None, *, saved_plan=None):
         if self.workflow.current != "A1":
             raise ValueError("planning already started")
         self.advisor = provider if callable(getattr(provider, "review", None)) else None
@@ -69,6 +69,17 @@ class Campaign:
             self.run["planner"] = "not_required"
             self.monitor.update(self.run)
             return
+        if saved_plan:
+            # Restore only the very same unfinished planning request. A
+            # changed profile, day, budget, snapshot or option set invalidates it.
+            prior = saved_plan["request"]
+            if prior == dict(self.request, request_id=prior["request_id"]):
+                self.request = prior
+                self.run["planner_request"] = prior["request_id"]
+                self.job = PlanningJob(m.folder, prior, lambda _: saved_plan["answer"])
+                self.job.future.result(timeout=2)
+                self.future = self.job.future
+                return
         self.job = PlanningJob(m.folder, self.request, provider)
         self.future = self.job.future
 

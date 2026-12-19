@@ -10,8 +10,11 @@ from .visual import WindowsOCR
 
 
 class VisualProcessor:
-    def __init__(self, *, ocr=None, model=None, guide=None, assets=None, candidates=None):
+    def __init__(
+        self, *, ocr=None, model=None, guide=None, assets=None, candidates=None, line_ocr=True
+    ):
         self._ocr = ocr
+        self.line_ocr = line_ocr
         self.candidates = candidates
         self.assets = Path(assets) if assets is not None else DATASET
         self._pipeline = None
@@ -77,6 +80,7 @@ class VisualProcessor:
             self.ocr,
             brief=brief,
             collect_evidence=evidence,
+            line_ocr=self.line_ocr and not brief,
             model=self.model,
             guide=self.guide,
         )

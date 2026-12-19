@@ -2,6 +2,8 @@
 
 import re
 
+from .menu_ocr import menu
+
 
 def _ratio(raw, limit="target"):
     match = re.fullmatch(r"(\d{1,5})/([1-9]\d{0,4})", raw)
@@ -69,6 +71,14 @@ async def _honor(reader, tab, brief):
         level = await reader.text("level", (179, 174, 316, 312), scale=3, invert=True)
         f["level"] = int(level) if re.fullmatch(r"\d{1,3}", level) else None
     xp_label = await reader.text("xp", (1420, 200, 1587, 260))
+    lines = menu(reader)
+    if lines:
+        rank = lines.line("honor.level", (200, 213, 296, 291), score=0.95)
+        if not f.get("level") and re.fullmatch(r"[1-9]\d{0,2}", rank):
+            f["level"] = int(rank)
+        xp = lines.line("honor.xp", (1431, 212, 1580, 258), score=0.94)
+        if not _ratio(xp_label) and (_ratio(xp) or xp == "已满级"):
+            xp_label = xp
     f["xp"] = _ratio(xp_label)
     # A weekly cap and a full XP bar are not proof of the seasonal level cap.
     if xp_label == "已满级" and f.get("level"):
@@ -80,6 +90,10 @@ async def _honor(reader, tab, brief):
         f["xp"] = _ratio(await _english(reader, "xp_en", (1450, 211, 1592, 259), 3))
     week = await reader.text("week", (1262, 260, 1590, 312))
     f["weekly_xp"] = _ratio(week.removeprefix("本周经验上限"))
+    if lines:
+        value = lines.line("honor.week", (1302, 263, 1580, 303), ("light", 108), score=0.94)
+        if value.startswith("本周经验上限"):
+            f["weekly_xp"] = f["weekly_xp"] or _ratio(value.removeprefix("本周经验上限"))
     if not f["weekly_xp"]:
         week = await reader.text(
             "week_bright", (1262, 260, 1590, 312), scale=3, invert=True, threshold=95
@@ -94,6 +108,11 @@ async def _honor(reader, tab, brief):
             f["spent_week"] = _ratio(value)
     box = (1554, 881, 1742, 950) if tab == "任务" else (1331, 882, 1525, 946)
     button = await reader.text("claim", box)
+    if lines:
+        region = (1631, 890, 1731, 940) if tab == "任务" else (1376, 887, 1496, 939)
+        label = lines.line("honor.claim", region, ("dark", 131), score=0.95)
+        if not button and label == "一键领取":
+            button = label
     # Only report the visible label. An empty area cannot prove previous receipt.
     f["claim_all"] = button.endswith("一键领取")
     if f["claim_all"]:

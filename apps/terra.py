@@ -14,7 +14,7 @@ from .terra_context import context
 
 PROJECT = Path(__file__).resolve().parents[1]
 MAIL = PROJECT / ".local" / "terra"
-GAMES = ("starrail", "wuthering", "zzz")
+GAMES = ("starrail", "wuthering", "zzz", "genshin", "nte")
 IDENTITY = ("schema", "game", "request_id", "day", "version", "target")
 SCHEMA = "terra/v1"
 RECOVERY = (
@@ -49,7 +49,7 @@ def allowed_review(req, choice, scene):
     if req["pending"] and choice not in ("hold", "escalate"):
         return False
     if choice in TARGETS:
-        if req.get("game") in ("zzz", "wuthering"):
+        if req.get("game") in ("zzz", "wuthering", "genshin", "nte"):
             return scene in req.get("control", {}).get("targets", {}).get(choice, ())
         return scene in TARGETS[choice]
     return choice != "observe" or scene != "UNKNOWN"
@@ -100,7 +100,7 @@ def validate(req, result):
     ):
         raise ValueError("invalid reason")
     if req["kind"] == "plan":
-        plans = tuple(req["candidate"]) if req["game"] == "zzz" else ("adopt",)
+        plans = tuple(req["candidate"]) if req["game"] in ("zzz", "nte") else ("adopt",)
         if choice not in (*plans, "defer", "stop") or scene is not None:
             raise ValueError("invalid strategy selection")
     elif req["kind"] == "review":
@@ -143,7 +143,7 @@ def submit(token, choice, reason, scene=None, *, root=MAIL):
 def review_window(game, kind, mode, timeout):
     """Limit the live exception path only. Planning already runs asynchronously."""
     if kind == "review" and game in GAMES and mode == "live":
-        return min(timeout, 15)
+        return min(timeout, 25 if game in ("nte", "genshin") else 15)
     return timeout
 
 
@@ -164,6 +164,12 @@ def prompt(req):
                 "无把握选 defer，明确禁止消耗选 stop。给出可核实的简短依据。"
             )
             args = "|".join([*req["candidate"], "defer", "stop"]) + " '简短中文依据'"
+        elif req["game"] == "nte":
+            instructions = (
+                "根据本次培养快照选择已校准的关卡。按材料缺口选本，没有可信目标可选硬币记。"
+                "只从候选中选择，保留本地卡带规则。defer 交本地保底，stop 禁止消耗。"
+            )
+            args = "|".join([*req["candidate"], "defer", "stop"]) + " '简短中文依据'"
     else:
         instructions = (
             f"必须用 view_image 查看 {path}/evidence.png 识别画面。"
@@ -182,7 +188,7 @@ def prompt(req):
                 "restart 重启本轮自启实例，abort 终止并关闭该实例，hold 保留现场，escalate 报告设计者。"
                 "未决操作只能 hold 或 escalate，无法判断场景填 UNKNOWN。"
             )
-            if req["game"] in ("wuthering", "zzz"):
+            if req["game"] in ("wuthering", "zzz", "genshin", "nte"):
                 instructions = (
                     f"先用 view_image 看 {path}/evidence.png，结合状态、上一个动作和时限。"
                     "使用 control.allowed 里的选项及 targets 指定的场景。wait 延长只读观察，observe 复核同场景，"

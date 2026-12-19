@@ -75,8 +75,11 @@ def daily_nodes():
         for a, b in itertools.pairwise(states):
             edges[a].append("daily." + b)
     # F2 may show a different tab. Preserve all the normal daily destinations.
-    nodes = {"daily.F2_COMBAT": view("手册作战页转日常", STANDARD, " ".join(edges["WORLD"]))}
-    edges["WORLD"].extend(("daily.F2_COMBAT", "daily.MONTHLY"))
+    nodes = {
+        "daily.F2_COMBAT": view("手册作战页转日常", STANDARD, " ".join(edges["WORLD"])),
+        "daily.F2_TARGETS": view("手册目标页转日常", STANDARD, " ".join(edges["WORLD"])),
+    }
+    edges["WORLD"].extend(("daily.F2_COMBAT", "daily.F2_TARGETS", "daily.MONTHLY"))
     # The reward animation may end between observations. DONE still requires
     # two fresh frames with all four checks and 400 points.
     edges["DAILY_FULL"].append("daily.DONE")
@@ -86,11 +89,23 @@ def daily_nodes():
         recovery = READ
         if scene in {"ENTRY", "READY"}:
             recovery = LOAD
+        elif scene in {"DAILY_START", "DAILY_200", "DAILY_300"}:
+            # Travel can spend seconds on a black screen before the loading
+            # banner appears. Genuine loading waits, without moving the deadline.
+            recovery = Recovery("等待传送和柜台交互提示", 3, 3, 60, 15)
+        elif scene in {
+            "CAFE_CHOICES",
+            "BOX_REVEAL",
+            "BOX_HALF",
+            "CONFIRM_STORE",
+            "DAILY_FULL",
+        }:
+            # The coffee preparation movie alone can outlast the old 6 s
+            # retry window. Do not authorize a skip, click or a second claim.
+            recovery = Recovery("等演出结束，只复查后继", 3, 3, 50, 25)
         elif scene == "WORLD":
             recovery = WORLD
         elif scene.endswith("_REWARD") or scene in {
-            "DAILY_FULL",
-            "CONFIRM_STORE",
             "MONTHLY",
         }:
             recovery = VERIFY
@@ -145,11 +160,12 @@ DISC = {
     "disc.result": view(
         "电量、结算及本场掉落",
         DETAIL,
-        "disc.detail disc.opening disc.stage",
+        "disc.detail disc.opening disc.stage disc.card",
         recovery=REENTER,
     ),
     "disc.detail": view("新盘、词条与标记", DETAIL, "disc.marked disc.result", recovery=VERIFY),
     "disc.marked": view("同一件盘的标记回读", DETAIL, "disc.result", recovery=VERIFY),
+    "disc.card": view("已获得心意卡", DETAIL, "disc.stage", recovery=VERIFY),
 }
 
 TASKS = {
@@ -173,7 +189,11 @@ TASKS = {
     ),
     "hia": task("实战模拟，核对素材与电量", STANDARD, settled="balance", recovery=VERIFY),
     "patrol": task(
-        "区域巡防，核对新盘与电量", STANDARD, settled="balance", deferred="refresh", recovery=VERIFY
+        "区域巡防，核对新盘与电量",
+        STANDARD,
+        settled="balance",
+        deferred="refresh",
+        recovery=VERIFY,
     ),
     "balance": task("核算剩余预算", material="hia", finished="refresh"),
     "refresh": task("训练页复查目标与状态", DETAIL, saved="A7", preserved="A7", recovery=VERIFY),
@@ -201,19 +221,36 @@ MAP = {
     "DISC_CHARGED": "disc.opening",
     **{
         "DISC_" + name.upper(): "disc." + name
-        for name in ("training", "list", "transfer", "stage", "team", "result")
+        for name in ("training", "list", "transfer", "stage", "team", "result", "card")
     },
 }
 
 
 def classify(obs, facts, prior):
     scene = obs.scene
+    if scene in {"STORE_COUNTER", "CAFE_COUNTER", "BOX_COUNTER"} and prior in {
+        None,
+        "daily.READY",
+        "daily.MONTHLY",
+        "daily.WORLD",
+    }:
+        return "daily.WORLD"
+    # The same HUD is visible when leaving a shop. It should only be
+    # interpreted as the world after the corresponding receipt.
+    if (prior, scene) in {
+        ("daily.COFFEE_REWARD", "CAFE_COUNTER"),
+        ("daily.SOLD", "BOX_COUNTER"),
+        ("daily.OPENED", "STORE_COUNTER"),
+    }:
+        return "daily.WORLD"
     # A fading cost label also triggers CHECK_POWER. Do not abandon an
     # already confirmed lineup during the transition to battle.
     if scene == "CHECK_POWER" and prior == "material.team":
         return None
     if scene == "F2_COMBAT" and prior in {"daily.WORLD", "daily.F2_COMBAT"}:
         return "daily.F2_COMBAT"
+    if scene == "F2_TARGETS" and prior in {"daily.WORLD", "daily.F2_TARGETS"}:
+        return "daily.F2_TARGETS"
     if scene in DAILY:
         if scene in POINTS and (
             facts.get("engagement") != POINTS[scene]

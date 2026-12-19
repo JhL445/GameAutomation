@@ -129,6 +129,7 @@ def dynamic_claim(port, action, before):
         if not before.get("task_ready") or before.get("ready_task") not in (
             "liberation",
             "waveplate",
+            "supply",
         ):
             raise NotSent("unverified_ready_task")
         rect = (1570, 240, 1810, 292)

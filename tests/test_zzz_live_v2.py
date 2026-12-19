@@ -203,6 +203,114 @@ class LiveTest(TestCase):
                 with self.assertRaises(LaunchError):
                     check_pending()
 
+    def test_failure_summary_links_to_a_single_retained_event_after_flush(self):
+        from contextlib import nullcontext
+
+        from apps.zzz import live_v2
+        from apps.zzz.campaign import Campaign
+        from apps.zzz.monitor import Monitor
+
+        for mode in ("timeout", "INPUT_UNCERTAIN", "RuntimeError"):
+            folder = self.root / mode
+            monitor = Monitor(folder / "state", "test", live_v2.VERSION)
+            campaign = Campaign(monitor, budget=0)
+            campaign.start()
+            frames = [live("WORLD", i) for i in (1, 2)]
+            w = frames[0].frame.window
+            manager = Mock(p=SimpleNamespace(monitor="secondary"))
+            manager.launch.return_value = {
+                "action": "launched",
+                "pid": w.pid,
+                "hwnd": w.hwnd,
+                "state": "ON_TARGET",
+            }
+            manager.status.return_value = {"state": "NOT_RUNNING"}
+            stream = Mock(replaced=0)
+            stream.take.side_effect = [
+                SimpleNamespace(
+                    observation=o,
+                    decision=vision_policy.decide(o),
+                    request=vision_policy.STANDARD,
+                    started_ns=o.frame.captured_ns,
+                    ready_ns=o.frame.ready_ns,
+                )
+                for o in frames
+            ]
+            ctrl = Mock()
+            ctrl.perform.side_effect = (
+                RuntimeError("mock") if mode == "RuntimeError" else LaunchError(mode, "mock")
+            )
+            with (
+                self.subTest(mode=mode),
+                patch("builtins.print"),
+                patch("traceback.print_exc"),
+                patch.object(live_v2, "LEDGER", folder / "ledger.json"),
+                patch.object(live_v2, "installed", return_value=live_v2.VERSION),
+                patch.object(live_v2, "target_matches", return_value=True),
+                patch.object(live_v2, "WindowManager") as wm,
+                patch.object(live_v2, "MenuRewards") as menus,
+                patch.object(live_v2, "ObservationStream", return_value=nullcontext(stream)),
+                patch.object(
+                    live_v2.RouteWatch,
+                    "inspect",
+                    side_effect=[None, "timeout" if mode == "timeout" else None],
+                ),
+                patch.object(live_v2.RouteWatch, "recover", return_value=False),
+                patch("apps.zzz.submachines.policy", return_value=self.rules),
+                patch("apps.vision_events.save_trace", return_value=folder / "daily" / "obs.json"),
+            ):
+                wm.return_value.get_info.return_value = w
+                menus.return_value.signin.return_value = False
+                self.assertEqual(
+                    live_v2._run_owned(manager, None, ctrl, folder, {"extra": None}, campaign), 1
+                )
+            summary = json.loads((folder / "summary.json").read_text(encoding="utf8"))
+            failure = summary["failure"]
+            self.assertEqual(monitor.view()["current"]["failure"], failure)
+            self.assertEqual(failure["phase"], "routine")
+            last = failure["last_observation"]
+            self.assertEqual(
+                (last["node"], last["session"], last["frame"]), ("daily.WORLD", "session", 2)
+            )
+            kept = failure["last_kept"]
+            rows = (folder / kept["events"]).read_text(encoding="utf8").splitlines()
+            self.assertEqual((len(rows), kept["line"]), (2, 2))
+            event = json.loads(rows[kept["line"] - 1])
+            self.assertEqual(
+                (event["session"], event["source"]["frame"]), (kept["session"], kept["frame"])
+            )
+            if mode == "timeout":
+                ctrl.perform.assert_not_called()
+                self.assertEqual(last["trigger"], event["handling"]["trigger"])
+            else:
+                ctrl.perform.assert_called_once()
+                self.assertEqual(event["handling"]["error"], mode)
+                self.assertIn("pending", summary)
+
+    def test_failure_after_merged_hold_points_to_existing_frame_only(self):
+        folder = self.root / "daily"
+        with (
+            ThreadPoolExecutor(1) as pool,
+            patch("apps.vision_events.save_trace", return_value=folder / "obs.json"),
+        ):
+            writer = Evidence(folder, pool)
+            loc = SimpleNamespace(node="daily.WORLD", status="hold", reason="same_node", attempts=0)
+            for n in (1, 2, 3):
+                o = live("WORLD", n)
+                item = SimpleNamespace(
+                    observation=o,
+                    decision=vision_policy.decide(o),
+                    request=vision_policy.STANDARD,
+                    started_ns=o.frame.captured_ns,
+                    ready_ns=o.frame.ready_ns,
+                )
+                writer.begin(item, loc)
+                writer.record(item, loc)
+            writer.abort("FRAME_TIMEOUT")
+            summary = writer.finish()
+        self.assertEqual((summary["kept"], summary["merged"]), (1, 2))
+        self.assertEqual(summary["last_kept"]["frame"], 1)
+
     def test_expiry_rechecks_two_new_frames_only_before_input(self):
         for code, attempts in (("STALE_FRAME", [2, 4, 6]), ("INPUT_UNCERTAIN", [2])):
             with (

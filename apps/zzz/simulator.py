@@ -373,6 +373,9 @@ def main():
 
     from ext_intf import WindowManager, load_profile, windows
 
+    from .daily import STATE
+    from .monitor import check_entries
+
     parser = argparse.ArgumentParser(
         description="从四波调查专项选卡页执行一场，消耗100电量并保留实验画面"
     )
@@ -398,6 +401,7 @@ def main():
     if args.realtime and args.solo:
         parser.error("--realtime 需要三人队及 v3 模型")
     with windows.launch_lock("zzz.daily"):
+        check_entries(STATE)
         info = WindowManager(profile).get_info()
         folder = base / ("simulator-" + uuid4().hex)
         print(folder, flush=True)

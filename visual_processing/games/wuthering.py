@@ -226,18 +226,35 @@ class Wuthering(Templates):
         i = counts.index(min(counts)) + 1
         return i if self.match(im, i, 0.72) else None
 
-    def read(self, im):
-        slot = self.slot(im)
-        if self.match(im, "CLEAR", 0.77) and not self.match(im, "CLOCK", 0.7):
-            return "CLEAR", None
-        if self.match(im, "START", 0.79):
-            return "START", slot
-        if self.match(im, "CLOCK", 0.65) and self.match(im, "FIGHT", 0.56):
-            if self.match(im, "ECHO", 0.79):
-                return "ECHO", None
-            if slot and self.match(im, "HUD", 0.65):
-                return "FIGHT", slot
-        return None, slot
+    def retry_button(self, im):
+        """Read the defeat title and both choices. No retry from a reward modal."""
+        import asyncio
+        from types import SimpleNamespace
+        from ..visual import WindowsOCR
+
+        if im.shape[:2] != (1080, 1920):
+            return None
+        from .menu_ocr import for_image
+        from .wuthering_menu import defeat
+
+        proof = defeat(for_image(im))
+        if proof:
+            return proof
+        if not hasattr(self, "_combat_text"):
+            self._combat_text = WindowsOCR()
+        proof = []
+        for box, label in [
+            ((818, 253, 1108, 368), "挑战失败"),
+            ((549, 884, 861, 959), "退出副本"),
+            ((1067, 886, 1345, 958), "重新挑战"),
+        ]:
+            x, y, r, b = box
+            region = SimpleNamespace(rect=box, pixels=im[y:b, x:r, :3])
+            lines = asyncio.run(self._combat_text.read(region, scale=3))
+            if len(lines) != 1 or "".join(lines[0].text.split()) != label:
+                return None
+            proof.append({"text": label, "box": lines[0].box_client})
+        return proof
 
     def remaining_enemy(self, im):
         """Only on a combat timeout. Do not run OCR in the reflex loop."""
@@ -254,3 +271,16 @@ class Wuthering(Templates):
         text = "".join("".join(line.text.split()) for line in lines)
         match = re.fullmatch(r"限时击败敌人[：:]([0-4])/4", text)
         return 4 - int(match[1]) if match else None
+
+    def read(self, im):
+        slot = self.slot(im)
+        if self.match(im, "CLEAR", 0.77) and not self.match(im, "CLOCK", 0.7):
+            return "CLEAR", None
+        if self.match(im, "START", 0.79):
+            return "START", slot
+        if self.match(im, "CLOCK", 0.65) and self.match(im, "FIGHT", 0.56):
+            if self.match(im, "ECHO", 0.79):
+                return "ECHO", None
+            if slot and self.match(im, "HUD", 0.65):
+                return "FIGHT", slot
+        return None, slot

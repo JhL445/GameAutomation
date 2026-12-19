@@ -915,9 +915,15 @@ def recover(g):
         )
         m.section(
             "可恢复的日常画面",
-            "重新确认街区后由本地决定是否首次打开 F2。作战页只切换标签，400 活跃和四档奖励单独核实。",
-            ["daily.WORLD daily.F2_COMBAT daily.DONE"],
-            ["daily.WORLD daily.F2_COMBAT:打开手册 daily.DONE:四档已领"],
+            "只在确认街区且尚未发出 F2 时打开手册。作战页和目标页只切换标签，四档奖励单独核实。",
+            [
+                "daily.WORLD daily.F2_COMBAT daily.DONE",
+                "daily.WORLD@r daily.F2_TARGETS daily.DONE@r",
+            ],
+            [
+                "daily.WORLD daily.F2_COMBAT:打开手册 daily.DONE:四档已领",
+                "daily.WORLD@r daily.F2_TARGETS:打开手册 daily.DONE@r:四档已领",
+            ],
             visual=True,
         )
         m.save(
@@ -979,12 +985,13 @@ def zzz():
     )
     m.section(
         "入场与手册",
-        "街区短暂出现后仍可检查月卡。F2 若停在作战页，只切换日常标签。四档核实后才允许清电。",
-        ["ENTRY READY WORLD F2_COMBAT", "- MONTHLY WORLD@r DONE"],
+        "F2 若停在作战或目标页，仅在已发送 F2 后转入日常。四档核实后才允许清电。",
+        ["ENTRY READY WORLD F2_COMBAT", "- MONTHLY WORLD@r DONE", "- - F2_TARGETS DONE@t"],
         [
             "ENTRY READY WORLD F2_COMBAT",
             "READY MONTHLY WORLD@r DONE:已领完",
             "F2_COMBAT DONE:已领完",
+            "WORLD@r F2_TARGETS DONE@t:已领完",
         ],
         visual=True,
         prefix="daily.",
@@ -999,7 +1006,7 @@ def zzz():
                 "400 活跃   /   验收",
             ],
             [
-                "确认奖励后返回世界。",
+                "传送和制作动画期间等待，确认奖励后回街区。",
                 "核对免费次数与售罄状态。",
                 "检查昨日经营、宣传员与录像带，开店后回到世界。",
                 "400 且四档已领才保存每日。动画已过时直接核实两帧，不重发领取。",
@@ -1064,11 +1071,16 @@ def zzz():
     m.section(
         "逐件回读",
         "四词条需两组证据。同一新盘三组仍缺词条时保留，返回后不再战。标记冲突停手。",
-        ["result@r detail marked result@back", "stage@r result@next opening@r"],
+        [
+            "result@r detail marked result@back",
+            "stage@r result@next opening@r",
+            "result@exit card stage@final",
+        ],
         [
             "result@r detail marked result@back",
             "result@r stage@r:退出",
             "result@next opening@r:再战",
+            "result@exit card:退出后获赠 stage@final:仅确认",
         ],
         visual=True,
         prefix="disc.",

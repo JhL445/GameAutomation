@@ -22,9 +22,11 @@ def stage(model, image):
     return None
 
 
-def choose(model, level, team):
+def choose(model, level, team, *, mode="standard"):
     name, difficulty, opener = STAGES.get((model.game, level), ("", "", 0))
-    return select(Battle(model.game, model.version, name, difficulty, team, opener))
+    if mode == "main" and model.game == "wuthering":
+        opener = 1
+    return select(Battle(model.game, model.version, name, difficulty, team, opener, mode))
 
 
 def ready(model, image, combo):

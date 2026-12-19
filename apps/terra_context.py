@@ -16,6 +16,20 @@ LEVELS = {
     "L3": "详细文字、装备属性及疑点核实，同帧升档不算新证据",
 }
 GAMES = {
+    "genshin": (
+        "原神",
+        "Genshin",
+        "检查登录、月卡、世界、委托和历练点。跨版本先校准，未标定禁止消耗树脂或领取。"
+        "区分领取委托与额外奖励。未核实不要重发。",
+        ["docs/Field-Daily.md", "docs/L3-Menu-Three.md"],
+    ),
+    "nte": (
+        "异环",
+        "NTE",
+        "首次登录网络错误可有限重试。核实签到、养成目标、材料本或纪念品本、战后方向与结算。"
+        "只允许已标定的关卡。奖励和体力扣款未决不得重发。核实每日与通行证。",
+        ["docs/NTE-Control-Flow.md", "docs/L3-Menu-Three.md"],
+    ),
     "starrail": (
         "崩坏：星穹铁道",
         "StarRail",
@@ -91,6 +105,20 @@ def context(game, kind, payload):
     control = payload.get("control") or {}
     if kind == "plan" and game == "zzz":
         keys = ["A1", "routine", "select", "hia", "patrol", "balance", "refresh"]
+    elif kind == "plan" and game in ("genshin", "nte"):
+        keys = [
+            "A1",
+            "login",
+            "world",
+            "daily",
+            "plan",
+            "entry",
+            "combat",
+            "seek",
+            "pay",
+            "drops",
+            "pass",
+        ]
     elif kind == "plan":
         keys = ["A2", "A3", "A4", "A5", "A6", "B4", "B5", "B6", "B7"]
     else:
@@ -127,6 +155,7 @@ def context(game, kind, payload):
             "docs/IA-States.md",
             f"docs/hsm/{prefix}-00.svg",
             "docs/Visual-Levels.md",
+            "docs/VP-IA-Retry-OCR.md",
             "docs/Terra.md",
             f"apps/{game}/nodes.py",
             *readings,

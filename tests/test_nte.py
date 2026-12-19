@@ -1,5 +1,6 @@
 """Offline policy and safety cases. No dependency on private traces."""
 
+from datetime import UTC
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -13,6 +14,49 @@ from visual_processing.games.nte import Vision
 
 
 class DailyTests(TestCase):
+    def test_resume_free_gift_only_after_a_same_day_receipt(self):
+        from datetime import datetime, timedelta
+
+        from scripts.nte_daily import gift_checkpoint
+
+        now = datetime.now(UTC)
+        row = {
+            "game": "nte",
+            "mode": "production",
+            "status": "review",
+            "node": "world",
+            "reason": "GIFT_PROMPT",
+            "preserved": True,
+            "pending": "claim_signin",
+            "spent": 0,
+            "gift": {"day": 3},
+            "updated": now.isoformat(),
+            "trace_point": {
+                "event": "result",
+                "observed": "GIFT_RECEIPT",
+                "trace": "003-claim_signin",
+            },
+        }
+        self.assertTrue(gift_checkpoint(row))
+        for diff in (
+            {"pending": "claim_40"},
+            {"spent": 40},
+            {"gift": None},
+            {"preserved": False},
+            {"trace_point": {}},
+            {"updated": ""},
+            {"updated": (now - timedelta(days=1)).isoformat()},
+        ):
+            self.assertFalse(gift_checkpoint({**row, **diff}))
+
+    def test_new_target_does_not_inherit_old_plan(self):
+        from apps.nte.strategy import SOURCE, choose
+
+        plan = choose("test", "2026-12-19", {"source": SOURCE, "name": "妮夏", "verified": False})
+        self.assertEqual(plan.key, STAGE)
+        self.assertEqual(plan.source, "daily_only")
+        self.assertIsNone(plan.target)
+
     def port(self):
         p = Mock()
         p.balance.side_effect = (331, 251, 172, 133)

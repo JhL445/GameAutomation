@@ -12,14 +12,18 @@ from ext_intf.launch import LaunchError
 
 from ..games.zzz import Vision
 from ..games.zzz_disc import METERS, SCREENS, PatrolMenus, power
+from ..games.zzz_menu import FIELDS as MENU_FIELDS
+from ..games.zzz_menu import inspect_panel
 from ..games.zzz_patrol import PatrolVision
 from ..games.field import SampleTemplates, patch
 from ..games.zzz_rewards import MenuHeaders, RewardHUD
 from ..games.zzz_simulator import SimulatorVision, read_rewards, ultimate_ready
+from ..games.zzz_variants import Variants
 
 VERSION = "3.4.0"
 ROLES = ("YIXUAN", "FUFU", "LUCIA")
 FIELDS = {
+    **MENU_FIELDS,
     "scene": 1,
     "active_slot": 1,
     "ultimate_ready": 1,
@@ -27,6 +31,8 @@ FIELDS = {
     "engagement": 2,
     "rewards_claimed": 2,
     "hud": 2,
+    "counter_ready": 2,
+    "fund_claimable": 2,
     "row_y": 2,
     "training": 2,
     "cost": 2,
@@ -56,6 +62,7 @@ class Adapter:
                 keycaps=True,
                 local_region=MODELS.parent / ".local/zzz-region.npz",
             )
+            self.variants = Variants(base, VERSION)
             self.headers = MenuHeaders(base, VERSION)
             self.hud = RewardHUD(base, VERSION)
             self.sim = SimulatorVision.load(pack / "team.npz")
@@ -81,6 +88,11 @@ class Adapter:
             raise LaunchError("INVALID_MODEL", "缺少已校准的绝区零模型或参考图。") from exc
 
     async def extract(self, reader, depth, fields):
+        await self._observe(reader, depth)
+        if depth == 3 and not reader.result.issues:
+            inspect_panel(reader)
+
+    async def _observe(self, reader, depth):
         obs = reader.result
         im = obs.frame.pixels
         facts = obs.facts
@@ -144,9 +156,7 @@ class Adapter:
         # Patrol transfer resembles the store confirmation. Its prompt and
         # BOTH button labels must agree before it can outrank the daily model.
         if "pages" not in hits:
-            hits["pages"] = {
-                p: self.menus.pages.accepted_score(im, p, 0.90) for p in SCREENS if p != "DAILY"
-            }
+            hits["pages"] = {p: self.menus.score(im, p, 0.90) for p in SCREENS if p != "DAILY"}
         pages = [p for p, score in hits["pages"].items() if score >= 0.90]
         if len(pages) > 1:
             obs.issues.append("conflicting_page_templates")
@@ -192,17 +202,38 @@ class Adapter:
         menu = reader.once("header", self.headers.read, im)
         if menu:
             obs.scene, score = menu
+            if obs.scene == "CITY_FUND_LEVELS":
+                variant = self.variants.read(im, "FUND_LEVELS_READY")
+                if variant:
+                    obs.scene, score = variant
             obs.confidence.score("header_min_correlation", score)
             return
 
         if "daily" not in hits:
             hits["daily"] = self.daily.read(im)
         daily = hits["daily"]
+        if "variant" not in hits:
+            hits["variant"] = self.variants.read(im, daily.scene)
+        if hits["variant"]:
+            obs.scene, score = hits["variant"]
+            obs.confidence.score("reviewed_variant", score)
+            if obs.scene == "FUND_TASKS":
+                facts["fund_claimable"] = self.variants.tasks_ready(im)
+            self._counter(obs, im)
+            return
         obs.confidence.score("daily_min_correlation", daily.score)
         obs.scene = daily.scene
         facts.update(daily.facts)
+        self._counter(obs, im)
         if daily.scene == "WORLD":
             facts["hud"] = self.hud.read(im)
+
+    @staticmethod
+    def _counter(obs, im):
+        if obs.scene in {"STORE_COUNTER", "CAFE_COUNTER", "BOX_COUNTER"}:
+            # Normalized correlation alone also matches a HUD during a fade.
+            keys = im[30:153, 1320:1610, :3]
+            obs.facts["counter_ready"] = int((keys.min(axis=2) >= 225).sum()) >= 600
 
     def assess(self, obs, depth, candidates):
         if obs.scene != "UNKNOWN":

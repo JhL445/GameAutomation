@@ -40,6 +40,7 @@ ACTIVITY = {
     "SUPPLY_CHECKED": "已通过入场检查",
     "CLAIM_SUPPLY": "等待列车补给结果",
     "CLOSE_SUPPLY": "返回游戏世界",
+    "CONFIRM_SUPPLY": "列车补给第二步 · 等待奖励或世界",
     "SELF_CHECK": "状态自检异常",
     "TERRA_DECISION": "收到 Terra 恢复决策",
     "ALTERNATE_HUD": "独立核对界面图标",
@@ -186,6 +187,8 @@ def publish(snapshot, status, message, root=ROOT, *, run_only=False):
             "self_check",
             "external_reviews",
             "disposition",
+            "trace_point",
+            "trace_error",
         )
         if k in data
     }
@@ -341,6 +344,18 @@ def daily_lines(data):
         )
     for event in data.get("events", []):
         lines.append(f"{event['code']}    {event['message']}")
+    point = data.get("trace_point")
+    if point and data.get("status") in {"INTERRUPTED", "REVIEW", "STOPPED", "CANCELLED"}:
+        frame = point.get("frame") or {}
+        where = f"{frame['session_id']} / {frame['frame_id']}" if frame else "无新帧"
+        lines.append(
+            f"状态    {point.get('source_phase', '—')} → {point.get('requested_phase', '—')}"
+            f"    实际画面 {point.get('observed', '未知')}    {where}"
+        )
+        if point.get("journal"):
+            lines.append(f"状态证据    supervision/{point['journal']}")
+    if data.get("trace_error"):
+        lines.append(f"记录异常    {data['trace_error']}")
     if data.get("trial"):
         lines.append("这次记录来自专项联测。")
     if data.get("rewards"):

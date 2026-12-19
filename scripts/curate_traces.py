@@ -1,6 +1,7 @@
 """Offline trace curation. Writes training indexes and a deletion proposal, never game inputs."""
 
 from dataset_paths import DATASET, dataset_path
+
 import argparse
 from collections import Counter, defaultdict
 from hashlib import sha256
@@ -52,6 +53,12 @@ def pin(log, referenced):
             keep.update(range(index - 1, index + 3))
     keep.update((0, 1, len(frames) - 2, len(frames) - 1))
     ids = {key(e["command"]) for e in log if e["event"] == "decision"}
+    # A timeout may span many similar frames. Keep the *first* rejection
+    # in addition to the last pair and input boundaries.
+    for e in log:
+        if e.get("event") == "stop":
+            for group in ("first_frames", "final_frames"):
+                ids.update((e.get("session_id"), n) for n, _ in e.get(group, []))
     for idx, e in enumerate(frames):
         if key(e["frame"]) in ids:
             keep.update(range(idx - 1, idx + 3))
@@ -209,7 +216,7 @@ def collect(root, out, cache=None):
                         feedback=[
                             e
                             for e in log
-                            if e["event"] in ("error", "result", "verified", "item_result")
+                            if e["event"] in ("error", "stop", "result", "verified", "item_result")
                         ],
                     ),
                 )

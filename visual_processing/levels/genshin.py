@@ -5,10 +5,13 @@ import asyncio
 from ..games.field_steps import Steps
 from ..games.field_tasks import FieldTasks
 from ..games.genshin import Genshin
+from ..games.genshin_menu import FIELDS as MENU_FIELDS
+from ..games.genshin_menu import inspect_panel
 from ..games.resource import Counter
 from ..games.training import Training
 
 FIELDS = {
+    **MENU_FIELDS,
     "scene": 1,
     "active_slot": 1,
     "interaction_prompt": 1,
@@ -55,6 +58,7 @@ class Adapter:
     def __init__(self, root, owner):
         folder = root / "genshin"
         self.model = Genshin()
+        self.model.load_entry(folder / "field-calibration")
         self.tasks = FieldTasks(self.model)
         self.steps = Steps(folder, "genshin", self.model.version)
         self.training = Training()
@@ -148,7 +152,9 @@ class Adapter:
             elif scene == "ARTIFACT":
                 facts["artifact"] = t.artifact(im)
         o.facts.update(facts)
-        reader.note("layout", method="reviewed_regions", value=scene)
+        if depth == 3 and reader.line_ocr:
+            inspect_panel(reader, m)
+        reader.note("layout", method="reviewed_regions", value=o.scene)
 
     def assess(self, obs, depth, candidates):
         for k, v in obs.facts.items():

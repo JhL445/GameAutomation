@@ -29,6 +29,34 @@ class CampaignTest(TestCase):
         self.training = {"target": SUNBRINGER.target, "stage": SUNBRINGER.stage, "completed": True}
         self.m.update({"day": self.day.isoformat()}, training=self.training)
 
+    def test_same_day_pass_proof_survives_farming_but_is_not_input(self):
+        prior = {
+            "day": self.day.isoformat(),
+            "id": "first",
+            "daily": True,
+            "activity": 400,
+            "rewards": {"battle_pass": "claimed", "pass_rewards": "claimed"},
+            "fund": {"after": [32, 400, 6800]},
+        }
+        self.m.update(prior, finalize=True)
+        c = self.begin()
+        self.assertFalse(c.run["daily"])
+        self.assertNotIn("rewards", c.run)
+        c.run.update(
+            daily=True,
+            activity=400,
+            rewards={"battle_pass": "unchecked"},
+            reward_review=["needs_calibration_open_pass", "signin_not_observed"],
+        )
+        self.m.update(c.run, finalize=True)
+        day = self.m.view()["days"][0]
+        self.assertEqual(day["rewards"], prior["rewards"])
+        self.assertEqual(day["daily_checkpoint"], "first")
+        self.assertEqual(day["reward_review"], ["signin_not_observed"])
+        self.assertEqual(day["fund"], prior["fund"])
+        self.m.update({"day": (self.day + timedelta(days=1)).isoformat()})
+        self.assertNotIn("rewards", self.m.view()["current"])
+
     def begin(self, provider=None, **kwargs):
         c = Campaign(self.m, clock=lambda: self.day, **kwargs)
         c.start(provider)
@@ -286,3 +314,24 @@ class CampaignTest(TestCase):
         )
         self.assertEqual(step("DISC_STAGE", {}), ("escape", None))
         self.assertIsNone(step("DISC_RESULT", {}))
+
+    def test_f2_slash_recovery_cannot_override_a_conflict(self):
+        import numpy as np
+
+        from visual_processing.games.zzz_energy import energy
+
+        frame = np.zeros((1080, 1920, 4), dtype=np.uint8)
+        frame[58:79, 1300:1395, 2] = 255
+
+        class Reader:
+            async def read(self, area, *, scale, threshold, invert):
+                return [SimpleNamespace(text=self.values[threshold] * 2)]
+
+        reader = Reader()
+        reader.values = {145: "269/240", 115: "269240", 165: "269/240"}
+        self.assertEqual(energy(frame, "DONE", reader), 269)
+        reader.values[115] = "209/240"
+        self.assertIsNone(energy(frame, "DONE", reader))
+        reader.values[115] = "269240"
+        reader.values[165] = "269240"
+        self.assertIsNone(energy(frame, "DONE", reader))

@@ -145,13 +145,15 @@ def record(report, planner="legacy", target=None, analysis=None):
         else (
             "refresh"
             if report.get("refresh") == "reading"
-            else "battle"
+            else (report.get("node") or "battle")
             if report["pending"] == "challenge"
             else "routine"
         )
     )
     return {
         "day": report["day"],
+        "run_id": report.get("run_id"),
+        "failure": report.get("failure"),
         "node": node,
         "daily": report["daily"],
         "activity": report.get("activity"),

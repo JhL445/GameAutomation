@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass
 
+from apps.action_retry import ActionRetry
 from apps.node_control import Workflow
 from ext_intf.launch import LaunchError
 from visual_processing.games.zzz_patrol import Disc
@@ -50,14 +51,52 @@ class Daily:
         self.done = False
         self.claimed = False
         self.awaiting_tab = False
+        self.interactions = {}
+        self.counter = None
+        self.feedback = None
 
     def late_monthly(self):
         return self.awaiting_tab and self.agent.accepts("MONTHLY")
 
+    def world_return(self, scene):
+        if scene in {
+            "STORE_COUNTER",
+            "CAFE_COUNTER",
+            "BOX_COUNTER",
+        } and self.agent.last in {None, "READY", "MONTHLY"}:
+            return self.agent.accepts("WORLD")
+        return (self.agent.last, scene) in {
+            ("COFFEE_REWARD", "CAFE_COUNTER"),
+            ("SOLD", "BOX_COUNTER"),
+            ("OPENED", "STORE_COUNTER"),
+        } and self.agent.accepts("WORLD")
+
     def propose(self, o):
+        self.feedback = None
+        if o.facts.get("counter_ready") is False:
+            return None
+        if self.world_return(o.scene):
+            return Proposal("open_daily", "f2")
+        if o.scene == self.agent.last and o.scene in self.interactions:
+            count, _ = self.interactions[o.scene]
+            rule = self.agent.rules[o.scene]
+            # One extra F only after reacquiring the SAME bright, interactive
+            # counter with a fresh pair. No clicks, purchases or claims.
+            if (
+                self.counter
+                and self.counter.action == o.scene
+                and o.facts.get("counter_ready") is True
+                and rule["operation"] == "interact"
+            ):
+                # LocalAgent already verified adjacent frames and identical facts.
+                result = self.counter.confirmed_pair(o.frame.captured_ns)
+                if result != "wait":
+                    self.feedback = self.counter.evidence()
+                if count == 1 and result == "retry":
+                    return Proposal(rule["intent"], "interact")
         if o.scene == "MONTHLY" and "WORLD" in self.agent.used and not self.late_monthly():
             return None
-        if o.scene == "F2_COMBAT":
+        if o.scene in {"F2_COMBAT", "F2_TARGETS"}:
             if self.awaiting_tab:
                 return Proposal("select_daily_tab", "click_element", (986, 180))
             return None
@@ -73,8 +112,24 @@ class Daily:
         )
 
     def sent(self, o, action, at):
+        if (
+            o.scene in {"CAFE_COUNTER", "BOX_COUNTER", "STORE_COUNTER"}
+            and action.operation == "interact"
+        ):
+            count, _ = self.interactions.get(o.scene, (0, None))
+            if count:
+                self.counter.sent(at)
+            else:
+                self.counter = ActionRetry("zzz", o.scene, at)
+            self.interactions[o.scene] = (count + 1, at)
+        else:
+            self.counter = None
+        if self.world_return(o.scene) and action.operation == "f2":
+            from types import SimpleNamespace
+
+            o = SimpleNamespace(scene="WORLD", facts={})
         self.awaiting_tab = o.scene == "WORLD"
-        if o.scene == "F2_COMBAT":
+        if o.scene in {"F2_COMBAT", "F2_TARGETS"}:
             return  # Same expected daily destinations, no second tab click.
         self.agent.advance(o)
         if o.scene == "DAILY_FULL":
@@ -151,6 +206,7 @@ class Patrol:
         self.needs_review = False
         self.unreadable = []
         self.mark_waits = []
+        self.card_closed = False
 
     def wait_mark(self, old, new):
         # A delayed highlight is not a second opportunity to submit the mark.
@@ -212,6 +268,20 @@ class Patrol:
     def propose(self, o):
         f = o.facts
         scene = o.scene.removeprefix("DISC_")
+        if scene == "CARD":
+            # Only the verified post-FINISH card popup. Never follow the
+            # neighbouring event link, dismiss a choice or acknowledge twice.
+            if (
+                o.scene == "DISC_CARD"
+                and self.phase == "STAGE"
+                and self.rounds
+                and self.slots
+                and self.index == len(self.slots)
+                and not self.item
+                and not self.card_closed
+            ):
+                return Proposal("ack_patrol_card", "click_element", (1125, 730))
+            return None
         if scene != self.phase and not (self.phase == "TRANSFER" and scene == "STAGE"):
             return None
         if scene == "DONE":
@@ -300,7 +370,9 @@ class Patrol:
 
     def sent(self, o, action, at):
         intent = action.intent
-        if intent.startswith("inspect_"):
+        if intent == "ack_patrol_card":
+            self.card_closed = True
+        elif intent.startswith("inspect_"):
             self.phase = "DETAIL"
             self.verified = None
             self.unreadable.clear()
@@ -414,6 +486,11 @@ class LocalAgent:
             return None
         if not stable(old, o, self.route):
             return None
+        if self.route == "daily" and o.scene in self.controller.interactions:
+            counter = self.controller.counter
+            if counter and counter.action == o.scene and old.frame.captured_ns < counter.next_ns:
+                # Both halves of the pair must follow the grace period.
+                return None
         try:
             if self.route == "disc" and self.controller.wait_mark(old, o):
                 return None

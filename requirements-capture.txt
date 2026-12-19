@@ -2,6 +2,8 @@
 windows-capture==2.0.1
 numpy>=1.25
 opencv-python>=4.8
+# Pin the Windows runtime verified with PyQt5 in both import orders.
+onnxruntime==1.20.1
 winrt-Windows.Media.Ocr
 winrt-Windows.Graphics.Imaging
 winrt-Windows.Globalization

@@ -1,10 +1,12 @@
 # 组件台账
 
+[动作复核](VP-IA-Retry-OCR.md)覆盖五款游戏的 19 项交互。[L3 文字行定位](L3-OCR-Replay.md)与 [OCR 后端](../visual_processing/l3_ocr.py)共享，各游戏单独解释读数。验收范围见[星铁、鸣潮](L3-Menu-Replay.md)和[另外三款游戏](L3-Menu-Three.md)。
+
 五款游戏已接入[状态自检与本地恢复](IA-Recovery.md)。[原神与异环](Field-Nodes.md)分别核对委托进度和纪念品结算。星铁复核实训、勋礼和结算，鸣潮复核任务、波片和战斗收尾，绝区零分别验收日常和清电。可选 [Terra](Terra.md) 只参与规划和超出本地预算的异常。
 
 [框架图](Framework.svg) · [接口契约](Ext-Intf.md) · [视觉处理](Visual-Processing.md) · [扩展步骤](../CONTRIBUTING.md)
 
-[分层状态机](IA-States.md)将三个游戏的任务调度与画面识别分开展示。绝区零实验执行器已接入控制接口。数据根目录由 [dataset_paths.py](../dataset_paths.py) 解析，开发机路径、回放和运行记录不进入仓库。
+[分层状态机](IA-States.md)将五款游戏的任务调度与画面识别分开展示。绝区零实验执行器已接入控制接口。数据根目录由 [dataset_paths.py](../dataset_paths.py) 解析，开发机路径、回放和运行记录不进入仓库。
 
 [开发进度](Development.md) · [状态机图集](IA-States.md) · [逐节点配置](IA-Nodes.md) · [持续观测实测](Visual-Live.md)
 

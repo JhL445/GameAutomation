@@ -196,6 +196,7 @@ class Manager:
             from . import windows as backend
         self.p = profile
         self.os = backend
+        self.on_state = None
 
     @classmethod
     def for_display(
@@ -422,6 +423,7 @@ class Manager:
         else:
             hyp = None
         stable_since = start
+        process_at = window_at = None
         while True:
             if cancel and cancel.is_set():
                 # A task that owns a direct launch still needs its PID for cleanup.
@@ -478,6 +480,10 @@ class Manager:
                             hyp_sent = True
                     time.sleep(0.5)
                     continue
+            if process_at is None:
+                process_at = time.monotonic()
+                if self.on_state:
+                    self.on_state("PROCESS_STARTED", round(process_at - start, 2))
             if watch_pending:
                 self.os.watch_display_exit(self.p, pid, target)
                 watch_pending = False
@@ -488,6 +494,10 @@ class Manager:
             snap = self._observe(pid, displays, target)
             now = time.monotonic()
             key = (snap["state"], snap.get("hwnd"), snap.get("bounds"))
+            if window_at is None and snap.get("hwnd"):
+                window_at = now
+                if self.on_state:
+                    self.on_state("WINDOW_FOUND", round(now - start, 2))
             if key != last_key:
                 last_key, stable_since = key, now
             state = snap["state"]
@@ -526,4 +536,7 @@ class Manager:
                 snap["state"] = "TIMEOUT"
                 break
             time.sleep(0.25)
-        return dict(snap, action=action, elapsed_seconds=round(now - start, 2))
+        result = dict(snap, action=action, elapsed_seconds=round(now - start, 2))
+        if self.on_state:
+            self.on_state(snap["state"], result["elapsed_seconds"])
+        return result

@@ -14,6 +14,10 @@ FIELDS = {
     "mark": 1,
     "battle_state": 1,
     "transition_hint": 3,
+    "login_prompt": 3,
+    "reward_prompt": 3,
+    "dialog": 3,
+    "pass_max": 3,
     "elements": 2,
     "activity": 2,
     "team": 2,
@@ -362,6 +366,14 @@ class Adapter:
                 result.facts["battle_state"] = "result"
             return
         await rail.extract(reader, brief=False)
+        if depth == 3:
+            for element in result.elements:
+                if result.scene == "ENTRY" and element["id"] == "enter":
+                    result.facts["login_prompt"] = element["label"]
+                elif result.scene == "REWARDS" and element["id"] == "dismiss":
+                    result.facts["reward_prompt"] = element["label"]
+            if result.scene in ("NETWORK_ERROR", "LOGIN_NETWORK_ERROR", "RELIC_BAG_FULL"):
+                result.facts["dialog"] = result.scene.lower()
         if result.scene == "DAILY_TRAINING":
             check_daily(result)
             if depth == 3 and (not names or "tasks" in names):

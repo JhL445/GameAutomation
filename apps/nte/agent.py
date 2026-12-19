@@ -99,8 +99,8 @@ class Routine:
         self.plan = plan
         self.stage = plan.key if plan else stage
 
-    def advance(self, event):
-        self.report(node=self.flow.signal(event))
+    def advance(self, event, **fields):
+        self.report(node=self.flow.signal(event), **fields)
 
     def begin_daily(self):
         # Routine starts only after the port has handed off a stable world.
@@ -112,6 +112,16 @@ class Routine:
         scene = self.port.perform(step)
         require(scene in step.after, "UNEXPECTED_" + scene)
         return scene
+
+    def battle_scene(self, scene):
+        """Report confirmed navigation immediately, before any movement or interaction."""
+        require(scene in ("VICTORY", "LOOT"), "INVALID_BATTLE_SCENE")
+        action = "navigate" if scene == "VICTORY" else "souvenir"
+        if self.flow.current == "combat":
+            self.advance("cleared", scene=scene, action=action)
+            return
+        require(self.flow.current == "seek", "INVALID_BATTLE_STATE")
+        self.report(scene=scene, action=action)
 
     def challenge(self, book="COIN", *, costs=COSTS):
         require(costs == COSTS or (book == "DOVE" and costs == (40,)), "BAD_BUDGET")
@@ -141,13 +151,20 @@ class Routine:
         entry = ROUTE["COIN"]
         spent = 0
         for batch, cost in enumerate(costs, 1):
-            self.advance("authorized")
             self.step(entry)
-            self.report(action="fight")
-            require(self.port.battle(*self.stage) == "PAY", "NO_REWARD_DIALOG")
-            # The battle port returns only after victory and souvenir interaction.
-            self.advance("cleared")
-            self.advance("prompt")
+            self.advance("authorized", action="fight", scene="FIGHT")
+            # Older replay ports expose only the final dialog.
+            watch = hasattr(self.port, "on_battle_scene")
+            if watch:
+                self.port.on_battle_scene = self.battle_scene
+            try:
+                require(self.port.battle(*self.stage) == "PAY", "NO_REWARD_DIALOG")
+            finally:
+                if watch:
+                    self.port.on_battle_scene = None
+            if self.flow.current == "combat":
+                self.advance("cleared")
+            self.advance("prompt", scene="PAY")
             reward = "DOUBLE" if cost == 80 else "SINGLE"
             expected = {"COIN": reward, "DOVE": f"DOVE{cost}", "CLOCK": "DROPS"}[book]
             scene = self.step(

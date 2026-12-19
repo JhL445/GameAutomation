@@ -3,6 +3,7 @@
 import time
 from pathlib import Path
 
+from apps.action_retry import ActionRetry
 from apps.field_routine import NotSent, Review, planned_action
 from ext_intf.reference import model_view, target_matches
 from visual_processing.inspection import emit
@@ -10,7 +11,35 @@ from visual_processing.inspection import emit
 
 def menu_pair(reader, steps, evidence, a, b, label, scope=None):
     """Read secondary cues only in the current menu, after temporal validation."""
-    facts = steps.merge(label, reader.pair(a, b))
+    raw = reader.pair(a, b)
+    # A task-row template can recur with a different score and different
+    # milestone rewards. Rebuild those facts from both current frames.
+    if (
+        evidence is not None
+        and raw.get("game") == "wuthering"
+        and raw.get("scene") == "daily"
+        and not raw.get("complete")
+        and label
+        and steps.pages[label][0] == "daily"
+        and type(raw.get("activity")) is int
+        and steps.pages[label][1].get("activity", raw["activity"]) != raw["activity"]
+    ):
+        live = evidence.pair(a, b, "daily", raw["activity"])
+        if not live or any(raw.get(k) is not None and raw[k] != v for k, v in live.items()):
+            return None
+        return {**raw, **live}
+    try:
+        facts = steps.merge(label, raw)
+    except ValueError as exc:
+        if (
+            str(exc) == "conflicting_observations"
+            and evidence is not None
+            and raw.get("game") == "wuthering"
+            and label
+            and steps.pages[label][0] == "daily"
+        ):
+            return None  # transition animation, require a fresh consistent pair
+        raise
     if label in steps.waveplate_rows:
         left, right = steps.progress(label, a), steps.progress(label, b)
         if None in (left, right) and evidence is not None:
@@ -34,6 +63,8 @@ def menu_pair(reader, steps, evidence, a, b, label, scope=None):
 
 
 class LivePort:
+    reports_field_stages = True
+
     def __init__(self, game, folder: Path, guard, assume_points=True, *, farm=False):
         from ext_intf import WindowManager, load_profile
         from scripts.run_field import GAMES, TRACES, installed
@@ -51,6 +82,10 @@ class LivePort:
         self.agent = GAMES[game]
         self.profile = load_profile(game)
         root = TRACES / game
+        if game == "genshin":
+            from scripts.check_daily import check_genshin
+
+            check_genshin(installed(self.profile), TRACES)
         self.model = self.agent.MODEL(root / "field-calibration" if game == "wuthering" else None)
         if installed(self.profile) != self.model.version:
             raise Review("version_changed")
@@ -87,13 +122,53 @@ class LivePort:
             raise Review("unsafe_window")
 
     def _observe(
-        self, cam, receipt=None, before=None, expected=None, *, scope=None, navigation=False
+        self,
+        cam,
+        receipt=None,
+        before=None,
+        expected=None,
+        *,
+        scope=None,
+        navigation=False,
+        progress=None,
+    ):
+        from visual_processing.demonstration import Trace
+
+        self.menu_failure = None
+        trace = Trace(self.path("view"), self.game, source="local", version=self.model.version)
+        context = dict(
+            trace=trace.directory.relative_to(self.folder).as_posix(),
+            expected=expected,
+            scope=scope,
+            basis_frame_id=receipt.frame_id if receipt else None,
+            basis_session=receipt.session_id if receipt else None,
+            input_pending=bool(receipt) and not navigation,
+        )
+        try:
+            return self._read_menu(
+                cam, trace, context, receipt, before, expected, scope, navigation, progress
+            )
+        except Exception as exc:
+            self.menu_failure = context.copy()
+            try:
+                trace.append(
+                    "stop",
+                    **context,
+                    code=getattr(exc, "code", type(exc).__name__),
+                    reason=str(exc) if isinstance(exc, Review) else type(exc).__name__,
+                )
+            except Exception as error:
+                self.menu_failure["trace_error"] = type(error).__name__
+            raise
+
+    def _read_menu(
+        self, cam, trace, context, receipt, before, expected, scope, navigation, progress
     ):
         from apps.recovery import Supervisor
         from ext_intf.feedback import validate_after
-        from visual_processing.demonstration import Trace
 
-        trace = Trace(self.path("view"), self.game, source="local", version=self.model.version)
+        if progress:
+            progress.segment(trace, "DAILY")
         until = time.monotonic() + 12
         uncertain_pairs = 0
         owner = vars(self).get("supervisor") or Supervisor(
@@ -107,8 +182,18 @@ class LivePort:
             gate = PairGate("genshin")
             phase = "daily.DAILY"
         window = owner.window(phase)
+        context["phase"] = phase
         previous = frame = None
         scene_hint = "UNKNOWN"
+        feedback = None
+        if receipt and expected and before is not None and not scope:
+            source_label = self.steps.identify(before.pixels)
+            if source_label and source_label != expected:
+                # Named menu routes have variable contents. Observe a stalled
+                # transition here, but never submit a second claim or hotkey.
+                feedback = ActionRetry(
+                    self.game, "observe_menu", receipt.completed_ns, session=before.session_id
+                )
 
         def escalate(trigger):
             return window.ask(
@@ -139,6 +224,14 @@ class LivePort:
                 if frame.captured_ns - receipt.completed_ns < 750_000_000:
                     continue
             trace.record(frame)
+            context.update(
+                session_id=frame.session_id,
+                frame_id=frame.frame_id,
+                scene=None,
+                previous_frame_id=None,
+            )
+            if progress:
+                progress.frame(frame)
             label = self.steps.identify(frame.pixels)
             name = self.reader.scene(frame.pixels)
             if (
@@ -151,6 +244,7 @@ class LivePort:
                 # Match the world by its stable HUD even if the background changes.
                 label = expected
             scene_hint = (label if label in ("monthly_card", "monthly_received") else name).upper()
+            context.update(scene=scene_hint, label=label)
             if self.game == "wuthering":
                 unexpected = label in ("monthly_card", "monthly_received") and label != expected
                 trigger = window.watch.check(
@@ -168,6 +262,21 @@ class LivePort:
                         previous = None
                         continue
                     break
+            if feedback and not window.attempted:
+                state = feedback.sample(
+                    frame, same=label == source_label, pending=True, waiting=name == "unknown"
+                )
+                if state in ("recheck", "exhausted"):
+                    uncertain_pairs = feedback.failures
+                    context["action_feedback"] = feedback.evidence()
+                    trace.append("action_feedback", **context)
+                    if state == "exhausted":
+                        if self.advisor and escalate("exhausted"):
+                            until = time.monotonic() + window.duration
+                            previous = None
+                            continue
+                        window.unresolved()
+                        raise Review("menu_transition_exhausted")
             if not scope and (
                 (expected and label != expected) or (not label and name == "unknown")
             ):
@@ -182,11 +291,13 @@ class LivePort:
                     and a.window.display_key == frame.window.display_key
                     and (0 < frame.captured_ns - a.captured_ns < 1_000_000_000)
                 ):
+                    context["previous_frame_id"] = a.frame_id
                     if gate:
                         import asyncio
 
                         status = asyncio.run(gate.inspect(self.processor, (a, frame)))
-                        trace.append("node", node=gate.locator.current, status=status)
+                        context.update(node=gate.locator.current, status=status)
+                        trace.append("node", **context)
                         if status in ("external_review", "blocked", "stop"):
                             raise Review("unverified_genshin_page")
                         if status != "verified":
@@ -211,6 +322,7 @@ class LivePort:
                     if not facts or (
                         expected
                         and label != expected
+                        and not (scope == "tier_popup" and facts.get("label") == "tier_popup")
                         and not (scope == "radio" and facts.get("pass_max") is True)
                     ):
                         previous = None
@@ -227,7 +339,15 @@ class LivePort:
                             raise Review("external_review_disagreement")
                         # Re-observe ambiguous counters, never retry the input.
                         # The original deadline also bounds loading or animation.
-                        if facts["scene"] == "daily" and not expected:
+                        # First establish whether the previous tier claim took
+                        # effect. Planning the next task can wait for that proof.
+                        tier_return = (
+                            self.game == "wuthering"
+                            and receipt
+                            and owner.context.get("intent") == "claim_tiers"
+                            and type(facts.get("claimed_tiers")) is int
+                        )
+                        if facts["scene"] == "daily" and not expected and not tier_return:
                             action = planned_action(
                                 self.game, facts, self.assume_points, farm=self.farm
                             )
@@ -238,7 +358,11 @@ class LivePort:
                             ):
                                 uncertain_pairs += 1
                                 trace.append(
-                                    "recheck", reason=action, attempt=uncertain_pairs, limit=3
+                                    "recheck",
+                                    reason=action,
+                                    attempt=uncertain_pairs,
+                                    limit=3,
+                                    **context,
                                 )
                                 emit(
                                     "recheck",
@@ -260,7 +384,7 @@ class LivePort:
                                     window.unresolved()
                                     raise Review("unverified_activity")
                         owner.record(phase, facts["scene"].upper())
-                        trace.append("observation", facts=facts)
+                        trace.append("observation", facts=facts, **context)
                         emit(
                             "field",
                             frame,
@@ -273,13 +397,13 @@ class LivePort:
         window.unresolved()
         raise Review("missing_page_evidence")
 
-    def start(self):
+    def start(self, *, progress=None):
         from ext_intf import FrameCapture
 
         with FrameCapture(
             self.profile, reference_1080=True, fps=3 if self.game == "genshin" else 4
         ) as cam:
-            return self._observe(cam)[0]
+            return self._observe(cam, progress=progress)[0]
 
     def training_target(self, last):
         """Leave only the independently verified pass page, then read the guide twice."""
@@ -330,7 +454,7 @@ class LivePort:
             supervisor=vars(self).get("supervisor"),
         )
 
-    def perform(self, action, before, plan, balance):
+    def perform(self, action, before, plan, balance, *, progress=None):
         self.guard()
         if self.game == "wuthering":
             from apps.wuthering import menus
@@ -353,6 +477,17 @@ class LivePort:
                 return menus.free_clear(self, before)
             if before.get("label") == "wu_tasks" and action in ("claim_activity", "claim_tiers"):
                 return menus.dynamic_claim(self, action, before)
+            if (
+                action == "open_pass"
+                and not before.get("label")
+                and before.get("scene") == "daily"
+                and before.get("complete") is True
+                and before.get("claimable") is False
+                and before.get("claimed_tiers") == 5
+                and (before.get("activity") or 0) >= 100
+            ):
+                keys, moves = self.steps.routes[action, "tier100_done"]
+                return self._menu(action, before, [None, *keys[1:]], moves)
         if action == "open_daily":
             from apps.field_route import traverse
 
@@ -370,7 +505,7 @@ class LivePort:
 
             if (plan.stage, plan.cost) != (self.agent_stage, 40):
                 raise NotSent("needs_calibration")
-            check = self.start()
+            check = self.start(progress=progress) if progress else self.start()
             if (
                 check != before
                 or planned_action(self.game, check, self.assume_points, farm=self.farm)
@@ -388,7 +523,10 @@ class LivePort:
                 cost=plan.cost,
                 multiplier=plan.multiplier,
                 guard=self.guard,
+                task_remaining=check.get("waveplate_task_remaining"),
+                read_task=self.start if self.game == "wuthering" else None,
                 supervisor=vars(self).get("supervisor"),
+                progress=progress,
             )
             if self.game == "wuthering" and vars(self).get("supervisor"):
                 self.supervisor.context.update(phase="B1.daily", intent="verify_after_payment")
@@ -437,6 +575,15 @@ class LivePort:
                     )
                     if view.get("pass_max") is True:
                         break
+                elif (
+                    self.game == "wuthering"
+                    and action == "claim_tiers"
+                    and expected.startswith("tier")
+                    and expected.endswith("_received")
+                ):
+                    # Reward contents vary. Only clear a confirmed reward overlay
+                    # after a tier receipt. Still require the target checkmarks.
+                    view, f, trace = self._observe(cam, receipt, f, expected, scope="tier_popup")
                 else:
                     view, f, trace = self._observe(cam, receipt, f, expected)
             return {"ack": action, "view": view}

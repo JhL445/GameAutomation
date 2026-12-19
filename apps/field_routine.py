@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Protocol
 
 from apps.field_policy import GAMES, select
+from apps.field_progress import ChallengeProgress, WUTHERING_NODE
 from apps.genshin import controller as commissions
 from apps.wuthering import controller as activity
 from apps.wuthering.strategy import reward_multiplier
@@ -140,6 +141,7 @@ class Routine:
         self.batches = set()
         self.echo_attempted = False
         self.free_actions = set()
+        self.challenge_progress = None
 
     def checkpoint(self):
         if self.save:
@@ -163,13 +165,26 @@ class Routine:
                 str(exc) if isinstance(exc, Review) else getattr(exc, "code", type(exc).__name__)
             )
             report["stop"] = reason
-            if report["pending"] or getattr(exc, "code", None):
+            menu_failure = getattr(port, "menu_failure", None)
+            if (
+                report["pending"]
+                or getattr(exc, "code", None)
+                or self.challenge_progress
+                or isinstance(menu_failure, dict)
+            ):
                 report["failure"] = {
                     "action": report["pending"],
                     "reason": reason,
                     "detail": str(exc)[:180],
                     "next": "verify_before_retry" if report["pending"] else "reobserve",
                 }
+                if self.challenge_progress:
+                    report["failure"].update(
+                        node=report.get("node"), **self.challenge_progress.failure()
+                    )
+                if isinstance(menu_failure, dict):
+                    report["failure"].update(menu_failure)
+                    report["failure"]["node"] = menu_failure.get("node") or report.get("node")
             report["review"].append(reason)
         supervisor = vars(port).get("supervisor") if hasattr(port, "__dict__") else None
         if supervisor:
@@ -192,6 +207,27 @@ class Routine:
             or any(t.get(k) for k in ("pending", "bag_full", "network_error"))
         ):
             raise Review("unverified_context")
+
+    def _challenge(self, port, event, flow):
+        """Only the active evidence port can drive the task during a challenge."""
+        r = self.report
+
+        def publish(row):
+            phase = row["phase"]
+            if flow:
+                if phase in {"matched", "cleared", "prompt", "settled"}:
+                    r["node"] = flow.signal(phase)
+            else:
+                r["node"] = WUTHERING_NODE[phase]
+            row["node"] = r["node"]
+            event.setdefault("checkpoints", []).append(row)
+            # The settled edge must be saved atomically with spent and pending.
+            if phase != "settled":
+                self.checkpoint()
+
+        if not flow:
+            r["node"] = "B6"
+        return ChallengeProgress(port.folder, publish)
 
     def _loop(self, port):
         r = self.report
@@ -349,9 +385,13 @@ class Routine:
                 if game == "wuthering":
                     event.update(multiplier=challenge.multiplier, unit_cost=challenge.cost)
             # A failed or interrupted action remains pending across process restarts.
+            if action == "challenge" and getattr(port, "reports_field_stages", False) is True:
+                self.challenge_progress = self._challenge(port, event, flow)
             r["pending"] = action
             self.checkpoint()
-            result = port.perform(action, s, challenge or self.plan, balance)
+            channel = self.challenge_progress
+            options = {"progress": channel} if channel else {}
+            result = port.perform(action, s, challenge or self.plan, balance, **options)
             if result.get("ack") != action:
                 raise Review("unverified_action")
             read_back = (
@@ -364,6 +404,19 @@ class Routine:
                 batch = result.get("batch")
                 end_balance = result.get("balance_after")
                 paid_from = result.get("payment_balance", balance)
+                regen = (
+                    game == "wuthering"
+                    and read_back
+                    and type(result.get("passive_recovery")) is int
+                    and result["passive_recovery"] == 1
+                    and activity.recovered_during_payment(
+                        paid_from,
+                        end_balance,
+                        challenge.payment,
+                        s.get("waveplate_task_remaining"),
+                        result.get("task_remaining_after"),
+                    )
+                )
                 if (
                     not isinstance(batch, str)
                     or not batch
@@ -389,15 +442,22 @@ class Routine:
                             game == "wuthering" and activity.payment_matches(balance, paid_from)
                         )
                     )
-                    or paid_from - end_balance != challenge.payment
+                    or (paid_from - end_balance != challenge.payment and not regen)
                 ):
                     raise Review("unverified_settlement")
                 if paid_from != balance:
                     event["payment_balance"] = paid_from
+                if regen:
+                    event.update(
+                        passive_recovery=1, task_remaining_after=result["task_remaining_after"]
+                    )
                 self.batches.add(batch)
-                # The field port returns one atomic, independently reconciled
-                # challenge. No success edge is taken before the checks above.
-                advance("matched", "cleared", "prompt", "settled")
+                if channel:
+                    channel.reconcile()
+                else:
+                    # Old atomic ports have no intermediate frame evidence.
+                    # Preserve their replay contract without inventing checkpoints.
+                    advance("matched", "cleared", "prompt", "settled")
                 r["spent"] += challenge.payment
                 event.update(batch=batch, balance_after=end_balance, combo=result.get("combo"))
                 # A verified deduction and an unreadable task are different facts.
@@ -408,7 +468,7 @@ class Routine:
                 self.checkpoint()
                 if read_back:
                     for attempt in range(3):
-                        t = port.start()
+                        t = port.start(**options)
                         self._verify_context(t)
                         if t.get("scene") != "daily":
                             raise Review("missing_daily_after_settlement")
@@ -427,6 +487,8 @@ class Routine:
                         ):
                             break
                         event["unreadable_pairs"] = attempt + 1
+                if channel and game == "wuthering":
+                    r["node"] = "B1"
                 metric = "resin_progress" if game == "genshin" else "activity"
                 if type(t.get(metric)) is int and t[metric] < s[metric]:
                     raise Review("progress_regressed")
@@ -466,6 +528,7 @@ class Routine:
                     event["artifacts"] = "preserved_for_review"
                 elif self.plan.kind == "echo":
                     event["echo"] = "game_managed"
+                self.challenge_progress = None
             elif game == "wuthering" and action in ("scan_tasks", "free_clear"):
                 if t.get("scene") != "daily" or t.get("activity") != s["activity"]:
                     raise Review("unverified_" + action)
@@ -478,7 +541,9 @@ class Routine:
             elif action in CLAIMS:
                 if game == "wuthering" and s.get("label") == "wu_tasks":
                     if action == "claim_activity":
-                        delta = {"liberation": 10, "waveplate": 60}.get(s.get("ready_task"))
+                        delta = {"liberation": 10, "waveplate": 60, "supply": 20}.get(
+                            s.get("ready_task")
+                        )
                         if not delta or t.get("activity") not in (
                             s["activity"] + delta,
                             min(100, s["activity"] + delta),

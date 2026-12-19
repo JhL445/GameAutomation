@@ -76,6 +76,37 @@ def choose(account, day, snapshot, *, external=None, history=(), bag_full=False)
     return plan(STAGE, "daily_only")
 
 
+def supervised_plan(advisor, account, day, snapshot, local, *, bag_full=False):
+    """Terra can select a validated stage, never supply prices or inputs."""
+    from ext_intf import LaunchError
+
+    options = {}
+    for key, stage in (("coin", STAGE), ("dove", DOVE), ("clock", CLOCK)):
+        candidate = asdict(Plan(account, day, local.target, *stage, "external"))
+        try:
+            options[key] = choose(account, day, snapshot, external=candidate, bag_full=bag_full)
+        except LaunchError as exc:
+            if exc.code != "PLAN_MISMATCH":
+                raise
+    answer = advisor._ask(
+        "nte",
+        "plan",
+        {
+            "day": day,
+            "version": VERSION,
+            "snapshot": snapshot,
+            "candidate": {
+                k: {field: value for field, value in asdict(v).items() if field != "account"}
+                for k, v in options.items()
+            },
+        },
+    )
+    if not answer or answer["choice"] == "defer":
+        return local
+    require(answer["choice"] in options, "PLAN_STOPPED")
+    return options[answer["choice"]]
+
+
 def grade(plan, item, batch):
     """Only newly observed unmarked S cassettes in this settlement are eligible."""
     if plan.key != CLOCK:

@@ -18,6 +18,7 @@ DEEP = {
     "DISC_TEAM",
     "DISC_RESULT",
     "DISC_DETAIL",
+    "DISC_CARD",
 }
 
 
@@ -31,6 +32,8 @@ def select(obs):
 
 
 def decide(obs):
+    if obs.scene == "LOADING":
+        return Decision("wait", "travel_loading")
     q = obs.confidence
     if (
         obs.detail == "L3"

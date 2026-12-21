@@ -84,6 +84,11 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
     previous = receipt = before = None
     focused = False
     until = time.monotonic() + timeout
+    update_gate = None
+    if game == "wuthering" and entry:
+        from apps.wuthering.update import UpdateGate
+
+        update_gate = UpdateGate(entry)
     with (
         FrameCapture(profile, reference_1080=True, fps=4) as cam,
         InputController(profile, allow_elevation=True) as ctrl,
@@ -125,6 +130,30 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
             if receipt:
                 validate_after(receipt, before, frame)
                 if frame.captured_ns - receipt.completed_ns < 750_000_000:
+                    continue
+            if update_gate and entry.sent == {"wuthering"} and w.is_foreground:
+                from apps.wuthering.update import SERVER, confirm_maintenance, maintenance_window
+                from datetime import datetime
+                from visual_processing.games.wuthering_entry import maintenance_prompt
+
+                notice = maintenance_prompt(frame.pixels)
+                if notice and maintenance_window(notice[0], datetime.now(SERVER)):
+                    if not entry.trace or not entry.owner.advisor:
+                        raise LaunchError("MAINTENANCE", "鸣潮正在维护，暂停连接")
+                    end = confirm_maintenance(cam, ctrl, entry.owner, entry.trace, owner, check)
+                    raise LaunchError("MAINTENANCE", f"公告已关闭，维护预计至 {end.isoformat()}")
+            if update_gate and not receipt and not entry.sent:
+                waiting = update_gate.check(frame, ctrl, check)
+                if waiting:
+                    previous = name = None
+                    if waiting == "extend":
+                        until = time.monotonic() + 185
+                    elif waiting == "stalled":
+                        entry.recover(frame, None, "timeout")
+                        entry.review.unresolved()
+                        raise LaunchError("ENTRY_REVIEW", "资源下载进度长时间未增长")
+                    if update_gate.active:
+                        time.sleep(0.75)
                     continue
             name = identify(frame) if entry else identify(frame.pixels)
             if (
@@ -250,7 +279,10 @@ def login(port, check):
     from scripts.run_field import TRACES
 
     model = Templates(
-        TRACES / game / "field-calibration", game, port.model.version, {game: LOGIN[game]}
+        TRACES / game / "field-calibration",
+        game,
+        getattr(port.model, "calibration_version", port.model.version),
+        {game: LOGIN[game]},
     )
     if game == "genshin":
         from visual_processing import WindowsOCR
@@ -268,6 +300,11 @@ def login(port, check):
             return "WORLD"
         if model.match(im, game, 0.83):
             return game
+        if game == "wuthering":
+            from visual_processing.games.wuthering_entry import connect
+
+            if connect(im):
+                return game
         if game == "genshin":
             if entry_prompt(im, ocr, model.templates[game]):
                 return game

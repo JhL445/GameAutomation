@@ -3,7 +3,7 @@
 from apps.action_nodes import decide as evaluate
 from apps.node_control import DETAIL
 from apps.node_control import MENU as STANDARD
-from apps.vision_triage import Decision
+from apps.vision_triage import Decision, realtime_retry
 from visual_processing.stream import VisionRequest
 
 game = "nte"
@@ -16,31 +16,26 @@ def select(o):
     scene = o.scene if o else None
     if scene == "FIGHT":
         return COMBAT
-    if scene in ("VICTORY", "LOOT"):
+    if scene == "VICTORY":
         return SEEK
-    if scene in (
-        "TOTAL",
-        "RESERVE",
-        "VIAL",
-        "COIN",
-        "DOVE",
-        "CLOCK",
-        "PAY",
-        "SINGLE",
-        "DOUBLE",
-        "DOVE40",
-        "DOVE80",
-        "DROPS",
-        "DETAIL",
-        "DAILY_DONE",
-        "PASS_DONE",
-    ):
-        return DETAIL
-    return STANDARD
+    return DETAIL
 
 
 def decide(o):
-    if o.scene == "VICTORY" and o.issues == ["marker_occluded"] and not o.confidence.reasons:
+    if (
+        o.scene == "VICTORY"
+        and (
+            o.issues == ["marker_occluded"]
+            or (
+                not o.issues
+                and not o.facts.get("marker")
+                and (not o.requested or "marker" in o.requested)
+            )
+        )
+        and not o.confidence.reasons
+    ):
+        if o.detail != "L3":
+            return realtime_retry(o, "marker_occluded", SEEK, DETAIL)
         return Decision("wait", "marker_occluded")
     return evaluate(o, select(o), STANDARD, DETAIL)
 

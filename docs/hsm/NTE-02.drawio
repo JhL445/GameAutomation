@@ -56,7 +56,7 @@
         <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="体力不足先核对备用，再核对道具库存。">
           <mxGeometry x="1010" y="127" width="340" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="daily@plan" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;每日进度与领取&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;daily  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="daily@plan" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;每日进度与领取&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;daily  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="188" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="plan" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;目标与关卡&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;plan  ·  L3 / 2&lt;/span&gt;">
@@ -98,25 +98,25 @@
         <mxCell id="tag-32" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="材料和卡带来源独立。无法核对目标就停止该方案。">
           <mxGeometry x="920" y="467" width="430" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="plan.INDEX" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;指南首页&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;plan.INDEX  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="plan.INDEX" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;指南首页&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;plan.INDEX  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="528" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="plan.TARGET" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;培养目标&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;plan.TARGET  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="plan.TARGET" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;培养目标&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;plan.TARGET  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="528" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="plan.TOTAL" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;材料需求&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;plan.TOTAL  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="528" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="plan.OLIVE" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;材料来源&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;plan.OLIVE  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="plan.OLIVE" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;材料来源&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;plan.OLIVE  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="528" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="plan.UNKNOWN_TARGET" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;目标待核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px;color:#22587B&quot;&gt;plan.UNKNOWN_TARGET  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="plan.UNKNOWN_TARGET" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;目标待核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px;color:#22587B&quot;&gt;plan.UNKNOWN_TARGET  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="682" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="entry.CLOCK" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;卡带关卡&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;entry.CLOCK  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="682" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="plan.TAPE" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;卡带来源&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;plan.TAPE  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="plan.TAPE" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;卡带来源&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;plan.TAPE  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="682" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="entry.DOVE" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;材料关卡&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;entry.DOVE  ·  L3 / 2&lt;/span&gt;">
@@ -152,22 +152,22 @@
         <mxCell id="tag-50" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="门口双帧核对四人头像。首位变化必须命中版本、阵容与副本一致的已验证连招。">
           <mxGeometry x="686" y="807" width="664" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="plan.MATERIALS" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;资源列表&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#22587B&quot;&gt;plan.MATERIALS  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="plan.MATERIALS" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;资源列表&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#22587B&quot;&gt;plan.MATERIALS  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="868" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="entry.MAP" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#885919&quot;&gt;&lt;b&gt;传送&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#885919&quot;&gt;entry.MAP  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="entry.MAP" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#885919&quot;&gt;&lt;b&gt;传送&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#885919&quot;&gt;entry.MAP  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="868" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="entry.ARRIVED" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#885919&quot;&gt;&lt;b&gt;靠近入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#885919&quot;&gt;entry.ARRIVED  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="entry.ARRIVED" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#885919&quot;&gt;&lt;b&gt;靠近入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#885919&quot;&gt;entry.ARRIVED  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="868" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="entry.DOOR" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;交互入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;entry.DOOR  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="entry.DOOR" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;交互入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;entry.DOOR  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="868" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="entry.COIN" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;资源关卡&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;entry.COIN  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="1022" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="entry.BOOK" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;副本列表&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;entry.BOOK  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="entry.BOOK" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;副本列表&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;entry.BOOK  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="1022" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="edge-57" edge="1" parent="1" source="plan.MATERIALS" target="entry.MAP" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
@@ -203,7 +203,7 @@
         <mxCell id="supply.VIAL" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;体力道具&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;supply.VIAL  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="1208" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="supply.RESTORED" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;补充待对账&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#22587B&quot;&gt;supply.RESTORED  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="supply.RESTORED" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;补充待对账&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:14px;color:#22587B&quot;&gt;supply.RESTORED  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="1362" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="entry.DOVE@return" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;材料关卡&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;entry.DOVE  ·  L3 / 2&lt;/span&gt;">

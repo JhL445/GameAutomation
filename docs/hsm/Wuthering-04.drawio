@@ -56,7 +56,7 @@
         <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="校准失败则暂停，不在未知队伍上试发操作。">
           <mxGeometry x="974" y="127" width="376" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="team" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;&lt;b&gt;核实实际出战顺序、版本和关卡&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;team  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="team" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;&lt;b&gt;核实实际出战顺序、版本和关卡&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;team  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="188" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="C1" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;查询已验证连招&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;C1  ·  事件&lt;/span&gt;">
@@ -122,7 +122,7 @@
         <mxCell id="tag-40" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="声骸形态结束可回到战斗。通关后停止连招，已有领取提示时可直接交互。">
           <mxGeometry x="740" y="467" width="610" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="team.party" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;出战编队&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;team.party  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="team.party" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;出战编队&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;team.party  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="528" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="C2.ready" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#885919&quot;&gt;&lt;b&gt;场内准备和接近起点&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#885919&quot;&gt;C2.ready  ·  L1 / 10&lt;/span&gt;">
@@ -134,7 +134,7 @@
         <mxCell id="C4.fight" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#166755&quot;&gt;&lt;b&gt;计时器和出战位有效&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#166755&quot;&gt;C4.fight  ·  L1 / 24&lt;/span&gt;">
           <mxGeometry x="1103" y="528" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="C4.interact" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;通关且有领取提示&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C4.interact  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="C4.interact" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;通关且有领取提示&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C4.interact  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="682" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="C4.seek" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#166755&quot;&gt;&lt;b&gt;通关且有宝箱方向&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#166755&quot;&gt;C4.seek  ·  L1 / 10&lt;/span&gt;">

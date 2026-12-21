@@ -59,7 +59,7 @@
         <mxCell id="A1" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;当日奖励记录&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;A1  ·  事件&lt;/span&gt;">
           <mxGeometry x="47" y="188" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="A2" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;并行启动游戏与养成规划&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;A2  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="A2" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;并行启动游戏与养成规划&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;A2  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="188" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="B1@out" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#EDF2F5;strokeColor=#405368;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#405368&quot;&gt;&lt;b&gt;活跃五档后查电台&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#405368&quot;&gt;B1  ·  L3 / 2&lt;/span&gt;">
@@ -116,19 +116,19 @@
         <mxCell id="tag-38" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="连续 3 秒世界 HUD 可通过。点过日赠后必须核对结果，禁止重复领取。">
           <mxGeometry x="736" y="621" width="614" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="A2.entry" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;登录入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.entry  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="A2.entry" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;登录入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.entry  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="682" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="A2.monthly" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;检查月相观测卡&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.monthly  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="A2.monthly" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;检查月相观测卡&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.monthly  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="682" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="A2.gift" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;日赠结果&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.gift  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="A2.gift" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;日赠结果&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.gift  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="682" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="A2.world" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;入场后大世界&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.world  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="A2.world" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;入场后大世界&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.world  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="682" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="A2.world@skip" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;入场后大世界&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.world  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="A2.world@skip" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;入场后大世界&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.world  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="836" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="edge-44" edge="1" parent="1" source="A2.entry" target="A2.monthly" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">

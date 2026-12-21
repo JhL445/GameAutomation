@@ -382,8 +382,13 @@ class RecoverySession:
         task.snapshot.setdefault("external_reviews", []).append(
             dict(result, trigger=trigger, phase=task.phase, attempts=attempts)
         )
+        tag = (
+            "CLAUDE_DECISION"
+            if getattr(recheck.advisor, "provider_name", None) == "Claude"
+            else "TERRA_DECISION"
+        )
         note(
-            "TERRA_DECISION",
+            tag,
             obs,
             choice=choice,
             scene=result["scene"],

@@ -1110,9 +1110,12 @@ def zzz():
     )
     m.section(
         "未读全的新盘",
-        "仅限未标记的新盘。已发出的标记必须核实结果，不能走保留分支。",
-        ["detail@unread result@held stage@meter"],
-        ["detail@unread result@held:保留原样 stage@meter:核对余额"],
+        "仅保留未改动的新盘。回到同一结算页，核对掉落、扣电和剩余场次。未决标记不能再战。",
+        ["detail@unread result@held stage@meter", "- opening@continue -"],
+        [
+            "detail@unread result@held:保留原样 stage@meter:不足一场",
+            "result@held opening@continue:足额再战",
+        ],
         visual=True,
         prefix="disc.",
     )

@@ -1,6 +1,8 @@
 # 本地 IA 分层状态机
 
-**本轮新增分支**　[星铁混合结算](hsm/StarRail-05.svg) · [鸣潮休播返回](hsm/Wuthering-02.svg) · [绝区零盘片保留](hsm/ZZZ-03.svg) · [原神手册缺口](hsm/Genshin-01.svg) · [异环续战与收尾](hsm/NTE-03.svg)。各图的验证范围见[五款游戏复盘](Five-Game-Review-2026-12-21.md)。
+五款游戏的菜单、加载和结算默认 L3 / 2 FPS。实时战斗与移动先用 L1，按需复查。参见[实时追踪](Visual-Stream.md#tracking)与[异常优先级](Ext-Agent-Handbook.md)。
+
+**已有分支**　[星铁混合结算](hsm/StarRail-05.svg) · [鸣潮休播返回](hsm/Wuthering-02.svg) · [绝区零盘片保留](hsm/ZZZ-03.svg) · [原神手册缺口](hsm/Genshin-01.svg) · [异环续战与收尾](hsm/NTE-03.svg)。各图的验证范围见[五款游戏复盘](Five-Game-Review-2026-12-21.md)。
 
 [五款游戏的外部复核](Ext-Agent-Context.md)从当前状态机提取节点和出口。[本次调整](Daily-Recovery.md)涉及绝区零的[免费日常](hsm/ZZZ-01.svg)和[驱动盘](hsm/ZZZ-03.svg)，以及鸣潮的[每日](hsm/Wuthering-02.svg)、[选本](hsm/Wuthering-03.svg)和[结算](hsm/Wuthering-05.svg)。
 
@@ -84,7 +86,7 @@
 
 ## 鸣潮
 
-01 启动时并行规划。02 先查签到和活跃，必要时补免费任务。03 在首次需要消耗波片时选本。04 和 05 在 C4 内交接，战斗 L1 / 24 FPS，寻箱 L1 / 10 FPS，出现交互提示后 L2 / 3 FPS，费用核实 L3 / 2 FPS。结算后回查活跃，达标后核对电台、返回大世界并复读培养页。声骸由游戏管理。无音区暂未开放自动消耗。
+01 启动时并行规划。02 先查签到和活跃，必要时补免费任务。03 在首次需要消耗波片时选本。04 和 05 在 C4 内交接，战斗 L1 / 24 FPS，寻箱 L1 / 10 FPS，出现交互提示后切回 L3 / 2 FPS，并核实费用。结算后回查活跃，达标后核对电台、返回大世界并复读培养页。声骸由游戏管理。无音区暂未开放自动消耗。
 
 [放大 SVG](hsm/Wuthering-00.svg) · [PNG](hsm/Wuthering-00.png) · [编辑 draw.io](hsm/Wuthering-00.drawio) · [节点表](IA-Nodes.md#鸣潮) · [原任务流程](Wuthering-Control-Flow.md)
 
@@ -232,7 +234,7 @@
 
 [放大 SVG](StarRail-IA-States.svg) · [编辑 draw.io](StarRail-IA-States.drawio) · [任务分支](StarRail-Control-Flow.md) · [全部节点](IA-Nodes.md#星铁)
 
-`C1.team` 和 `C4.team` 都是编队页，前者待选好友，后者需要确认支援已经就位。开战后以 L1、2 FPS 等待结果，进入 `C5.result` 再读掉落。复核新遗器回到结算页时，历史位置帮助 IA 区分首次进入和已处理。
+`C1.team` 和 `C4.team` 都是编队页，前者待选好友，后者需要确认支援已经就位。开战后以 L3、2 FPS 等待结果，进入 `C5.result` 再读掉落。复核新遗器回到结算页时，历史位置帮助 IA 区分首次进入和已处理。
 
 ![星铁从登录、好友替换到遗器复核的画面状态机](StarRail-IA-States.png)
 

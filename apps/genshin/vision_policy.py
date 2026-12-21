@@ -3,7 +3,7 @@
 from apps.action_nodes import decide as evaluate
 from apps.node_control import DETAIL
 from apps.node_control import MENU as STANDARD
-from apps.vision_triage import Decision
+from apps.vision_triage import Decision, realtime_retry
 from visual_processing.stream import VisionRequest
 
 game = "genshin"
@@ -16,15 +16,23 @@ def select(o):
     scene = o.scene if o else None
     if scene == "FIGHT":
         return COMBAT
-    if scene in ("SEEK", "TREE", "CLEAR"):
+    if scene in ("SEEK", "CLEAR"):
         return SEEK
-    if scene in ("DAILY", "RESIN", "LOOT", "ARTIFACT", "LIST", "LEVEL", "PASS"):
-        return DETAIL
-    return STANDARD
+    return DETAIL
 
 
 def decide(o):
     decision = evaluate(o, select(o), STANDARD, DETAIL)
+    if (
+        decision.kind == "accept"
+        and o.scene == "SEEK"
+        and o.detail != "L3"
+        and o.facts.get("tree_x") is None
+        and (not o.requested or "tree_x" in o.requested)
+    ):
+        # At L3 a confirmed clear with no trunk still permits a bounded
+        # camera scan. It never supplies a walking target.
+        return realtime_retry(o, "tree_unobserved", SEEK, DETAIL)
     if decision.kind == "accept" and not o.requested:
         if o.scene == "DAILY" and type(o.facts.get("commission_rewards")) is not int:
             return Decision("review", "commission_counter_missing")

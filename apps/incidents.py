@@ -10,6 +10,7 @@ TITLES = {
     "loading": "加载未确认",
     "download": "资源下载失败",
     "update": "版本更新待处理",
+    "maintenance": "停机维护",
     "conflict": "状态冲突",
     "unknown": "画面未确认",
     "exhausted": "本地重试耗尽",

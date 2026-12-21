@@ -1,5 +1,7 @@
 # 各游戏本地控制与异常复盘
 
+系统界面先用 L3 核实节点和目标。实时追踪由[各游戏策略](Visual-Stream.md#tracking)控制升档和返回时机。超出本地恢复范围时按[实机手册](Ext-Agent-Handbook.md)交给本轮唯一的 Ext Agent。启用 [Claude Code](Claude-Control.md) 后仍由本地 IA 检查证据、执行动作和核对结果。
+
 [五款游戏复盘](Five-Game-Review-2026-12-21.md)对照成功出口和仍需保留现场的分支。
 
 [本轮每日恢复](Daily-Recovery.md)区分可重试的导航和未决业务操作。需要[外部 Agent](Ext-Agent-Context.md)时只交付本游戏的节点、证据和可用出口。本地执行器记录证据，外部 Agent 汇总结果，设计者负责事后复盘。

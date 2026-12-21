@@ -68,10 +68,10 @@
         <mxCell id="drops" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;复核本批新卡带&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;drops  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="188" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="daily@paid" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;每日进度与领取&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;daily  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="daily@paid" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;每日进度与领取&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;daily  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="342" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="daily@items" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;每日进度与领取&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;daily  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="daily@items" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;每日进度与领取&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;daily  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="342" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="edge-25" edge="1" parent="1" source="combat@in" target="seek" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
@@ -107,7 +107,7 @@
         <mxCell id="seek.VICTORY" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#166755&quot;&gt;&lt;b&gt;通关与方向标&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#166755&quot;&gt;seek.VICTORY  ·  L1 / 6&lt;/span&gt;">
           <mxGeometry x="399" y="528" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="seek.LOOT" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;纪念品交互&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;seek.LOOT  ·  L1 / 6&lt;/span&gt;">
+        <mxCell id="seek.LOOT" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;纪念品交互&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;seek.LOOT  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="528" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="pay.PAY" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;核对领取倍率&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;pay.PAY  ·  L3 / 2&lt;/span&gt;">
@@ -188,10 +188,10 @@
         <mxCell id="pay.DOUBLE@ok" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;资源双倍&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;pay.DOUBLE  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="1208" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="world.WORLD@back" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#885919&quot;&gt;&lt;b&gt;世界界面&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#885919&quot;&gt;world.WORLD  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="world.WORLD@back" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#885919&quot;&gt;&lt;b&gt;世界界面&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#885919&quot;&gt;world.WORLD  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="1208" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="daily.PASS@check" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;赏令入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;daily.PASS  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="daily.PASS@check" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;赏令入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;daily.PASS  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="1208" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="pay.SINGLE@ok" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;资源单倍&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;pay.SINGLE  ·  L3 / 2&lt;/span&gt;">

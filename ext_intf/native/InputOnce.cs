@@ -323,7 +323,8 @@ static class InputOnce {
                 if (path.EndsWith(@"\Neverness To Everness\NTELauncher\NTEGame.exe",StringComparison.OrdinalIgnoreCase)) {
                     if (windowClass!="Qt51517QWindowOwnDC" || !((width==2240 && height==1260) || (width==1280 && height==720))) return 20;
                     if (!focus && (a[0]!="click" || x<width*.855 || x>width*.91 || y<height*.865 || y>height*.90)) return 20;
-                } else if (path.EndsWith(@"\Wuthering Waves\3.1.0.1\launcher_main.exe",StringComparison.OrdinalIgnoreCase)) {
+                } else if (path.EndsWith(@"\Wuthering Waves\3.1.0.1\launcher_main.exe",StringComparison.OrdinalIgnoreCase)
+                        || path.EndsWith(@"\Wuthering Waves\3.2.0.2\launcher_main.exe",StringComparison.OrdinalIgnoreCase)) {
                     if (a[0]!="click" || !windowClass.StartsWith("HwndWrapper[launcher_main;;",StringComparison.Ordinal)
                         || width!=2289 || height!=1372 || x<1900 || x>2040 || y<1200 || y>1235) return 20;
                 } else if (path.EndsWith(@"\Zenless Zone Zero\HYP.exe", StringComparison.OrdinalIgnoreCase)) {

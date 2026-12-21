@@ -171,7 +171,7 @@ VIEWS = screens(
             FIGHT,
         ),
         "seek.VICTORY": ("通关与方向标", policy.SEEK, "LOOT", CONTINUOUS, MARKER),
-        "seek.LOOT": ("纪念品交互", policy.SEEK, "PAY", EVENT, VERIFY),
+        "seek.LOOT": ("纪念品交互", DETAIL, "PAY", EVENT, VERIFY),
         "pay.PAY": (
             "核对领取倍率",
             DETAIL,

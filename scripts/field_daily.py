@@ -397,6 +397,7 @@ def main(argv=None):
     )
     cli.add_argument("--terra-session", help="常驻 Terra 会话 ID")
     cli.add_argument("--terra", action="store_true", help="鸣潮规划和复核，原神仅复核异常")
+    cli.add_argument("--claude", action="store_true", help="由 Claude 复核异常及规划鸣潮养成")
     cli.add_argument("--local-only", action="store_true", help="鸣潮只使用本地历史和默认策略")
     cli.add_argument("--account", help="本机账号别名")
     cli.add_argument("--day", help="服务器游戏日 YYYY-MM-DD")
@@ -406,8 +407,10 @@ def main(argv=None):
     args = cli.parse_args(argv)
     if args.terra_session and not args.terra:
         cli.error("--terra-session 需要 --terra")
-    if args.terra and (not args.execute or args.local_only):
-        cli.error("--terra 仅用于正式每日，不与 --local-only 并用")
+    if args.claude and args.terra:
+        cli.error("Claude 与 Terra 不能同时接管")
+    if (args.terra or args.claude) and (not args.execute or args.local_only):
+        cli.error("外部监督仅用于正式每日，不与 --local-only 并用")
     if args.execute:
         limit = 120 if args.game == "genshin" else 240
         if (
@@ -420,10 +423,12 @@ def main(argv=None):
         ):
             cli.error(f"实机需要 --account --day --utc-offset --budget (0..{limit})")
         try:
-            if args.terra:
-                from apps.terra import Terra
+            if args.terra or args.claude:
+                from apps.terra import live_advisor
 
-                args.advisor = Terra.configured("live", game=args.game, session=args.terra_session)
+                args.advisor = live_advisor(
+                    args.game, claude=args.claude, session=args.terra_session
+                )
             report = live(args, provider=getattr(args, "advisor", None))
         except Exception as exc:  # noqa: BLE001 - CLI boundary, never replay a failed command
             reason = (

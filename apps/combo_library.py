@@ -78,6 +78,12 @@ CATALOG = (
         "live-verified",
     ),
     Combo(
+        "wuthering.ash.vi.main.400",
+        Battle("wuthering", "4.0.0", "余烬终课", "VI/90", ASH_TEAM, 1, "main"),
+        moves.ASH_VI[10:] + moves.ASH_VI[:10],
+        "3.8 baseline, requires live stage, party and opener checks",
+    ),
+    Combo(
         "wuthering.ash.vi.main",
         Battle("wuthering", "3.8.0", "余烬终课", "VI/90", ASH_TEAM, 1, "main"),
         moves.ASH_VI[10:] + moves.ASH_VI[:10],

@@ -661,7 +661,10 @@ async def run_task(
                 if choice == "restart":
                     return Step("RESTART_REQUESTED", reason=recheck.result["reason"])
                 if choice in ("abort", "escalate"):
-                    return task.stop(f"Terra {choice} · " + recheck.result.get("reason", ""))
+                    return task.stop(
+                        f"{getattr(advisor, 'provider_name', 'Terra')} {choice} · "
+                        + recheck.result.get("reason", "")
+                    )
             raise LaunchError(
                 "UNVERIFIED", f"{trigger_reason} · 未见连续两帧一致的新状态，停止输入。"
             )

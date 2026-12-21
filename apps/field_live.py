@@ -101,11 +101,20 @@ class LivePort:
             from scripts.check_daily import check_genshin
 
             check_genshin(installed(self.profile), TRACES)
-        self.model = self.agent.MODEL(root / "field-calibration" if game == "wuthering" else None)
+        options = {}
+        if game == "wuthering":
+            from apps.wuthering.strategy import VERSION
+
+            options["client_version"] = VERSION
+        self.model = self.agent.MODEL(
+            root / "field-calibration" if game == "wuthering" else None, **options
+        )
         if installed(self.profile) != self.model.version:
             raise Review("version_changed")
         self.reader = FieldTasks(self.model)
-        self.steps = Steps(root, game, self.model.version)
+        self.steps = Steps(
+            root, game, getattr(self.model, "calibration_version", self.model.version)
+        )
         if game == "genshin":
             from visual_processing.processor import VisualProcessor
 

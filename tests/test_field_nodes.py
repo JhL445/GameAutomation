@@ -54,7 +54,7 @@ class FieldNodes(TestCase):
         for game, fps in (("genshin", 24), ("nte", 20)):
             p = profile(game)
             self.assertEqual(p.policy.select(picture(game, "FIGHT", 1)).fps, fps)
-            self.assertEqual(p.policy.select(picture(game, "WORLD", 2)).level, "L2")
+            self.assertEqual(p.policy.select(picture(game, "WORLD", 2)).level, "L3")
             o = picture(game, "RESIN" if game == "genshin" else "PAY", 3)
             o.detail = "L1"
             self.assertEqual(p.policy.decide(o).request.level, "L3")

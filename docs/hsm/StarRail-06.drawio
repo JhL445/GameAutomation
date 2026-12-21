@@ -56,10 +56,10 @@
         <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="连续冲突或超时交外部复核。恢复需新证据，重启受实例身份和预算限制。">
           <mxGeometry x="740" y="127" width="610" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="D1" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;状态自检与外部复核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D1  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="D1" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;状态自检与外部复核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D1  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="188" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="D2" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:19px;color:#A43E42&quot;&gt;&lt;b&gt;本轮自启实例至多重启三次&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D2  ·  L1 / 2&lt;/span&gt;">
+        <mxCell id="D2" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:19px;color:#A43E42&quot;&gt;&lt;b&gt;本轮自启实例至多重启三次&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D2  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="188" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="D3" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;重新核对进度和预算&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D3  ·  L3 / 2&lt;/span&gt;">
@@ -137,7 +137,7 @@
         <mxCell id="tag-45" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="D7 和 D8 分开记录正常结束与异常退出。">
           <mxGeometry x="982" y="621" width="368" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="D4" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;背包满&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D4  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="D4" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;背包满&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D4  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="682" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="D5" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;提醒清理并停止消耗&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D5  ·  事件&lt;/span&gt;">
@@ -182,13 +182,13 @@
         <mxCell id="tag-60" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="异常建议不能代替游戏回执。未决领取、扣费或标记时只保留现场并报告。">
           <mxGeometry x="740" y="961" width="610" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="D1.network" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;网络错误&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D1.network  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="D1.network" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;网络错误&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D1.network  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="1022" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="A2.entry" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;登录入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.entry  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="A2.entry" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;登录入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.entry  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="1022" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="D4.full" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;遗器背包已满&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D4.full  ·  L2 / 3&lt;/span&gt;">
+        <mxCell id="D4.full" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;遗器背包已满&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D4.full  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="1022" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="edge-64" edge="1" parent="1" source="D1.network" target="A2.entry" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">

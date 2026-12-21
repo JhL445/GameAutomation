@@ -61,7 +61,7 @@ def play(
     if profile.game != vision.game or not 1 <= len(steps) <= 48 or not 0 < timeout <= 75:
         raise ValueError("unreviewed experiment")
     if (
-        combo.id == "wuthering.ash.vi.main"
+        combo.id in ("wuthering.ash.vi.main", "wuthering.ash.vi.main.400")
         and start
         and not resume_finisher
         and resume_slot is None

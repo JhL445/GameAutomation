@@ -197,7 +197,9 @@ def run_one(
         "game": p.game,
         "stage": stage,
         "difficulty": difficulty,
-        "opener": 1 if result.get("combo") == "wuthering.ash.vi.main" else opener,
+        "opener": 1
+        if result.get("combo") in ("wuthering.ash.vi.main", "wuthering.ash.vi.main.400")
+        else opener,
         "currency": currency,
         "clear": True,
         "settled": True,

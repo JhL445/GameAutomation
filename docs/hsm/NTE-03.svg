@@ -41,12 +41,12 @@
   <g id="daily@paid">
     <rect x="751" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="876.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">每日进度与领取</text>
-    <text x="876.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">daily  ·  L2 / 3</text>
+    <text x="876.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">daily  ·  L3 / 2</text>
   </g>
   <g id="daily@items">
     <rect x="1103" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="1228.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">每日进度与领取</text>
-    <text x="1228.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">daily  ·  L2 / 3</text>
+    <text x="1228.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">daily  ·  L3 / 2</text>
   </g>
   <polyline points="297.0,231.0 399.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="399.0,231.0 386.0,237.0 386.0,225.0" fill="#48647A" />
@@ -75,7 +75,7 @@
   <g id="seek.LOOT">
     <rect x="751" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="876.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">纪念品交互</text>
-    <text x="876.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">seek.LOOT  ·  L1 / 6</text>
+    <text x="876.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">seek.LOOT  ·  L3 / 2</text>
   </g>
   <g id="pay.PAY">
     <rect x="1103" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -159,12 +159,12 @@
   <g id="world.WORLD@back">
     <rect x="751" y="1208" width="250" height="86" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
     <text x="876.0" y="1246.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界界面</text>
-    <text x="876.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">world.WORLD  ·  L2 / 3</text>
+    <text x="876.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">world.WORLD  ·  L3 / 2</text>
   </g>
   <g id="daily.PASS@check">
     <rect x="1103" y="1208" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="1228.0" y="1246.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">赏令入口</text>
-    <text x="1228.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.PASS  ·  L2 / 3</text>
+    <text x="1228.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.PASS  ·  L3 / 2</text>
   </g>
   <g id="pay.SINGLE@ok">
     <rect x="751" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />

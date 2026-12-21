@@ -1,18 +1,18 @@
 """WuWa IA cadence. Only battle state and reward navigation need fast updates."""
 
-from apps.vision_triage import Decision, partial, upgrade
+from apps.node_control import DETAIL
+from apps.vision_triage import Decision, partial, realtime_retry, upgrade
 from visual_processing.stream import VisionRequest
 
 game = "wuthering"
 limit = 30
-STANDARD = VisionRequest("L2", 3)
+STANDARD = DETAIL
 COMBAT = VisionRequest("L1", 24)
 SEEK = VisionRequest("L1", 10)
-DETAIL = VisionRequest("L3", 2)
 
 
-DAILY_PROGRESS = VisionRequest("L2", 3, ("activity",))
-REWARD_COST = VisionRequest("L2", 3, ("reward_options", "waveplate"))
+DAILY_PROGRESS = VisionRequest("L3", 2, ("activity",))
+REWARD_COST = VisionRequest("L3", 2, ("reward_options", "waveplate"))
 
 
 def _local(obs):
@@ -47,8 +47,19 @@ def decide(obs):
     if local:
         return local
     weak = [k for k, v in q.fields.items() if v == "low"]
+    fast = select(obs)
+    if (
+        obs.scene == "CLEAR"
+        and fast == SEEK
+        and not obs.objects
+        and not (q.reasons or obs.issues)
+        and (not obs.requested or "objects" in obs.requested)
+    ):
+        return realtime_retry(obs, "marker_unobserved", SEEK, DETAIL)
     if q.reasons or q.scene in ("low", "unknown") or obs.issues or weak:
         reason = (q.reasons or obs.issues or weak or ["weak_scene"])[0]
+        if fast.level == "L1" or obs.scene == "UNKNOWN":
+            return realtime_retry(obs, reason, fast if fast.level == "L1" else SEEK, DETAIL)
         if obs.detail == "L1":
             return upgrade(obs, reason, STANDARD)
         if obs.detail == "L2":
@@ -62,6 +73,8 @@ def decide(obs):
         and (not obs.requested or "target" in obs.requested)
     ):
         return upgrade(obs, "read_materials", DETAIL)
+    if obs.detail < fast.level:
+        return upgrade(obs, "verify_page", DETAIL)
     return Decision("accept", "local_evidence")
 
 
@@ -70,7 +83,9 @@ def select(obs):
         return STANDARD
     if obs.scene in ("START", "FIGHT", "ECHO"):
         return COMBAT
-    if obs.scene == "CLEAR":
+    if obs.scene == "READY" or (
+        obs.scene == "CLEAR" and obs.facts.get("interaction_prompt") is False
+    ):
         return SEEK
     if obs.scene in ("DAILY", "REWARD_CONFIRM", "TRAINING_TARGET"):
         return DETAIL

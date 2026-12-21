@@ -1263,6 +1263,9 @@ def main(argv=None, *, cancel=None, provider=None):
     )
     parser.add_argument("--terra", action="store_true", help="由本机指定的 Terra 会话规划和复核")
     parser.add_argument(
+        "--claude", action="store_true", help="使用本机绑定的 Claude 会话规划和复核"
+    )
+    parser.add_argument(
         "--local-only", action="store_true", help="忽略外部方案，按成功历史与本地默认选本"
     )
     parser.add_argument("--account", default="starrail", help="本地账号别名，切换账号时应更换")
@@ -1351,7 +1354,7 @@ def main(argv=None, *, cancel=None, provider=None):
         or not args.record
         or args.trial
         or args.resume_echo
-        or not args.terra_session
+        or not (args.terra_session or args.claude)
         or args.launch
         or args.launch_if_needed
         or args.resume_supply
@@ -1363,7 +1366,7 @@ def main(argv=None, *, cancel=None, provider=None):
     if args.echo_source and not args.resume_echo:
         parser.error("--echo-source 仅适用于 --resume-echo")
     if args.resume_echo and (
-        not args.terra_session
+        not (args.terra_session or args.claude)
         or args.launch
         or args.launch_if_needed
         or args.resume_supply
@@ -1374,7 +1377,9 @@ def main(argv=None, *, cancel=None, provider=None):
         parser.error("--resume-echo 只用于原实例的受监督正式每日")
     if args.terra_session and not args.terra:
         parser.error("--terra-session 需要 --terra")
-    if args.terra:
+    if args.claude and args.terra:
+        parser.error("Claude 与 Terra 不能同时接管")
+    if args.terra or args.claude:
         if (
             not args.execute
             or provider
@@ -1385,12 +1390,12 @@ def main(argv=None, *, cancel=None, provider=None):
             or args.refresh_build
             or args.resume_battle
         ):
-            parser.error("--terra 仅用于普通每日，不与其他策略来源并用")
-        from apps.terra import Terra
+            parser.error("外部监督仅用于普通每日，不与其他策略来源并用")
+        from apps.terra import live_advisor
 
         args.record = True
-        args.advisor = provider = Terra.configured(
-            "live", game="starrail", cancel=cancel, session=args.terra_session
+        args.advisor = provider = live_advisor(
+            "starrail", claude=args.claude, cancel=cancel, session=args.terra_session
         )
     if (args.launch or args.launch_if_needed or args.launcher_run) and not args.execute:
         parser.error("启动游戏或连接 Launcher 需要 --execute")
@@ -1474,7 +1479,7 @@ def prepare(args, root=ROOT, clock=None, provider=None, *, version=None):
     if (
         full
         and getattr(args, "implicit_budget", False)
-        and getattr(args, "terra_session", None)
+        and (getattr(args, "terra_session", None) or getattr(args, "claude", False))
         and task.day.weekday() == 0
         and not args.strategy
         and not args.local_only
@@ -1916,7 +1921,8 @@ def run_session(args, task, profile, manager):
                 break
             check_stop()
             requested = done.intent == "RESTART_REQUESTED"
-            task.event("TERRA_RESTART" if requested else "NETWORK_ERROR", done.reason)
+            restart_event = "CLAUDE_RESTART" if getattr(args, "claude", False) else "TERRA_RESTART"
+            task.event(restart_event if requested else "NETWORK_ERROR", done.reason)
             if inspection.enabled() and not requested:
                 raise LaunchError("NETWORK_FAILURE", done.reason)
             if not owned:

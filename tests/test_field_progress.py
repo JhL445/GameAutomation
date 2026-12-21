@@ -197,6 +197,7 @@ class LiveWiring(TestCase):
                 model.resin.return_value = model.payment.return_value = 160
                 model.target.return_value = {"verified": True}
                 window = SimpleNamespace(
+                    game=game,
                     pid=1,
                     hwnd=2,
                     process_started=3,
@@ -237,6 +238,21 @@ class LiveWiring(TestCase):
                         replace(module + "." + key)
                 replace("cv2.setNumThreads")
                 replace("apps.field_match.ready", return_value=True)
+                # The live seek route now reads a VP observation before steering.
+                # Exercise both levels and both exposures, replacing pixels only.
+                from visual_processing.levels import Perception
+
+                reads = []
+
+                async def prompt(f, *, level, requested):
+                    reads.append((f.frame_id, level))
+                    scene = "TREE" if f.window.game == "genshin" else "CLEAR"
+                    o = Perception(f, scene=scene, detail=level, requested=requested)
+                    o.facts["interaction_prompt"] = True
+                    o.confidence.finish(o)
+                    return o
+
+                replace("apps.field_tracking.VisualProcessor").return_value.process = prompt
                 replace("apps.field_route.time.sleep")
                 replace("apps.field_single.Counter")
                 replace("visual_processing.games.resource.Counter")
@@ -281,6 +297,8 @@ class LiveWiring(TestCase):
                     progress=progress,
                 )
                 self.assertTrue(result["settled"])
+                self.assertEqual([level for _, level in reads], ["L1", "L3"] * 2)
+                self.assertEqual(len({n for n, _ in reads}), 2)
                 self.assertEqual(
                     [r["phase"] for r in updates],
                     [

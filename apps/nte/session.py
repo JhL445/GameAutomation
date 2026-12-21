@@ -317,8 +317,10 @@ class Session:
                     evidence.reject("unrecognized_scene")
                 prev = None
                 continue
-            if name == "VICTORY":
+            if name == "VICTORY" and not self.gate:
                 # Brief occlusion by the moving party and camera easing are common.
+                # A VP-backed session instead passes missing markers to the
+                # paired reader. Filtering them here would suppress L2 recovery.
                 # Keep sampling before committing a pair to the navigation trace.
                 if victory_since is None:
                     victory_since = time.monotonic()
@@ -352,7 +354,12 @@ class Session:
                     import asyncio
 
                     status = asyncio.run(
-                        self.gate.inspect(self.processor, pair, record=evidence.assessed)
+                        self.gate.inspect(
+                            self.processor,
+                            pair,
+                            record=evidence.assessed,
+                            request=self.gate.policy.SEEK if name == "VICTORY" else None,
+                        )
                     )
                     evidence.status = status
                     if status != "verified":
@@ -370,6 +377,7 @@ class Session:
                             "node",
                             node=self.gate.locator.current,
                             level=self.gate.last.detail,
+                            levels=[p["levels"] for p in evidence.vp],
                             status=status,
                             session_id=f.session_id,
                             frame_id=f.frame_id,

@@ -28,12 +28,12 @@ def example(game="starrail", scene="UNKNOWN", level="L1"):
 class Decisions(TestCase):
     def test_same_frame_fallback_stops_on_resolved(self):
         fast = example()
-        normal = example(scene="LOGIN_NETWORK_ERROR", level="L2")
+        normal = example(scene="LOGIN_NETWORK_ERROR", level="L3")
         model = AsyncMock()
         model.process.side_effect = [fast, normal]
         case = asyncio.run(assess_frame(model, rail, fast.frame, start=rail.WAIT))
         self.assertEqual(case.decision.kind, "accept")
-        self.assertEqual([s["level"] for s in case.steps], ["L1", "L2"])
+        self.assertEqual([s["level"] for s in case.steps], ["L1", "L3"])
         self.assertTrue(all(c.args[0] is fast.frame for c in model.process.call_args_list))
 
     def test_unresolved_after_last_level_goes_to_review(self):
@@ -49,7 +49,7 @@ class Decisions(TestCase):
             assess_frame(model, wu, first.frame, start=VisionRequest("L1", 10, first.requested))
         )
         self.assertEqual(case.decision.kind, "review")
-        self.assertEqual(len(case.steps), 3)
+        self.assertEqual([s["level"] for s in case.steps], ["L1", "L2", "L3"])
         self.assertEqual(model.process.call_args_list[-1].kwargs["requested"], ("objects",))
 
     def test_invalid_policy_cannot_loop(self):
@@ -154,7 +154,7 @@ class Evidence(TestCase):
             self.assertEqual(q["confidence"]["scene"], "unknown")
             self.assertEqual(q["candidates"]["scene"]["label"], label)
             self.assertFalse(obs.elements)
-            self.assertEqual(rail.decide(obs).request.level, "L2")
+            self.assertEqual(rail.decide(obs).request.level, "L3")
             self.assertFalse(obs.evidence)
             self.assertIsNone(proc._ocr)
 

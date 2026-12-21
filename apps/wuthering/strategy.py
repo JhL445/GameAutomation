@@ -1,6 +1,6 @@
-"""3.8 Chinese UHD. The game manages echo marks. Only select a farming route here."""
+"""4.0 Chinese UHD. The game manages echo marks. Only select a farming route here."""
 
-VERSION = "3.8.0"
+VERSION = "4.0.0"
 TARGET = "莉莉"
 SOURCE = "training_target"
 DEFAULT = "余烬终课"

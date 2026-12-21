@@ -31,6 +31,49 @@ def see(locator, scene, number, *, decision=None, **kwargs):
 
 
 class ChartTests(TestCase):
+    def test_all_menu_nodes_start_at_l3_with_only_realtime_exceptions(self):
+        realtime = {
+            "starrail": set(),
+            "wuthering": {"C2.ready", "C2.start", "C4.fight", "C4.echo", "C4.seek"},
+            "zzz": {"material.fight", "disc.opening"},
+            "genshin": {"combat.FIGHT", "combat.CLEAR", "seek.SEEK"},
+            "nte": {"combat.FIGHT", "seek.VICTORY"},
+        }
+        for game, fast in realtime.items():
+            p = profile(game)
+            self.assertEqual(p.policy.select(None).level, "L3")
+            self.assertEqual(Locator(game).request.level, "L3")
+            self.assertLessEqual(fast, set(p.views))
+            for key, node in p.views.items():
+                with self.subTest(game=game, node=key):
+                    if key in fast:
+                        self.assertEqual(node.request.level, "L1")
+                    else:
+                        self.assertEqual((node.request.level, node.request.fps), ("L3", 2))
+            fast_tasks = {
+                "wuthering": {"C2", "C4"},
+                "genshin": {"combat", "seek"},
+                "nte": {"combat", "seek"},
+            }.get(game, set())
+            for key, node in p.tasks.items():
+                if node.request:
+                    expected = "L1" if key in fast_tasks else "L3"
+                    self.assertEqual(node.request.level, expected, (game, key))
+
+    def test_first_menu_after_fast_frames_requires_detail(self):
+        for game, scene in (
+            ("starrail", "TRAIN_SUPPLY"),
+            ("wuthering", "REWARD_CONFIRM"),
+            ("zzz", "DISC_RESULT"),
+            ("genshin", "TREE"),
+            ("nte", "LOOT"),
+        ):
+            o = obs(game, scene, 1)
+            o.detail = "L1"
+            policy = profile(game).policy
+            self.assertEqual(policy.select(o).level, "L3")
+            self.assertEqual(policy.decide(o).request.level, "L3")
+
     def test_node_tables_are_up_to_date(self):
         from scripts.render_ia_nodes import DOC, render
 
@@ -91,7 +134,8 @@ class ChartTests(TestCase):
                 (c.get("source"), c.get("target")) for c in cells if c.get("source") in ids
             }
             self.assertEqual(
-                {(a, b) for a, b in old_edges if b not in nodes[a].edges.values()}, historical
+                {(a, b) for a, b in old_edges if b not in nodes[a].edges.values()},
+                historical,
             )
             for n in (*nodes.values(), *profile(game).views.values()):
                 self.assertGreater(n.recovery.limit, 0)
@@ -246,7 +290,11 @@ class SensorTests(TestCase):
             self.assertIsNotNone(see(a, scene, i).node)
         self.assertEqual(a.current, "C5.marked")
         a = Locator("starrail")
-        for n, at, want in [(1, 1, "watch"), (2, 100, "watch"), (3, 152, "external_review")]:
+        for n, at, want in [
+            (1, 1, "watch"),
+            (2, 100, "watch"),
+            (3, 152, "external_review"),
+        ]:
             o = obs("starrail", "UNKNOWN", n, at=at, transition_hint="battle_hud")
             self.assertEqual(a.observe(o, Decision("wait", "battle_hud")).status, want)
 

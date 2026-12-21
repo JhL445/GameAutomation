@@ -408,11 +408,13 @@ class Patrol:
                 raise ValueError("changed drop list")
             if self.index < len(slots):
                 return self.inspect(slots)
-            scene = (
-                "AGAIN"
-                if not self.needs_review and min(f["power"], self.budget) >= COST
-                else "FINISH"
-            )
+            # An unreadable *untouched* disc is deferred after an acknowledged
+            # return to this same reward list. It cannot authorize a mark, but
+            # it does not invalidate a separately confirmed energy receipt.
+            if self.item is not None or self.mark is not None:
+                return None
+            resolved = not self.needs_review or "review" in self.history
+            scene = "AGAIN" if resolved and min(f["power"], self.budget) >= COST else "FINISH"
         if scene == "DETAIL":
             d = Disc(**f["disc"])
             if self.unreadable:

@@ -66,13 +66,18 @@ def inspect(game, *, disc_demo=False):
 
 
 class Live:
-    def __init__(self, cancel, demo=None, *, terra=False, terra_session=None, record=False):
+    def __init__(
+        self, cancel, demo=None, *, terra=False, terra_session=None, claude=False, record=False
+    ):
+        if claude and (terra or terra_session or demo):
+            raise ValueError("Claude needs exclusive supervision of a normal queue")
+        self.claude = claude
         self.terra_session = terra_session
         self.terra = terra and not demo
         self.demo = demo
         # Recording is independent of planning. Never select the demo policy
         # merely to retain supervision evidence from a regular run.
-        self.record = bool(record or self.terra or demo)
+        self.record = bool(record or self.terra or claude or demo)
         self.proposal = None
         self.cancel = cancel
         self.manager = None
@@ -189,6 +194,7 @@ class Live:
                 *(["--record"] if self.record else []),
                 *(["--demo-default"] if self.demo else []),
                 *(["--terra"] if self.terra else []),
+                *(["--claude"] if self.claude else []),
                 *(["--terra-session", self.terra_session] if self.terra_session else []),
                 "--launcher-run",
                 rid,
@@ -232,11 +238,11 @@ class Live:
             return "review", "上次动作尚未核实"
         planning = None
         args.demo_default = bool(self.demo)
-        if self.terra:
-            from apps.terra import Terra
+        if self.terra or self.claude:
+            from apps.terra import live_advisor
 
-            args.advisor = Terra.configured(
-                "live", game=game, cancel=self.cancel, session=self.terra_session
+            args.advisor = live_advisor(
+                game, claude=self.claude, cancel=self.cancel, session=self.terra_session
             )
         if game == "wuthering" and not self.demo and not self.proposal:
             from apps.wuthering.growth import WavePlanning
@@ -275,7 +281,7 @@ class Live:
                         raise
                     supervisor.restarts += 1
                     supervisor.disposition = None
-                    update(f"Terra 确认登录重启 {supervisor.restarts}/3")
+                    update(f"外部代理确认登录重启 {supervisor.restarts}/3")
 
     def _field_run(self, args, w, update, login, live, planning):
         from apps.field_routine import Review
@@ -429,14 +435,16 @@ class Live:
             if current.get("spent") or current.get("rounds") or current.get("observed"):
                 return "review", "当日已有部分清电记录，需先核实余额与预算"
         if not self.demo:
-            from apps.terra import Terra
+            from apps.terra import live_advisor
             from apps.zzz.live_v2 import experiment
 
             self.check()
             update("签到与日常 → 养成清电 → 培养档案与城募")
             provider = (
-                Terra.configured("live", game="zzz", cancel=self.cancel, session=self.terra_session)
-                if self.terra
+                live_advisor(
+                    "zzz", claude=self.claude, cancel=self.cancel, session=self.terra_session
+                )
+                if self.terra or self.claude
                 else None
             )
             result = experiment(
@@ -525,11 +533,14 @@ def main():
     cli.add_argument(
         "--terra", action="store_true", help="普通队列使用本机 Ext Agent 会话，原神仅接入异常复核"
     )
+    cli.add_argument("--claude", action="store_true", help="普通队列使用本机绑定的 Claude 会话")
     args = cli.parse_args()
     if args.terra_session and not args.terra:
         cli.error("--terra-session 需要 --terra")
-    if args.terra and (args.demo or not args.execute):
-        cli.error("--terra 仅适用于正式队列")
+    if args.terra and args.claude:
+        cli.error("Claude 与 Terra 不能同时接管")
+    if (args.terra or args.claude) and (args.demo or not args.execute):
+        cli.error("外部监督仅适用于正式队列")
     if args.lineup and not args.demo:
         cli.error("--lineup 仅用于 --demo")
     if args.zzz_only and args.demo:
@@ -552,7 +563,11 @@ def main():
     with windows.launch_lock("launcher.sweep"):
         if not args.demo:
             worker = Live(
-                cancel, terra=args.terra, terra_session=args.terra_session, record=args.record
+                cancel,
+                terra=args.terra,
+                terra_session=args.terra_session,
+                claude=args.claude,
+                record=args.record,
             )
             result = run_queue(worker, cancel, notify, games=games)
             if args.zzz_only and result["zzz"]["status"] not in ("done", "skipped"):

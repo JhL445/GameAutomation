@@ -47,8 +47,9 @@ def action_view(model, im):
         x = model.trunk(im)
         if x is not None:
             return "SEEK", {"tree_x": x * 2, "interaction_prompt": False}
-        if scene != "CLEAR":
-            return "SEEK", {"interaction_prompt": False}
+        # The clear banner can persist after the post-combat HUD is ready.
+        # Only after_clear() authorizes a scan when the trunk is off screen.
+        return "SEEK", {"interaction_prompt": False}
     if scene == "CLEAR":
         return scene, {}
     return "UNKNOWN", {}
@@ -103,6 +104,10 @@ class Adapter:
         im = o.frame.pixels
         m, t = self.model, self.training
         scene, facts = action_view(m, im)
+        if scene == "SEEK" and depth >= 2 and "tree_x" not in facts:
+            x = reader.once("tree_fine", lambda: m.trunk(im, scale=2))
+            if x is not None:
+                facts["tree_x"] = 2 * x
         if scene == "UNKNOWN" and depth >= 2:
             scene = self.menu(im)
             try:

@@ -1,36 +1,22 @@
 """The ZZZ agent owns both capture cadence and retries. No input lives here."""
 
-from apps.vision_triage import Decision, partial, upgrade
+from apps.node_control import DETAIL
+from apps.vision_triage import Decision, partial, realtime_retry, upgrade
 from visual_processing.stream import VisionRequest
 
 game = "zzz"
 limit = 30
-STANDARD = VisionRequest("L2", 3)
 COMBAT = VisionRequest("L1", 24)
-DETAIL = VisionRequest("L3", 2)
+# The generic locator and the ZZZ node definitions use STANDARD at startup.
+STANDARD = DETAIL
 
 FAST = {"YIXUAN", "FUFU", "LUCIA", "DISC_CHARGED"}
-DEEP = {
-    "ENTRY",
-    "READY",
-    "DONE",
-    "DAILY_FULL",
-    "MATERIAL_CLEAR",
-    "DISC_STAGE",
-    "DISC_TEAM",
-    "DISC_RESULT",
-    "DISC_DETAIL",
-    "DISC_CARD",
-}
 
 
 def select(obs):
-    if obs is not None:
-        if obs.scene in FAST:
-            return COMBAT
-        if obs.scene in DEEP:
-            return DETAIL
-    return STANDARD
+    # Spend the latency budget on detailed menu evidence. Only combat
+    # recognition needs the short sampling interval.
+    return COMBAT if obs is not None and obs.scene in FAST else DETAIL
 
 
 def decide(obs):
@@ -52,11 +38,11 @@ def decide(obs):
             return d
     problem = (q.reasons or obs.issues or ["weak_scene"])[0]
     if obs.scene == "UNKNOWN" or q.scene != "high" or q.reasons or obs.issues:
-        if obs.detail == "L1":
-            return upgrade(obs, problem, STANDARD)
-        if obs.detail == "L2":
+        if obs.scene in FAST or obs.scene == "UNKNOWN":
+            return realtime_retry(obs, problem, COMBAT, DETAIL)
+        if obs.detail in ("L1", "L2"):
             return upgrade(obs, problem, DETAIL)
         return Decision("review", problem)
-    if obs.detail < select(obs).level:
-        return upgrade(obs, "read_task_fields", select(obs))
+    if obs.scene not in FAST and obs.detail != "L3":
+        return upgrade(obs, "read_task_fields", DETAIL)
     return Decision("accept", "local_evidence")

@@ -26,10 +26,11 @@
 | 绝区零 3.4.0 | 扈从与私兵，60 级单波，1 号 | `zzz.patrol.v1` | [巡防](../apps/zzz/patrol.py)使用已核对的关卡计划，复查任务、三人头像和三层充能，尚不独立读取入场前难度 |
 | 绝区零 3.4.0 | 调查专项，50 级五卡四波，1 号 | `zzz.hia.team.v1`、`zzz.hia.solo.v1` | [模拟](../apps/zzz/simulator.py)复查预设、三名成员和终结技。默认三人轮换，`--solo` 让同一队伍以主力输出。无终结技时不回退到停用的纯长按实验 `zzz.hia.hold.v1` |
 | 鸣潮 3.8.0 | 余烬终课 VI，90 级，3 号 | `wuthering.ash.vi.v1` | [战斗执行器](../apps/wuthering/agent.py)按出场位和变身状态有限纠错 |
+| 鸣潮 3.8.0 / 4.0.0 | 余烬终课 VI，90 级，1 号 | <code>wuthering.ash.vi.main</code> / <code>wuthering.ash.vi.main.400</code> | [实时控制器](../apps/wuthering/reflex.py)先核实起手。4.0 条目沿用 3.8 的动作基线，实战待验证 |
 | 原神 7.2.0 | 逆悬的冰河，冰蚀 I 或 IV，1 号 | `genshin.ice.i.v1`、`genshin.ice.iv.v1` | [战斗执行器](../apps/genshin/agent.py)按难度区分序列，复核开场技能条件 |
 
 鸣潮和原神的[进本流程](../apps/field_route.py)在确认入场前[核对关卡和队伍](../apps/field_match.py)，到机关后再看战斗界面和当前出场位。直接从机关执行 `combat` 时看不到难度，需要手动传入已确认的 `--level`。原神冰蚀 I 为 `SOLO`，IV 为 `ICE_IV`，鸣潮余烬终课 VI 为 `DOMAIN`。正常 `domain` 和 `rehearsal` 入口保持不变。
 
 ## 添加与验证
 
-使用 `ComboLibrary(entries)` 注入独立目录。构造时拒绝重复 ID 和同一上下文的多个启用条目。默认目录只启用已有实机依据的 6 套方案，纯长按实验条目已停用。[离线示例](Examples.md)展示了正常命中和换位停止。[测试](../tests/test_combo_library.py)还检查跨版本、错误难度、开场资源不足与纠错次数。
+使用 `ComboLibrary(entries)` 注入独立目录。构造时拒绝重复 ID 和同一上下文的多个启用条目。匹配成功后仍要复核队伍、关卡和起手槽位。新版本的候选条目标明校准来源，不能凭查库成功认定通关。[离线示例](Examples.md)展示了正常命中和换位停止。[测试](../tests/test_combo_library.py)还检查跨版本、错误难度、开场资源不足与纠错次数。

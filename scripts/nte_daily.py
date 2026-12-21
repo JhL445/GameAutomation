@@ -898,6 +898,7 @@ def run(
     *,
     trial=False,
     terra_session=None,
+    claude=False,
     resume_login=False,
     resume_signin=False,
     resume_tasks=False,
@@ -908,11 +909,11 @@ def run(
 
     with launch_lock("nte_daily"):
         advisor = None
-        if terra_session:
-            from apps.terra import Terra
+        if terra_session or claude:
+            from apps.terra import live_advisor
 
             require(not trial and external is None, "PLAN_CONFLICT")
-            advisor = Terra.configured("live", game="nte", session=terra_session)
+            advisor = live_advisor("nte", claude=claude, session=terra_session)
         manager = Manager(load_profile("nte"))
         require(not resume_signin or (advisor and not resume_login and not trial), "GIFT_CONFLICT")
         require(
@@ -1018,6 +1019,7 @@ if __name__ == "__main__":
     cli.add_argument("--account", default="local", help="本机账号别名。切换账号时使用不同别名")
     cli.add_argument("--plan", type=Path, help="当天的外部养成方案 JSON")
     cli.add_argument("--terra-session", help="既有 Terra 常驻会话，用于养成选本和异常复核")
+    cli.add_argument("--claude", action="store_true", help="用 Claude 监督正式每日")
     cli.add_argument(
         "--resume-login", action="store_true", help="由 Terra 复核本轮未操作的原登录窗口后继续"
     )
@@ -1029,12 +1031,15 @@ if __name__ == "__main__":
         "--resume-signin", action="store_true", help="核验保留的免费签到回执后继续，禁止重领"
     )
     args = cli.parse_args()
+    if args.claude and (args.terra_session or not args.execute or args.plan or args.trial_dove):
+        cli.error("--claude 仅用于正式每日，不能并用其他代理或方案")
     if args.execute:
         run(
             args.account,
             json.loads(args.plan.read_text(encoding="utf-8-sig")) if args.plan else None,
             trial=args.trial_dove,
             terra_session=args.terra_session,
+            claude=args.claude,
             resume_login=args.resume_login,
             resume_tasks=args.resume_tasks,
             team_plan=json.loads(args.team_plan.read_text(encoding="utf-8-sig"))

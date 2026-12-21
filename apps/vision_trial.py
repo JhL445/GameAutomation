@@ -52,9 +52,7 @@ class AttemptBudget:
             return VisionRequest("L3", 2, req.fields)
         if result == "confirm" or (self.phase == "entry" and d.kind == "accept"):
             self.unresolved = 0
-            # Confirm at least at L2 even if the classifier already knows the page.
-            level = max(req.level, "L2")
-            return VisionRequest(level, 3 if level == "L2" else 2, req.fields)
+            return VisionRequest("L3", 2, req.fields)
         if self.phase in ("entry", "world") and req.level == "L3" and d.kind in ("review", "wait"):
             self.unresolved += 1
             if self.unresolved >= 3:
@@ -142,7 +140,7 @@ class AttemptBudget:
 
 def profile_plans(policy):
     return {
-        "entry": Plan(VisionRequest("L1", 2), grace=35, timeout=120, settle=1, failures=4),
+        "entry": Plan(policy.DETAIL, grace=35, timeout=120, settle=1, failures=4),
         "world": Plan(policy.STANDARD, grace=48, timeout=150, failures=4),
         "daily": Plan(policy.DAILY_PROGRESS),
         "detail": Plan(policy.DETAIL, settle=0.25),

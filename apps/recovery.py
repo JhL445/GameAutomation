@@ -54,6 +54,11 @@ class Supervisor:
         return self.disposition in ("hold", "escalate")
 
     def archive(self, report):
+        if self.game == "wuthering" and self.context.get("resource_download"):
+            report["resource_download"] = self.context["resource_download"].copy()
+        if self.game == "wuthering" and self.context.get("maintenance_until"):
+            report["maintenance_until"] = self.context["maintenance_until"]
+            report["notice_closed"] = self.context.get("notice_closed", False)
         if self.incidents:
             report["incidents"] = list(self.incidents)
         if self.reviews:

@@ -122,7 +122,9 @@ def plan(fields, level, requested):
     names = tuple(sorted(set(requested or ())))
     if any(k not in fields for k in names):
         raise ValueError(f"unsupported field in {names}")
-    minimum = max((fields[k] for k in names), default=2)
+    # Unscoped v2 calls start with menu detail. An explicit probe or reflex
+    # request can still select the minimum depth for its named fields.
+    minimum = max((fields[k] for k in names), default=3)
     depth = int(level[1]) if level else minimum
     if names and minimum > depth:
         raise ValueError("requested fields require a higher level")

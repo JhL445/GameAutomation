@@ -17,6 +17,7 @@ from visual_processing.trace import load_sample, replay
 class Requests(TestCase):
     def test_level_selection(self):
         fields = {"scene": 1, "mark": 1, "relic": 3}
+        self.assertEqual(plan(fields, None, None), (3, ()))
         self.assertEqual(plan(fields, None, ["mark", "mark"]), (1, ("mark",)))
         self.assertEqual(plan(fields, None, ["mark", "relic"])[0], 3)
         self.assertEqual(plan(fields, "L1", None), (1, ()))

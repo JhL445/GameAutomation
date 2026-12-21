@@ -39,7 +39,7 @@ class Fake:
 
     async def process(self, frame, **kw):
         self.calls.append(kw["level"])
-        return SimpleNamespace(frame=frame, scene=next(self.scenes))
+        return SimpleNamespace(frame=frame, scene=next(self.scenes), facts={})
 
 
 class StreamTests(TestCase):
@@ -53,13 +53,20 @@ class StreamTests(TestCase):
             ("BATTLE", 2),
             ("RELIC", 2),
             ("DAILY_TRAINING", 2),
-            ("UNKNOWN", 4),
-            ("WORLD", 3),
+            ("UNKNOWN", 2),
+            ("WORLD", 2),
         ]:
             self.assertEqual(rail.select(SimpleNamespace(scene=scene)).fps, expected)
-        self.assertEqual(rail.select(None), VisionRequest("L2", 3))
+        self.assertEqual(rail.select(None), VisionRequest("L3", 2))
         self.assertEqual(wu.select(SimpleNamespace(scene="FIGHT")), VisionRequest("L1", 24))
-        self.assertEqual(wu.select(SimpleNamespace(scene="CLEAR")), VisionRequest("L1", 10))
+        self.assertEqual(
+            wu.select(SimpleNamespace(scene="CLEAR", facts={"interaction_prompt": False})),
+            VisionRequest("L1", 10),
+        )
+        self.assertEqual(
+            wu.select(SimpleNamespace(scene="CLEAR", facts={"interaction_prompt": True})),
+            VisionRequest("L3", 2),
+        )
         self.assertEqual(wu.select(SimpleNamespace(scene="REWARD_CONFIRM")), VisionRequest("L3", 2))
 
     def test_only_latest_even_with_slow_consumer(self):
@@ -71,7 +78,7 @@ class StreamTests(TestCase):
             self.assertEqual(stream.take().observation.frame.frame_id, 4)
             with self.assertRaises(StopIteration):
                 stream.take()
-        self.assertEqual(fake.calls, ["L2", "L1", "L1", "L1"])
+        self.assertEqual(fake.calls, ["L3", "L1", "L1", "L1"])
 
     def test_ia_override_during_ocr_drops_old_result(self):
         started, release = Event(), Event()

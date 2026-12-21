@@ -179,19 +179,27 @@ class Genshin(Templates):
         search = patch(im, (446, 466, 555, 495))
         return cv2.matchTemplate(yellow(search), yellow(ref), cv2.TM_CCOEFF_NORMED).max() > 0.68
 
-    def trunk(self, im):
+    def trunk(self, im, *, scale=1):
         import cv2
         import numpy as np
 
-        small = cv2.resize(im[:664, :, :3], (480, 166))
+        # The slower retry doubles both axes. The steering controller
+        # always receives coordinates on the same 960-wide reference.
+        if scale not in (1, 2):
+            raise ValueError("unsupported tree search scale")
+        small = cv2.resize(im[:664, :, :3], (480 * scale, 166 * scale))
         h, s, v = cv2.split(cv2.cvtColor(small, cv2.COLOR_BGR2HSV))
         mask = ((h <= 27) & (h >= 5) & (s < 77) & (s > 7) & (v > 138)).astype("uint8")
-        opened = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((4, 4), np.uint8))
+        opened = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((4 * scale,) * 2, np.uint8))
         stats = cv2.connectedComponentsWithStats(opened)[2]
         candidates = [
-            (area, x * 2 + w)
+            (area, (x * 2 + w) // scale)
             for x, y, w, height, area in stats[1:]
-            if area > 300 and y < 48 and height > 26 and w < height * 1.4 and 80 < x * 2 + w < 880
+            if area > 300 * scale**2
+            and y < 48 * scale
+            and height > 26 * scale
+            and w < height * 1.4
+            and 80 * scale < x * 2 + w < 880 * scale
         ]
         return int(max(candidates)[1]) if candidates else None
 

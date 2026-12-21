@@ -111,12 +111,12 @@
   <g id="team@out">
     <rect x="1103" y="682" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
     <text x="1228.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="16" fill="#1B3045">核实实际出战顺序、版本和关卡</text>
-    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">team  ·  L2 / 3</text>
+    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">team  ·  L3 / 2</text>
   </g>
   <g id="B6">
     <rect x="47" y="836" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="172.0" y="874.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">已验证的材料本</text>
-    <text x="172.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B6  ·  L2 / 3</text>
+    <text x="172.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B6  ·  L3 / 2</text>
   </g>
   <g id="B7@alt">
     <rect x="399" y="836" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
@@ -165,12 +165,12 @@
   <g id="B6.domain">
     <rect x="399" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="524.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">材料本关卡页</text>
-    <text x="524.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B6.domain  ·  L2 / 3</text>
+    <text x="524.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B6.domain  ·  L3 / 2</text>
   </g>
   <g id="team.party">
     <rect x="751" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="876.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">出战编队</text>
-    <text x="876.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">team.party  ·  L2 / 3</text>
+    <text x="876.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">team.party  ·  L3 / 2</text>
   </g>
   <polyline points="297.0,1065.0 399.0,1065.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="399.0,1065.0 386.0,1071.0 386.0,1059.0" fill="#48647A" />

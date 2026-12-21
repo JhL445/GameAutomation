@@ -54,6 +54,16 @@ def receipt(o, op="reviewed_click"):
 
 
 class ZZZNodeTests(TestCase):
+    def test_noncombat_starts_detailed_and_rechecks_after_combat(self):
+        self.assertEqual(Locator("zzz").request, policy.DETAIL)
+        for scene in (*DAILY, "DISC_LIST", "DISC_RESULT", "MATERIAL_CLEAR"):
+            current = obs(scene)
+            self.assertEqual(policy.select(current), policy.DETAIL)
+            current.detail = "L2"
+            self.assertEqual(policy.decide(current).request, policy.DETAIL)
+        for scene in ("YIXUAN", "FUFU", "LUCIA", "DISC_CHARGED"):
+            self.assertEqual(policy.select(obs(scene)), policy.COMBAT)
+
     def test_modes_and_isolated_branches(self):
         p = profile("zzz")
         self.assertEqual(DAILY.keys(), LIMITS.keys())

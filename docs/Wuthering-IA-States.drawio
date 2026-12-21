@@ -52,25 +52,25 @@
     <mxCell id="A2.entry" parent="1" value="登录入口" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="32" y="171" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l17" parent="A2.entry" value="A2.entry   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l17" parent="A2.entry" value="A2.entry   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="A2.monthly" parent="1" value="月相观测卡" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="282" y="171" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l19" parent="A2.monthly" value="A2.monthly   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l19" parent="A2.monthly" value="A2.monthly   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="A2.gift" parent="1" value="日赠结果" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=1;dashPattern=5 3;" vertex="1">
      <mxGeometry x="532" y="171" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l21" parent="A2.gift" value="A2.gift   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l21" parent="A2.gift" value="A2.gift   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="A2.world" parent="1" value="进入世界" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="782" y="171" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l23" parent="A2.world" value="A2.world   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l23" parent="A2.world" value="A2.world   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="e24" edge="1" parent="1" source="A2.entry" target="A2.monthly" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#29394B;dashed=0;dashPattern=5 3;">
@@ -96,7 +96,7 @@
     <mxCell id="B1.guide" parent="1" value="指南分类" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="1032" y="171" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l30" parent="B1.guide" value="B1.guide   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l30" parent="B1.guide" value="B1.guide   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="B1.daily" parent="1" value="活跃行迹" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
@@ -134,13 +134,13 @@
     <mxCell id="B1.events" parent="1" value="活动签到" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="1032" y="300" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l41" parent="B1.events" value="B1.events   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l41" parent="B1.events" value="B1.events   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="B1.pass" parent="1" value="电台任务" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="1282" y="300" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l43" parent="B1.pass" value="B1.pass   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l43" parent="B1.pass" value="B1.pass   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="e44" edge="1" parent="1" source="A2.world" target="B1.events" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=0.5;exitY=1;entryX=0;entryY=0.5;strokeColor=#175891;dashed=0;dashPattern=5 3;">
@@ -204,13 +204,13 @@
     <mxCell id="team.party" parent="1" value="确认编队" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="1282" y="512" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l63" parent="team.party" value="team.party   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l63" parent="team.party" value="team.party   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="B6.domain" parent="1" value="材料本关卡" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="1532" y="512" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l65" parent="B6.domain" value="B6.domain   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l65" parent="B6.domain" value="B6.domain   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="e66" edge="1" parent="1" source="A6.target" target="B6.domain" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#175891;dashed=0;dashPattern=5 3;">
@@ -264,7 +264,7 @@
     <mxCell id="C4.interact" parent="1" value="领取提示" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="782" y="754" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l83" parent="C4.interact" value="C4.interact   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=15;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l83" parent="C4.interact" value="C4.interact   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=15;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="C4.cost" parent="1" value="波片与领取倍率" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
@@ -282,7 +282,7 @@
     <mxCell id="C6.world" parent="1" value="离场后世界" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="1532" y="754" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l89" parent="C6.world" value="C6.world   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l89" parent="C6.world" value="C6.world   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="e90" edge="1" parent="1" source="C4.fight" target="C4.seek" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#126657;dashed=0;dashPattern=5 3;">
@@ -326,7 +326,7 @@
     <mxCell id="C6.free" parent="1" value="免费离场提示" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="1157" y="889" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l102" parent="C6.free" value="C6.free   ·   L2 / 3" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l102" parent="C6.free" value="C6.free   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="B1.daily@loop" parent="1" value="复查活跃" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">

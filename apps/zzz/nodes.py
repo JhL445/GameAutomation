@@ -111,7 +111,7 @@ def daily_nodes():
             recovery = VERIFY
         nodes["daily." + scene] = view(
             title,
-            DETAIL if scene in policy.DEEP else STANDARD,
+            DETAIL,
             " ".join(edges[scene]),
             recovery=recovery,
         )

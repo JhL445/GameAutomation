@@ -3,7 +3,7 @@
 from apps.combo_data import ASH_VI as ROTATION  # noqa: F401  (legacy import)
 from apps.wuthering.strategy import DEFAULT, reward_multiplier
 from apps.wuthering.controller import ChestTracker, chest_direction, extend_combat, payment_matches
-from visual_processing.games.wuthering import Wuthering
+from visual_processing.games.wuthering import REWARD_PROMPT, Wuthering
 
 MODEL = Wuthering
 DAILY = (("WORLD", "field_guide"), ("GUIDE", (36, 96)), ("DAILY", None))
@@ -78,11 +78,15 @@ def daily_plan(status):
 
 
 def steer(model, im, index, tracker=None):
-    if model.match(im, "REWARD", 0.83) and model.read(im)[0] == "CLEAR":
+    if model.match(im, "REWARD", REWARD_PROMPT) and model.read(im)[0] == "CLEAR":
         return "IN_RANGE", None
     marker = model.chest(im)
     if marker is None:
         return None
+    return chest_move(marker, index, tracker)
+
+
+def chest_move(marker, index, tracker):
     action = tracker.move(marker, index) if tracker else chest_direction(marker)
     return ("CHEST", action) if action else None
 
@@ -101,6 +105,7 @@ def collect(
     progress=None,
 ):
     from apps.field_route import traverse
+    from apps.field_tracking import SeekReader
     from ext_intf import LaunchError
     from visual_processing.games.resource import Counter
 
@@ -122,7 +127,7 @@ def collect(
         [("CHEST", None)] * 15,
         folder / "seek",
         **supervision,
-        decide=lambda im, i: steer(model, im, i, tracker),
+        decide=SeekReader("wuthering", lambda marker, i: chest_move(marker, i, tracker)),
     )
 
     payment_balance = None
@@ -130,7 +135,7 @@ def collect(
     def purchase(im, i):
         nonlocal payment_balance
         if i == 0:
-            if model.match(im, "REWARD", 0.83) and model.read(im)[0] == "CLEAR":
+            if model.match(im, "REWARD", REWARD_PROMPT) and model.read(im)[0] == "CLEAR":
                 return "REWARD", "field_interact"
         elif i == 1:
             balance = model.payment(im, ocr, multiplier=multiplier)

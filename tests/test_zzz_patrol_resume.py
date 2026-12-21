@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 from apps.recovery import Supervisor
-from apps.zzz.retained_patrol import restore
+from apps.zzz.retained_patrol import restore, supervised
 from apps.zzz.submachines import LocalAgent, Patrol
 from apps.zzz.supervision import RouteWatch
 from ext_intf import LaunchError
@@ -17,6 +17,50 @@ from visual_processing.games.zzz_disc import PatrolMenus, power
 
 
 class PatrolResumeTest(TestCase):
+    def test_white_counter_rereads_missing_slash_but_never_guesses(self):
+        im = np.zeros((1080, 1920, 4), np.uint8)
+        im[1014:1043, 1110:1188, :3] = 255
+
+        class Reader:
+            async def read(self, area, *, scale, threshold, invert):
+                calls.append((scale, threshold))
+                value = readings.get((scale, threshold), "231160")
+                return [SimpleNamespace(text=value * 2)]
+
+        calls = []
+        readings = {(3, 135): "231/60", (4, 115): "231/60"}
+        self.assertEqual(power(im, "RESULT", Reader()), 231)
+        self.assertEqual(calls, [(3, 160), (4, 155), (3, 135), (4, 135), (4, 115)])
+        readings.clear()
+        calls.clear()
+        self.assertIsNone(power(im, "RESULT", Reader()))
+        self.assertEqual(len(calls), 6)
+        readings.update({(3, 160): "231/60", (4, 155): "291/60"})
+        calls.clear()
+        self.assertIsNone(power(im, "RESULT", Reader()))
+        self.assertEqual(len(calls), 2)
+
+    def test_only_a_live_bound_claude_can_resume_the_frozen_zzz_plan(self):
+        from apps.claude_control import ClaudeControl
+
+        provider = ClaudeControl.__new__(ClaudeControl)
+        provider.mode = "live"
+        provider.bound_game = "zzz"
+        provider.thread = "test-session"
+        provider.cfg = SimpleNamespace(resume=provider.thread)
+        self.assertTrue(supervised(provider))
+        provider.bound_game = "starrail"
+        self.assertFalse(supervised(provider))
+        provider.bound_game = "zzz"
+        provider.cfg.resume = "another-session"
+        self.assertFalse(supervised(provider))
+        provider.cfg.resume = provider.thread
+        provider.mode = "replay"
+        self.assertFalse(supervised(provider))
+        provider.mode = "live"
+        provider.thread = provider.cfg.resume = None
+        self.assertFalse(supervised(provider))
+
     def test_short_white_stage_counter_is_a_receipt_only(self):
         im = np.zeros((1080, 1920, 4), np.uint8)
         im[1014:1044, 1448:1458, 0] = 220

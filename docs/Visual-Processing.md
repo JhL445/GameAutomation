@@ -1,5 +1,7 @@
 # 视觉处理与本地决策
 
+IA 决定[读取等级和频率](Visual-Stream.md)。系统界面优先完整读取，目标为 L3、每秒两帧。实时战斗和找目标从 L1 起步。[战后追踪](../apps/field_tracking.py)在目标丢失时逐级复查，重新看到交互提示后回到 L3。换档重读同一帧不会增加独立证据。
+
 [五款游戏的分级观测](Visual-Levels.md)按 IA 要求在 L3 运行[文字识别](L3-OCR-Replay.md)，原始观测不会直接授予输入权限。
 
 [接口](Ext-Intf.md) · [权重说明](../models/README.md) · [运行示例](Examples.md)

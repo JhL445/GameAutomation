@@ -39,6 +39,8 @@ class ContextTests(TestCase):
                 self.assertIn("你负责执行和记录", live)
                 self.assertIn("Design Agent 复盘", live)
                 self.assertIn("hold|escalate", live)
+                self.assertIn("context.limits", live)
+                self.assertIn("先核未决", req["context"]["limits"])
                 self.assertNotIn("你负责执行和记录", replay)
                 self.assertIn("不操作游戏", replay)
 
@@ -55,6 +57,8 @@ class ContextTests(TestCase):
                 plan = context(game, "plan", {})
                 self.assertEqual(set(plan["nodes"]), set(cfg["planning_nodes"]))
                 self.assertEqual(plan["guidance"], cfg["plan"])
+                self.assertIn("本轮预算", plan["limits"])
+                self.assertIn("docs/Ext-Agent-Handbook.md", plan["references"])
                 self.assertTrue(all(Path(ref).is_file() for ref in plan["references"]))
                 for key in graph:
                     brief = context(game, "review", {"phase": key})

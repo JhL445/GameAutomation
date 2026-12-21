@@ -182,9 +182,23 @@ def retained(ledger, runs, monitor, base, profile, window, budget):
     return data
 
 
+def supervised(provider):
+    """Either a listening mailbox or a game-bound synchronous Claude session."""
+    from apps.claude_control import ClaudeControl
+
+    if isinstance(provider, ClaudeControl):
+        return (
+            provider.mode == "live"
+            and provider.bound_game == "zzz"
+            and bool(provider.thread)
+            and provider.thread == provider.cfg.resume
+        )
+    return bool(provider and getattr(provider, "session", None))
+
+
 def resume_campaign(campaign, provider, status):
     """Keep the frozen plan, original day, cost and batch ceiling."""
-    require(provider and getattr(provider, "session", None))
+    require(supervised(provider))
     campaign.advisor = provider
     campaign.run = status["campaign"]
     campaign.limit = campaign.run["planned"]

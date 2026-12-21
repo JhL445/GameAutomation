@@ -1,7 +1,7 @@
 """Construction and evidence checks shared by the two field-game profiles."""
 
 from apps.node_control import MENU, PERIODIC, RETRY, STOP, VERIFY, task, view
-from apps.vision_triage import Decision, upgrade
+from apps.vision_triage import Decision, realtime_retry, upgrade
 
 
 def recovery_tasks(restart=False):
@@ -51,6 +51,8 @@ def decide(obs, required, standard, detail):
         or (["weak_layout"] if q.scene != "high" else [])
     )
     if reason:
+        if required.level == "L1" or obs.scene == "UNKNOWN":
+            return realtime_retry(obs, reason[0], required, detail)
         if obs.detail != "L3":
             return upgrade(obs, reason[0], standard if obs.detail == "L1" else detail)
         return Decision("review", reason[0])

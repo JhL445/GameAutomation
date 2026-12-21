@@ -16,9 +16,9 @@ PLANS = {
     **profile_plans(policy),
     "monthly_result": Plan(policy.STANDARD, grace=6, timeout=22, settle=1.3),
     "after_monthly": Plan(policy.STANDARD, grace=6, timeout=22, settle=3),
-    "guide": Plan(VisionRequest("L2", 3, ("scene", "elements")), grace=4, timeout=20),
+    "guide": Plan(VisionRequest("L3", 2, ("scene", "elements")), grace=4, timeout=20),
     "training": Plan(policy.STANDARD, grace=4, timeout=20),
-    "exit_training": Plan(VisionRequest("L2", 3, ("scene",))),
+    "exit_training": Plan(VisionRequest("L3", 2, ("scene",))),
 }
 
 

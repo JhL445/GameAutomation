@@ -164,34 +164,37 @@ def chest_direction(marker):
 
 
 class ChestTracker:
-    """Count moves, not frames. Re-evaluate the bearing after every turn."""
+    """Count sent moves, not frames. A failed approach needs tighter alignment."""
 
     def __init__(self):
         self.index = self.last = self.action = None
         self.stalled = 0
+        self.align = False
+        self.before = None
 
     def move(self, marker, index):
-        if self.index != index:
-            if (
-                self.last
-                and self.action == "field_walk"
-                and max(abs(a - b) for a, b in zip(marker, self.last)) <= 3
-            ):
-                self.stalled += 1
-            else:
-                self.stalled = 0
-            self.index, self.last = index, marker
-            self.action = chest_direction(marker)
-            if self.stalled >= 2:
-                self.action = "field_left" if marker[0] < 480 else "field_right"
-        if self.stalled < 2 and self.action != chest_direction(marker):
-            # The first frame after a movement may still show the old
-            # bearing. Rebase the candidate within the same step. The
-            # route will require a new, matching pair before dispatch.
-            self.last, self.action = marker, chest_direction(marker)
-            return None
-        self.last = marker
-        return self.action
+        same_step = self.index == index
+        if not same_step:
+            # traverse increments the index only after an input receipt. Reuse
+            # this snapshot if frame one still shows the pre-movement bearing.
+            self.before = self.last, self.action, self.stalled, self.align
+            self.index = index
+        last, action, stalls, align = self.before
+        walked = action == "field_walk"
+        stationary = walked and max(abs(a - b) for a, b in zip(marker, last)) <= 3
+        self.stalled = stalls + 1 if stationary else 0
+        dx = marker[0] - 480
+        # A short walk can move an off-axis chest back out of the front arc.
+        # Centre it on the next approach instead of tracing the same arc again.
+        candidate = chest_direction(marker)
+        self.align = (
+            candidate != "field_walk" and abs(dx) - abs(last[0] - 480) >= 48 if walked else align
+        )
+        if self.stalled >= 2 or (self.align and abs(dx) > 100):
+            candidate = "field_left" if dx < 0 else "field_right"
+        changed = same_step and candidate != self.action
+        self.last, self.action = marker, candidate
+        return None if changed else candidate
 
 
 def free_clear(facts, defeated, *, attempted):

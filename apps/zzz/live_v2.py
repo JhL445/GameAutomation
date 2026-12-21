@@ -855,8 +855,11 @@ def experiment(
 ):
     if free_fund is None:
         free_fund = full
-    if resume_patrol and (resume_daily or not full or not getattr(provider, "session", None)):
-        raise ValueError("retained patrol requires a supervised full run")
+    if resume_patrol:
+        from .retained_patrol import supervised
+
+        if resume_daily or not full or not supervised(provider):
+            raise ValueError("retained patrol requires a supervised full run")
     if free_fund and not full:
         raise ValueError("free fund requires a full campaign")
     if full and (extra or probe_menus):
@@ -1168,6 +1171,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--terra", action="store_true", help="由 Terra 规划养成和复核异常")
     parser.add_argument("--terra-session", help="常驻 Terra 私有会话 ID")
+    parser.add_argument("--claude", action="store_true", help="用 Claude 进行养成规划和异常复核")
     parser.add_argument("--resume-daily", action="store_true", help="复核同一实例中保留的日常回执")
     parser.add_argument(
         "--resume-patrol", action="store_true", help="核对保留现场的巡防回执后继续观察"
@@ -1178,15 +1182,17 @@ if __name__ == "__main__":
         help="--full 结束时复核免费城募任务和等级奖励",
     )
     args = parser.parse_args()
-    if (args.terra and not (args.full or args.probe_menus)) or (
+    if args.terra and args.claude:
+        parser.error("Claude 与 Terra 不能同时接管")
+    if ((args.terra or args.claude) and not (args.full or args.probe_menus)) or (
         args.terra_session and not args.terra
     ):
-        parser.error("--terra-session 需要 --terra，--terra 仅用于 --full 或 --probe-menus")
+        parser.error("--terra-session 需要 --terra，外部监督仅用于 --full 或 --probe-menus")
     provider = None
-    if args.terra:
-        from apps.terra import Terra
+    if args.terra or args.claude:
+        from apps.terra import live_advisor
 
-        provider = Terra.configured("live", game="zzz", session=args.terra_session)
+        provider = live_advisor("zzz", claude=args.claude, session=args.terra_session)
     with windows.launch_lock("zzz.daily"):
         raise SystemExit(
             experiment(

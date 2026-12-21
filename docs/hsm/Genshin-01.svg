@@ -26,7 +26,7 @@
   <g id="world">
     <rect x="399" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界与活动检查</text>
-    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">world  ·  L2 / 3</text>
+    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">world  ·  L3 / 2</text>
   </g>
   <g id="daily">
     <rect x="751" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
@@ -73,12 +73,12 @@
   <g id="world.WORLD">
     <rect x="47" y="528" width="250" height="86" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
     <text x="172.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界界面</text>
-    <text x="172.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">world.WORLD  ·  L2 / 3</text>
+    <text x="172.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">world.WORLD  ·  L3 / 2</text>
   </g>
   <g id="daily.BOOK">
     <rect x="399" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="524.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">手册</text>
-    <text x="524.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.BOOK  ·  L2 / 3</text>
+    <text x="524.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.BOOK  ·  L3 / 2</text>
   </g>
   <g id="daily.DAILY">
     <rect x="751" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -93,12 +93,12 @@
   <g id="world.SIGNIN">
     <rect x="47" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">活动签到</text>
-    <text x="172.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">world.SIGNIN  ·  L2 / 3</text>
+    <text x="172.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">world.SIGNIN  ·  L3 / 2</text>
   </g>
   <g id="world.MENU">
     <rect x="399" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="524.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">菜单</text>
-    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">world.MENU  ·  L2 / 3</text>
+    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">world.MENU  ·  L3 / 2</text>
   </g>
   <polyline points="297.0,571.0 399.0,571.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="399.0,571.0 386.0,577.0 386.0,565.0" fill="#48647A" />
@@ -116,7 +116,7 @@
   <g id="daily.BOOK@recheck">
     <rect x="47" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">手册</text>
-    <text x="172.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.BOOK  ·  L2 / 3</text>
+    <text x="172.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.BOOK  ·  L3 / 2</text>
   </g>
   <g id="daily.DAILY@count">
     <rect x="399" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -126,7 +126,7 @@
   <g id="entry.DOMAINS@need">
     <rect x="751" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="876.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">秘境列表</text>
-    <text x="876.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">entry.DOMAINS  ·  L2 / 3</text>
+    <text x="876.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">entry.DOMAINS  ·  L3 / 2</text>
   </g>
   <g id="pass.PASS@done">
     <rect x="399" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -152,7 +152,7 @@
   <g id="D1">
     <rect x="399" y="1208" width="250" height="86" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
     <text x="524.0" y="1246.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">仅重读当前步骤</text>
-    <text x="524.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#A43E42">D1  ·  L2 / 3</text>
+    <text x="524.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#A43E42">D1  ·  L3 / 2</text>
   </g>
   <g id="D6">
     <rect x="751" y="1208" width="250" height="86" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
@@ -171,12 +171,12 @@
   <g id="D4.ABORT">
     <rect x="47" y="1394" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
     <text x="172.0" y="1432.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">挑战中断</text>
-    <text x="172.0" y="1461.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">D4.ABORT  ·  L2 / 3</text>
+    <text x="172.0" y="1461.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">D4.ABORT  ·  L3 / 2</text>
   </g>
   <g id="D4.EXIT">
     <rect x="399" y="1394" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
     <text x="524.0" y="1432.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">退出确认</text>
-    <text x="524.0" y="1461.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">D4.EXIT  ·  L2 / 3</text>
+    <text x="524.0" y="1461.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">D4.EXIT  ·  L3 / 2</text>
   </g>
   <text x="44" y="1544" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">任务层只消费核实事件。箭头展示主路径，可选活动和通行证缺少证据时分别记录。</text>
 </svg>

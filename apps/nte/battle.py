@@ -93,9 +93,21 @@ def fight(
             return s.observe(expected=("PAY",))
         if scene != "VICTORY":
             raise LaunchError("NOT_WON", "未确认挑战成功 " + scene)
-        x, y = [v.marker(f.pixels) for f in s.pair]
-        if x is None or y is None or max(abs(a - b) for a, b in zip(x, y)) > 28:
-            if (
+        # The VP pair already checked two distinct exposures and the 56px
+        # drift limit. A fresh thumbnail-only query would lose L2 recoveries.
+        gate = getattr(s, "gate", None)
+        if gate and gate.last and gate.last.scene == "VICTORY":
+            if gate.last.frame.frame_id != s.pair[-1].frame_id or (
+                gate.last.frame.session_id != s.pair[-1].session_id
+            ):
+                raise LaunchError("MARKER", "纪念品定位与当前画面不一致")
+            mx, my = gate.last.facts["marker"]
+            action = direction(mx // 2, my // 2)
+        else:
+            x, y = [v.marker(f.pixels) for f in s.pair]
+            if x is not None and y is not None and max(abs(a - b) for a, b in zip(x, y)) <= 28:
+                action = direction(*y)
+            elif (
                 not backed
                 and previous == "field_walk"
                 and stage != "硬币记"
@@ -106,8 +118,6 @@ def fight(
                 action = "field_back"
             else:
                 raise LaunchError("MARKER", "未连续确认纪念品坐标")
-        else:
-            action = direction(*y)
         previous = action
         s.submit("navigate", action)
         wait(0.36)

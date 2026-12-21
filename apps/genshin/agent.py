@@ -95,7 +95,10 @@ def steer(model, im, index):
         return None
     if model.match(im, "TREE", 0.82):
         return "IN_RANGE", None
-    x = model.trunk(im)
+    return tree_direction(model.trunk(im), index)
+
+
+def tree_direction(x, index):
     if x is None:
         return "SCAN", "field_right"
     if abs(x - 480) < 100:
@@ -108,6 +111,7 @@ def collect(
     p, owner, model, folder, *, expected_balance=None, guard=None, progress=None, supervisor=None
 ):
     from apps.field_route import traverse
+    from apps.field_tracking import SeekReader
     from ext_intf import LaunchError
     from visual_processing.games.resource import Counter
 
@@ -137,7 +141,7 @@ def collect(
         model,
         [("SEEK", None)] * 28,
         folder / "seek",
-        decide=lambda im, i: steer(model, im, i),
+        decide=SeekReader("genshin", tree_direction),
         **options,
     )
     traverse(p, owner, model, [("CLAIM", None)] * 3, folder / "claim", decide=purchase, **options)

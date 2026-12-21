@@ -41,7 +41,7 @@
   <g id="B4@next">
     <rect x="47" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="172.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">周一且确认剩余次数</text>
-    <text x="172.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B4  ·  L2 / 3</text>
+    <text x="172.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B4  ·  L3 / 2</text>
   </g>
   <g id="A5">
     <rect x="399" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
@@ -56,7 +56,7 @@
   <g id="B4@first">
     <rect x="1103" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="1228.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">周一且确认剩余次数</text>
-    <text x="1228.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B4  ·  L2 / 3</text>
+    <text x="1228.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B4  ·  L3 / 2</text>
   </g>
   <g id="D6@none">
     <rect x="399" y="496" width="250" height="86" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
@@ -96,7 +96,7 @@
   <g id="B4">
     <rect x="47" y="682" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">周一且确认剩余次数</text>
-    <text x="172.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B4  ·  L2 / 3</text>
+    <text x="172.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">B4  ·  L3 / 2</text>
   </g>
   <g id="B5">
     <rect x="399" y="682" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
@@ -160,7 +160,7 @@
   <g id="B1.guide">
     <rect x="47" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">指南分类</text>
-    <text x="172.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.guide  ·  L2 / 3</text>
+    <text x="172.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.guide  ·  L3 / 2</text>
   </g>
   <g id="B5.weekly">
     <rect x="399" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />

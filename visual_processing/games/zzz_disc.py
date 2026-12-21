@@ -99,14 +99,23 @@ def power(image, page, ocr, *, readback=None):
     # Keep the price and the two literal slash characters in the OCR check.
     green = image[y:b, x:r, 1]
     red = np.count_nonzero((digits > 120) & (green < 85)) >= 40
-    readings = []
-    for scale, threshold in ((3, 160), (4, 155)):
+
+    def read_meter(scale, threshold):
         lines = asyncio.run(ocr.read(area, scale=scale, threshold=threshold, invert=True))
-        readings.append(parse_power("".join("".join(line.text.split()) for line in lines)))
+        return parse_power("".join("".join(line.text.split()) for line in lines))
+
+    readings = [read_meter(3, 160), read_meter(4, 155)]
+    if not red and None in readings and not short:
+        # WinRT can merge the slash with a preceding 1. Never turn that
+        # digit into a slash. Re-read both literal copies at another threshold.
+        for i, scale in enumerate((3, 4)):
+            if readings[i] is None:
+                readings[i] = read_meter(scale, 135)
+                if readings[i] is None:
+                    readings[i] = read_meter(scale, 115)
     if red and None in readings:
         for scale, threshold in ((3, 130), (4, 140)):
-            lines = asyncio.run(ocr.read(area, scale=scale, threshold=threshold, invert=True))
-            value = parse_power("".join("".join(line.text.split()) for line in lines))
+            value = read_meter(scale, threshold)
             if value is None or value >= 60:
                 return None
             readings.append(value)

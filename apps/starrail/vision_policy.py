@@ -2,20 +2,20 @@
 
 import re
 
+from apps.node_control import DETAIL
 from apps.vision_triage import Decision, partial, upgrade
 from visual_processing.stream import VisionRequest
 
 game = "starrail"
 limit = 4
-STANDARD = VisionRequest("L2", 3)
-DETAIL = VisionRequest("L3", 2)
+STANDARD = DETAIL
 WAIT = VisionRequest("L1", 2)
-RECHECK = VisionRequest("L2", 4)
+RECHECK = DETAIL
 
 
 # Narrow requests are read-only. Claim checks still use the corresponding detail view.
-DAILY_PROGRESS = VisionRequest("L2", 3, ("activity", "milestones_claimable", "milestones_claimed"))
-HONOR_TAB = VisionRequest("L2", 3, ("tab",))
+DAILY_PROGRESS = VisionRequest("L3", 2, ("activity", "milestones_claimable", "milestones_claimed"))
+HONOR_TAB = VisionRequest("L3", 2, ("tab",))
 HONOR_PROGRESS = VisionRequest("L3", 2, ("level", "tab", "weekly_xp", "xp"))
 _CARD_TEXT = re.compile(
     r"tasks[.]\d+[.](?:title_truncated|(?:title|progress|reward_activity|status_text)_unreadable)"
@@ -83,24 +83,11 @@ def decide(obs):
         return Decision("wait", "transition")
     if obs.scene in ("RELIC", "EQUIPPED_RELIC") and obs.detail != "L3":
         return upgrade(obs, "verify_item_context", DETAIL)
-    if obs.detail == "L1" and (q.scene == "medium" or obs.scene in ("BUILD_PLAN", "CONFIRM")):
-        return upgrade(obs, "verify_page", STANDARD)
+    if obs.detail != "L3":
+        return upgrade(obs, "verify_page", DETAIL)
     return Decision("accept", "local_evidence")
 
 
 def select(obs):
-    if obs is None:
-        return STANDARD
-    if obs.scene in (
-        "RELIC",
-        "CHARACTER",
-        "EQUIPPED_RELIC",
-        "DAILY_TRAINING",
-        "BUILD_PLAN",
-    ):
-        return DETAIL
-    if obs.scene in ("LOADING", "BATTLE"):
-        return WAIT
-    if obs.scene == "UNKNOWN":
-        return RECHECK
-    return STANDARD
+    # Turn-based auto-battle can use the same detailed pass as menus.
+    return DETAIL

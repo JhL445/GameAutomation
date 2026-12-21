@@ -26,7 +26,7 @@
   <g id="C6">
     <rect x="399" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
     <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">返回并按结算次数扣预算</text>
-    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C6  ·  L2 / 3</text>
+    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C6  ·  L3 / 2</text>
   </g>
   <g id="B1@out">
     <rect x="751" y="188" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
@@ -76,7 +76,7 @@
   <g id="C6.leave">
     <rect x="1103" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="1228.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">结算后关卡页</text>
-    <text x="1228.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C6.leave  ·  L2 / 3</text>
+    <text x="1228.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C6.leave  ·  L3 / 2</text>
   </g>
   <g id="C7.item@next">
     <rect x="47" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -96,7 +96,7 @@
   <g id="C6.world">
     <rect x="1103" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="1228.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">副本后返回世界</text>
-    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C6.world  ·  L2 / 3</text>
+    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C6.world  ·  L3 / 2</text>
   </g>
   <g id="C5.result@partial">
     <rect x="47" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -106,7 +106,7 @@
   <g id="C6.leave@skip">
     <rect x="399" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="524.0" y="874.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">结算后关卡页</text>
-    <text x="524.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C6.leave  ·  L2 / 3</text>
+    <text x="524.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">C6.leave  ·  L3 / 2</text>
   </g>
   <g id="B1.daily@after">
     <rect x="751" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />

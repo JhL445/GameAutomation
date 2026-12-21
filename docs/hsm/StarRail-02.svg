@@ -41,7 +41,7 @@
   <g id="B4@out">
     <rect x="47" y="342" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
     <text x="172.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">周一且确认剩余次数</text>
-    <text x="172.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">B4  ·  L2 / 3</text>
+    <text x="172.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">B4  ·  L3 / 2</text>
   </g>
   <g id="A3@out">
     <rect x="399" y="342" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
@@ -98,12 +98,12 @@
   <g id="A2.world">
     <rect x="47" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">入场后的大世界</text>
-    <text x="172.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.world  ·  L2 / 3</text>
+    <text x="172.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.world  ·  L3 / 2</text>
   </g>
   <g id="B1.events">
     <rect x="399" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="524.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">签到与活动</text>
-    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.events  ·  L2 / 3</text>
+    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.events  ·  L3 / 2</text>
   </g>
   <g id="B1.daily">
     <rect x="751" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -113,12 +113,12 @@
   <g id="B1.gift">
     <rect x="1103" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="1228.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">领取结果</text>
-    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.gift  ·  L2 / 3</text>
+    <text x="1228.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.gift  ·  L3 / 2</text>
   </g>
   <g id="B1.guide">
     <rect x="47" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="874.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">指南分类</text>
-    <text x="172.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.guide  ·  L2 / 3</text>
+    <text x="172.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.guide  ·  L3 / 2</text>
   </g>
   <g id="B1.daily@r">
     <rect x="399" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -128,12 +128,12 @@
   <g id="B1.world">
     <rect x="751" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="876.0" y="874.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">实训后返回世界</text>
-    <text x="876.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.world  ·  L2 / 3</text>
+    <text x="876.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.world  ·  L3 / 2</text>
   </g>
   <g id="B1.phone">
     <rect x="1103" y="836" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="1228.0" y="874.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">手机菜单</text>
-    <text x="1228.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.phone  ·  L2 / 3</text>
+    <text x="1228.0" y="903.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.phone  ·  L3 / 2</text>
   </g>
   <polyline points="297.0,725.0 399.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="399.0,725.0 386.0,731.0 386.0,719.0" fill="#48647A" />
@@ -154,7 +154,7 @@
   <g id="B1.phone@r">
     <rect x="47" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">手机菜单</text>
-    <text x="172.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.phone  ·  L2 / 3</text>
+    <text x="172.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.phone  ·  L3 / 2</text>
   </g>
   <g id="B1.missions">
     <rect x="399" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -169,12 +169,12 @@
   <g id="B1.back">
     <rect x="1103" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="1228.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">勋礼后返回手机</text>
-    <text x="1228.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.back  ·  L2 / 3</text>
+    <text x="1228.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.back  ·  L3 / 2</text>
   </g>
   <g id="B1.gift@r">
     <rect x="399" y="1176" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="524.0" y="1214.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">领取结果</text>
-    <text x="524.0" y="1243.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.gift  ·  L2 / 3</text>
+    <text x="524.0" y="1243.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.gift  ·  L3 / 2</text>
   </g>
   <g id="B1.daily@back">
     <rect x="751" y="1176" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -197,17 +197,17 @@
   <g id="B1.phone@held">
     <rect x="47" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">手机菜单</text>
-    <text x="172.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.phone  ·  L2 / 3</text>
+    <text x="172.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.phone  ·  L3 / 2</text>
   </g>
   <g id="B1.events@check">
     <rect x="399" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="524.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">签到与活动</text>
-    <text x="524.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.events  ·  L2 / 3</text>
+    <text x="524.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.events  ·  L3 / 2</text>
   </g>
   <g id="A2.world@resume">
     <rect x="751" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="876.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">入场后的大世界</text>
-    <text x="876.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.world  ·  L2 / 3</text>
+    <text x="876.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">A2.world  ·  L3 / 2</text>
   </g>
   <g id="B1.daily@resume">
     <rect x="1103" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -229,7 +229,7 @@
   <g id="B1.back@exit">
     <rect x="47" y="1548" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="1586.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">勋礼后返回手机</text>
-    <text x="172.0" y="1615.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.back  ·  L2 / 3</text>
+    <text x="172.0" y="1615.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">B1.back  ·  L3 / 2</text>
   </g>
   <g id="A6.plan">
     <rect x="399" y="1548" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />

@@ -84,7 +84,7 @@ class VisionTrial(TestCase):
             (("列车补给剩余:0天", "", ""), False),
             (("列车补给剩余:31天", "点击购买", "点击领取今日补给"), False),
         ]:
-            obs = example(scene="TRAIN_SUPPLY", level="L2")
+            obs = example(scene="TRAIN_SUPPLY", level="L3")
             reader = SimpleNamespace(result=obs, text=AsyncMock(side_effect=lines))
             asyncio.run(train_supply(reader))
             obs.confidence.finish(obs)
@@ -93,7 +93,7 @@ class VisionTrial(TestCase):
             self.assertIsNone(rail.decide("supply_result", obs, d))
 
     def test_menu_navigation_only_on_intended_target(self):
-        obs = example("wuthering", "TRAINING_TARGET", "L2")
+        obs = example("wuthering", "TRAINING_TARGET", "L3")
         obs.requested = ("elements", "scene")
         d = wu.policy.decide(obs)
         self.assertEqual(d.kind, "accept")

@@ -71,11 +71,11 @@ class DistributionTests(TestCase):
         self.assertEqual(
             [row[2:] for row in nodes()],
             [
-                ("C4.auto", "periodic", "L1", 2),
+                ("C4.auto", "periodic", "L3", 2),
                 ("C4.fight", "continuous", "L1", 24),
                 ("C4.seek", "continuous", "L1", 10),
-                ("C4.interact", "event", "L2", 3),
-                ("daily.WORLD", "event", "L2", 3),
+                ("C4.interact", "event", "L3", 2),
+                ("daily.WORLD", "event", "L3", 2),
                 ("daily.DONE", "event", "L3", 2),
             ],
         )

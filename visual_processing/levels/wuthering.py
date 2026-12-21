@@ -12,7 +12,7 @@ from ..games.field_steps import Steps
 from ..games.field_tasks import FieldTasks, _ConflictingReadings
 from ..games.menu_ocr import menu
 from ..games.waveplate_ocr import prompt, read_currency
-from ..games.wuthering import Wuthering
+from ..games.wuthering import REWARD_PROMPT, Wuthering
 from ..games.wuthering_daily import daily_details
 from ..games.wuthering_menu import inspect_panel
 
@@ -151,10 +151,18 @@ def single_zero(im):
     )
 
 
-def marker_position(model, im, confidence=None):
+def marker_position(model, im, confidence=None, *, full=False):
     # Coarse search followed by an original-resolution check. Reject weak peaks.
     gray = cv2.cvtColor(im[80:880, 312:1614], cv2.COLOR_BGRA2GRAY)
     ref = cv2.cvtColor(model.templates["CHEST"][0][1], cv2.COLOR_BGR2GRAY)
+
+    if full:
+        # Search every original-size location, not only the coarse winner.
+        scores = cv2.matchTemplate(gray, ref, cv2.TM_CCOEFF_NORMED)
+        _, score, _, (x, y) = cv2.minMaxLoc(scores)
+        if confidence is not None:
+            confidence.score("marker_ncc", score)
+        return (x // 2 + 164, y // 2 + 48) if score >= 0.79 else None
 
     def small(a):
         return cv2.resize(a, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
@@ -336,7 +344,9 @@ class Adapter:
                 if len(options) == 2 and all(x["cost"] is not None for x in options)
                 else "low"
             )
-        if candidates is None or depth != 1:
+        # An explicit conflict between the marker and the independent
+        # detector cannot be cleared by omitting that detector on a reread.
+        if candidates is None or (depth != 1 and out.scene != "CLEAR"):
             return
         if out.scene in ("FIGHT", "START") and slot is not None:
             guess = candidates.classify("wuthering", im)
@@ -419,9 +429,9 @@ class Adapter:
             out.scene = state
             out.facts.update(active_slot=slot, battle_state=state.lower())
             if state == "CLEAR":
-                out.facts["interaction_prompt"] = model.match(im, "REWARD", 0.90)
+                out.facts["interaction_prompt"] = model.match(im, "REWARD", REWARD_PROMPT)
                 if not names or "objects" in names:
-                    marker = marker_position(model, im, out.confidence)
+                    marker = marker_position(model, im, out.confidence, full=depth >= 2)
                     if marker:
                         x, y = marker
                         out.objects.append(

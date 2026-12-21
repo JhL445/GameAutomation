@@ -104,7 +104,7 @@ class RoutineTests(TestCase):
         self.assertFalse(a.controller.late_monthly())
         w.owner.advisor.review.assert_not_called()
 
-    def test_three_distinct_missing_pairs_allow_only_return_no_more_runs(self):
+    def test_three_missing_pairs_leave_disc_untouched_and_allow_verified_next_run(self):
         a = patrol()
         for n in range(3, 8):
             self.assertIsNone(propose(a, detail(n)))
@@ -114,8 +114,9 @@ class RoutineTests(TestCase):
         self.assertEqual(a.controller.history, ["review"])
         for n in (9, 10):
             p = propose(a, obs("DISC_RESULT", n, power=108, cost=60, drops=[0]))
-        self.assertEqual(p.intent, "DISC_FINISH")
+        self.assertEqual(p.intent, "DISC_AGAIN")
         self.assertTrue(a.controller.needs_review)
+        self.assertEqual(a.controller.history, ["review"])
 
     def test_inconsistent_identity_blocks_even_a_skip(self):
         a = patrol()

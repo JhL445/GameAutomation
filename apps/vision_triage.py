@@ -81,6 +81,19 @@ def upgrade(obs, reason, request):
     return Decision("upgrade", reason, VisionRequest(request.level, request.fps, obs.requested))
 
 
+def realtime_retry(obs, reason, fast, detail):
+    """Only the game's IA may opt a fast scene into this intermediate pass.
+
+    Keep the field scope and a short cadence while reacquiring motion. Once
+    the game identifies a menu, its own policy always asks for full detail.
+    """
+    if obs.detail == "L1":
+        return upgrade(obs, reason, VisionRequest("L2", min(fast.fps, 10)))
+    if obs.detail == "L2":
+        return upgrade(obs, reason, detail)
+    return Decision("review", reason)
+
+
 def step(obs, decision):
     return {
         "level": obs.detail,

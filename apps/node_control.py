@@ -41,9 +41,9 @@ RETRY = Recovery("核对未决操作后恢复", 3, 2.5, 60, 0)
 EVENT = Mode.EVENT
 PERIODIC = Mode.PERIODIC
 CONTINUOUS = Mode.CONTINUOUS
-MENU = VisionRequest("L2", 3)
 DETAIL = VisionRequest("L3", 2)
-WAIT = VisionRequest("L1", 2)
+# Menus and passive waits have no reflex deadline.
+MENU = WAIT = DETAIL
 
 
 @dataclass(frozen=True)
@@ -257,7 +257,12 @@ class Locator:
             needed = self.config.views[candidate].request.level if candidate else "L3"
             if d.kind != "upgrade" and req.level >= needed:
                 break
-            req = VisionRequest("L2" if req.level == "L1" else "L3", 2, req.fields)
+            # Follow the same game-owned ladder as live streams and PairGate.
+            # A same-frame reread is still a single observation to the locator.
+            next_req = d.request or VisionRequest(DETAIL.level, DETAIL.fps, req.fields)
+            if next_req.level <= req.level or set(next_req.fields) != set(req.fields):
+                raise ValueError("upgrade must increase depth and preserve requested fields")
+            req = next_req
         return Assessment(obs, tuple(history), d)
 
     def observe(self, obs, decision, *, continuation=False):

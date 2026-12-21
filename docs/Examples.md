@@ -6,11 +6,11 @@
 
 | 游戏与观测 | 进入的节点 | 控制模式 | 下一次读图 |
 |---|---|---|---|
-| 星铁 `BATTLE` | `C4.auto` | 周期 | L1 · 2 FPS |
+| 星铁 `BATTLE` | `C4.auto` | 周期 | L3 · 2 FPS |
 | 鸣潮 `FIGHT` | `C4.fight` | 连续 | L1 · 24 FPS |
 | 鸣潮 `CLEAR` 且存在宝箱方向 | `C4.seek` | 连续 | L1 · 10 FPS |
-| 鸣潮 `CLEAR` 且已有交互提示 | `C4.interact` | 事件 | L2 · 3 FPS |
-| 绝区零 `WORLD` | `daily.WORLD` | 事件 | L2 · 3 FPS |
+| 鸣潮 `CLEAR` 且已有交互提示 | `C4.interact` | 事件 | L3 · 2 FPS |
+| 绝区零 `WORLD` | `daily.WORLD` | 事件 | L3 · 2 FPS |
 | 绝区零 `DONE` 且四档已领 | `daily.DONE` | 事件 | L3 · 2 FPS |
 
 同样的 `CLEAR` 在出现领取提示前后进入两个不同的节点。示例给出下次观测要求，未提交按键或支付操作。查阅[节点表](IA-Nodes.md)与[状态图](IA-States.md)可以看到对应的转移条件。

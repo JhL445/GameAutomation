@@ -84,7 +84,7 @@ VIEWS = screens(
         "combat.FIGHT": ("战斗与槽位", policy.COMBAT, "CLEAR SEEK", CONTINUOUS, FIGHT),
         "combat.CLEAR": ("通关提示", policy.SEEK, "SEEK TREE", PERIODIC, TRACK),
         "seek.SEEK": ("寻找树干", policy.SEEK, "TREE CLEAR", CONTINUOUS, TRACK),
-        "seek.TREE": ("古树交互提示", policy.SEEK, "RESIN", EVENT, VERIFY),
+        "seek.TREE": ("古树交互提示", DETAIL, "RESIN", EVENT, VERIFY),
         "pay.RESIN": ("支付页余额", DETAIL, "LOOT", EVENT, VERIFY),
         "pay.LOOT": (
             "掉落页待对账",

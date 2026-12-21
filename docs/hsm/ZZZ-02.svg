@@ -21,12 +21,12 @@
   <g id="material.preset">
     <rect x="47" y="188" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">素材本预设与电量条件</text>
-    <text x="172.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">material.preset  ·  L2 / 3</text>
+    <text x="172.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">material.preset  ·  L3 / 2</text>
   </g>
   <g id="material.team">
     <rect x="399" y="188" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">实际三人顺序与出战条件</text>
-    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">material.team  ·  L2 / 3</text>
+    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">material.team  ·  L3 / 2</text>
   </g>
   <g id="material.fight">
     <rect x="751" y="188" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
@@ -41,17 +41,17 @@
   <g id="material.preset@r">
     <rect x="47" y="342" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">素材本预设与电量条件</text>
-    <text x="172.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">material.preset  ·  L2 / 3</text>
+    <text x="172.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">material.preset  ·  L3 / 2</text>
   </g>
   <g id="material.power">
     <rect x="399" y="342" width="250" height="86" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
     <text x="524.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">电量不足或待核实</text>
-    <text x="524.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#A43E42">material.power  ·  L2 / 3</text>
+    <text x="524.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#A43E42">material.power  ·  L3 / 2</text>
   </g>
   <g id="material.team@r">
     <rect x="751" y="342" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="876.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">实际三人顺序与出战条件</text>
-    <text x="876.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">material.team  ·  L2 / 3</text>
+    <text x="876.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">material.team  ·  L3 / 2</text>
   </g>
   <polyline points="297.0,231.0 399.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="399.0,231.0 386.0,237.0 386.0,225.0" fill="#48647A" />

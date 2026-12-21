@@ -1,9 +1,11 @@
 """Traverse a finite list of reviewed UI states. No retries on missing evidence."""
 
+import asyncio
 import time
 from dataclasses import asdict
 
 from apps import field_match
+from apps.field_tracking import SeekReader
 from apps.action_retry import RULES, ActionRetry, same_control
 from apps.combo_library import Unavailable
 from apps.wuthering.controller import wait_seconds as wu_wait
@@ -102,7 +104,11 @@ def traverse(
                         expected=expected,
                         pending=pending,
                         targets={"recover": expected},
-                        level="L3 / settlement pair",
+                        level=(
+                            decide.last.observation.detail
+                            if isinstance(decide, SeekReader) and decide.last
+                            else "L3 / settlement pair"
+                        ),
                         trace=trace,
                     ):
                         ready, previous_ns, world_since = False, None, None
@@ -140,7 +146,11 @@ def traverse(
                     continue
                 value = None
                 if decide:
-                    value = decide(f.pixels, i)
+                    value = (
+                        asyncio.run(decide.read(f, i, trace))
+                        if isinstance(decide, SeekReader)
+                        else decide(f.pixels, i)
+                    )
                     ok = value is not None
                     if ok:
                         scene, action = value[:2]
@@ -194,7 +204,7 @@ def traverse(
                                 expected=expected,
                                 pending=False,
                                 targets={"recover": expected},
-                                level="L2 / unchanged tab",
+                                level="L3 / unchanged tab",
                                 trace=trace,
                                 attempts=retry.failures,
                             ):
@@ -278,7 +288,11 @@ def traverse(
                         ok = bool(value)
                     elif scene == "START":
                         ok = combo is not None and field_match.ready(model, f.pixels, combo)
-                        if not ok and combo and combo.id == "wuthering.ash.vi.main":
+                        if (
+                            not ok
+                            and combo
+                            and combo.id in ("wuthering.ash.vi.main", "wuthering.ash.vi.main.400")
+                        ):
                             # The activation controller can correct a missed swap.
                             # It requires a new pair on the opener before interact.
                             current, slot = model.read(f.pixels)

@@ -47,6 +47,8 @@ ACTIVITY = {
     "CONFIRM_SUPPLY": "列车补给第二步 · 等待奖励或世界",
     "SELF_CHECK": "状态自检异常",
     "TERRA_DECISION": "收到 Terra 恢复决策",
+    "CLAUDE_DECISION": "收到 Claude 恢复决策",
+    "CLAUDE_RESTART": "Claude 请求重启本轮实例",
     "ALTERNATE_HUD": "独立核对界面图标",
     "RECOVERY_VERIFIED": "已核实恢复目标",
     "RECOVER_WORLD": "退出手机菜单",

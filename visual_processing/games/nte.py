@@ -610,7 +610,7 @@ class Vision(Templates):
             for (x, y, r, b), ref in self.portraits
         )
 
-    def marker(self, im):
+    def marker(self, im, *, full=False):
         """Shortlist at half resolution, then confirm in full-resolution BGR.
 
         Full-size correlation over all anchors can consume the movement frame's
@@ -619,6 +619,17 @@ class Vision(Templates):
         import cv2
 
         region = im[250:954, :, :3]
+        if full:
+            # The thumbnail shortlist can miss a partially obscured icon.
+            # Recheck all colour templates at native scale without lowering
+            # the minimum score or extending the search into the HUD.
+            best = (0, None)
+            for ref in self.markers:
+                scores = cv2.matchTemplate(region, ref, cv2.TM_CCOEFF_NORMED)
+                _, score, _, (x, y) = cv2.minMaxLoc(scores)
+                if score > best[0]:
+                    best = (score, ((x + 14) // 2, (y + 260) // 2))
+            return best[1] if best[0] > 0.73 else None
         gray = cv2.cvtColor(region, cv2.COLOR_BGR2GRAY)
         small = cv2.resize(gray, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
         best = (0, None)

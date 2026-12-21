@@ -33,6 +33,7 @@ class FailureWindow:
                 "frame_id": o.frame.frame_id,
                 "scene": o.scene,
                 "level": o.detail,
+                "levels": [step["level"] for step in result.steps],
                 "reason": result.decision.reason,
             }
         )

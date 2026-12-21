@@ -1,8 +1,10 @@
-"""Wuthering Waves 3.8.0 simplified Chinese, UHD bundle, 1080p."""
+"""Simplified Chinese UHD. Keep training provenance separate from the live build."""
 
 from .field import Templates, patch
 
 ENTRY_REGIONS = ("b06", (444, 499, 516, 518), (389, 398, 571, 431), (890, 194, 930, 246))
+
+REWARD_PROMPT = 0.83
 
 # Fixed locations, never per-account counts.
 MATERIAL_ROWS = (
@@ -14,9 +16,14 @@ MATERIAL_ROWS = (
 
 
 class Wuthering(Templates):
-    def __init__(self, root=None):
+    calibration_version = "3.8.0"
+
+    def __init__(self, root=None, *, client_version="3.8.0"):
+        if client_version not in (self.calibration_version, "4.0.0"):
+            raise ValueError("unsupported Wuthering client")
         if root is None or (root / "field.npz").is_file():
-            super().__init__("wuthering", "3.8.0", "field", root)
+            super().__init__("wuthering", self.calibration_version, "field", root)
+            self.version = client_version
             return
         from .field import SampleTemplates
 
@@ -24,7 +31,7 @@ class Wuthering(Templates):
             self,
             root,
             "wuthering",
-            "3.8.0",
+            self.calibration_version,
             {
                 # Red dots above the book icons change after a challenge.
                 "ENTRY": ENTRY_REGIONS,
@@ -101,6 +108,7 @@ class Wuthering(Templates):
                 **{i: ("b17", (888, y - 9, 905, y + 10)) for i, y in enumerate((126, 192, 258), 1)},
             },
         )
+        self.version = client_version
 
     def match(self, image, key, threshold=0.87):
         if key == "WORLD" and (
@@ -208,10 +216,14 @@ class Wuthering(Templates):
         }
 
     def chest(self, im):
-        import cv2
-
         if self.read(im)[0] != "CLEAR":
             return None
+        return self._chest_marker(im, 0.79)
+
+    def _chest_marker(self, im, minimum):
+        """Find the bearing independently of the objective during its fade-in."""
+        import cv2
+
         region = patch(im, (156, 40, 807, 440))
         marker = self.templates["CHEST"][0][1]
         score = cv2.matchTemplate(
@@ -220,7 +232,7 @@ class Wuthering(Templates):
             cv2.TM_CCOEFF_NORMED,
         )
         _, best, _, (x, y) = cv2.minMaxLoc(score)
-        if best < 0.79:
+        if best < minimum:
             return None
         return x // 2 + 164, y // 2 + 48
 
@@ -304,7 +316,18 @@ class Wuthering(Templates):
 
     def read(self, im):
         slot = self.slot(im)
-        if self.match(im, "CLEAR", 0.77) and not self.match(im, "CLOCK", 0.7):
+        clear = self.score(im, "CLEAR")
+        if clear >= 0.77 and not self.match(im, "CLOCK", 0.70):
+            return "CLEAR", None
+        # A fading left-hand objective can be corroborated by a bright chest
+        # marker. This only stops combat. Interaction still requires REWARD.
+        if (
+            0.74 <= clear < 0.77
+            and not self.match(im, "CLOCK", 0.35)
+            and self.match(im, "HUD", 0.90)
+            and not self.match(im, "START", 0.79)
+            and self._chest_marker(im, 0.92) is not None
+        ):
             return "CLEAR", None
         if self.match(im, "START", 0.79):
             return "START", slot

@@ -6,6 +6,13 @@ from pathlib import Path
 from apps.node_control import profile
 
 GAMES = ("starrail", "wuthering", "zzz", "genshin", "nte")
+# CLI responders cannot open repository files. Keep the priority order from
+# the handbook in the existing compact limits field, without adding actions.
+PRIORITIES = {
+    "plan": "优先完成每日并核实领奖。仅按本轮预算和候选选本，筛选不超出方案。新目标留待下轮。",
+    "review": "先核未决，再恢复每日。进度在增长就等，维护按服务器时区核时。优先可逆操作，用新帧核实。"
+    "非关键疑点留记，不阻塞已核账的流程。无安全选项时保留或上报缺口。",
+}
 MODULES = {
     "Launcher": "整合启动、版本检查与 Monitor 快照",
     "Window Manager": "核对身份、焦点、显示器和客户区",
@@ -16,8 +23,8 @@ MODULES = {
 }
 LEVELS = {
     "L1": "快速定位与战斗观察，不能证明到账或允许消耗",
-    "L2": "标准界面、控件及常用计数",
-    "L3": "文字、装备属性与疑点复核，同帧升档不算新证据",
+    "L2": "实时战斗和移动追踪的局部复查，仍不确定再升 L3，定位恢复回 L1",
+    "L3": "所有系统界面默认使用，核实文字、计数与装备，同帧升档不算新证据",
 }
 
 
@@ -115,6 +122,7 @@ def context(game, kind, payload):
             f"docs/hsm/{config['diagram']}-00.svg",
             *config["references"],
             "AGENTS.md",
+            "docs/Ext-Agent-Handbook.md",
             "docs/IA-Nodes.md",
             "docs/IA-States.md",
             "docs/Visual-Levels.md",
@@ -126,8 +134,10 @@ def context(game, kind, payload):
             "web": "仅查询公开游戏机制，优先官方与当前版本，注明依据",
             "execution": "只提交本请求允许的选项，执行与核验归本地。回放永不输入。",
         },
-        "limits": "仅使用本请求证据。账号、画面与私有信息不得外发。禁止购买、分解或强化。"
-        "未决领取、标记、扣费或道具使用不得重发。节点图不授予操作权限。",
+        "limits": (
+            "仅使用本请求证据。账号、画面与私有信息不得外发。禁止购买、分解或强化。"
+            "未决领取、标记、扣费或道具使用不得重发。节点图不授予操作权限。" + PRIORITIES[kind]
+        ),
     }
 
 

@@ -108,7 +108,9 @@ class Adapter:
                 facts["active_slot"] = active[0]
             facts["team_verified"] = bool(v.team(im))
         if scene == "VICTORY":
-            marker = v.marker(im)
+            marker = reader.once("souvenir", v.marker, im)
+            if marker is None and depth >= 2:
+                marker = reader.once("souvenir_full", lambda: v.marker(im, full=True))
             if marker is not None:
                 facts["marker"] = [int(c) * 2 for c in marker]
                 o.objects.append({"kind": "souvenir", "center": facts["marker"]})

@@ -21,7 +21,7 @@ from tests.test_vision_stream import Camera
 from tests.test_visual_control import cv2, np
 from visual_processing.levels import Perception
 from visual_processing.levels.starrail import check_daily, recover_card_amounts
-from visual_processing.stream import ObservationStream
+from visual_processing.stream import ObservationStream, VisionRequest
 from visual_processing.trace import load_sample
 
 
@@ -185,7 +185,8 @@ class Handlers(TestCase):
         stream = ObservationStream.replay(
             wu, lambda: nullcontext(Camera(wu.game, 3)), processor=Model()
         )
-        stream.request(wu.DAILY_PROGRESS, follow_upgrades=True)
+        # Exercise explicit experimental L2, independent of the live L3 default.
+        stream.request(VisionRequest("L2", 3, wu.DAILY_PROGRESS.fields), follow_upgrades=True)
         with stream:
             for _ in range(3):
                 stream.take(timeout=3)
@@ -206,7 +207,14 @@ class Handlers(TestCase):
         model = AsyncMock()
         model.process.return_value = obs
         with self.assertRaisesRegex(ValueError, "preserve"):
-            asyncio.run(assess_frame(model, policy, obs.frame, start=rail.DAILY_PROGRESS))
+            asyncio.run(
+                assess_frame(
+                    model,
+                    policy,
+                    obs.frame,
+                    start=VisionRequest("L2", 3, rail.DAILY_PROGRESS.fields),
+                )
+            )
 
 
 @skipIf(cv2 is None, "needs vision dependencies")

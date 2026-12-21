@@ -104,6 +104,32 @@ class RewardTest(TestCase):
         self.assertEqual(len(self.r["review"]), 2)
         self.assertFalse(self.sent)
 
+    def test_rail_travel_verifies_claim_and_return_before_starting_detour(self):
+        self.menu.game = self.window.game = "starrail"
+        self.r.update(
+            signin="unverified",
+            signin_evidence="phone_entry",
+            review=["needs_calibration_open_signin"],
+            handoff="codex",
+        )
+        self.pages.update(
+            w=("world", {}),
+            s=("signin", {"signin": "claimable"}),
+            c=("signin", {"signin": "claimed"}),
+        )
+        self.assertFalse(self.menu.signin(self.frame("s"), "TRAVEL_LOG"))
+        self.assertEqual(self.sent, [])
+        first, second = self.frame("s"), self.frame("s")
+        self.path("claim_signin", "s", "c")
+        self.path("return_world", "c", "w")
+        self.assertTrue(self.menu.signin(first, "TRAVEL_LOG"))
+        self.assertTrue(self.menu.signin(second, "TRAVEL_LOG"))
+        self.assertEqual(self.r["signin"], "claimed")
+        self.assertEqual(self.r["review"], [])
+        self.assertNotIn("handoff", self.r)
+        self.assertFalse(self.menu.signin(self.frame("s"), "TRAVEL_LOG"))
+        self.assertEqual(len(self.sent), 2)
+
     def test_signin_claim_and_return(self):
         self.pages.update(
             w=("world", {}),

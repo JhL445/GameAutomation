@@ -53,8 +53,8 @@
         <mxCell id="tag-17" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="任务分支">
           <mxGeometry x="45" y="124" width="104" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="先核对波次和扣费。仅掉落范围未读全时，三组双帧一致可保留整批，另记待复核。">
-          <mxGeometry x="668" y="127" width="682" height="27" as="geometry" />
+        <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="周本核实 30 点与次数减一后保留混合掉落。普通本缺格须连续复核三组双帧。">
+          <mxGeometry x="693" y="127" width="657" height="27" as="geometry" />
         </mxCell>
         <mxCell id="C5" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#5D4B91&quot;&gt;&lt;b&gt;核实扣费与掉落范围&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#5D4B91&quot;&gt;C5  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="188" width="250" height="86" as="geometry" />
@@ -161,8 +161,8 @@
         <mxCell id="edge-53" edge="1" parent="1" source="C5.result@partial" target="C6.leave@skip" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-54" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="未筛选">
-          <mxGeometry x="314" y="847.0" width="67" height="26" as="geometry" />
+        <mxCell id="tag-54" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="整批保留">
+          <mxGeometry x="306" y="847.0" width="84" height="26" as="geometry" />
         </mxCell>
         <mxCell id="edge-55" edge="1" parent="1" source="C6.leave@skip" target="B1.daily@after" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
@@ -170,8 +170,8 @@
         <mxCell id="tag-56" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="复查">
           <mxGeometry x="675" y="847.0" width="50" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="tag-57" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    C6 → B1  回到 02。按实际结算数量扣预算，未核实动作绝不重复发送。">
-          <mxGeometry x="44" y="964" width="714" height="27" as="geometry" />
+        <mxCell id="tag-57" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    已核实结算后回到每日复核。按实际次数扣预算，未决费用或标记必须保留现场。">
+          <mxGeometry x="44" y="964" width="747" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

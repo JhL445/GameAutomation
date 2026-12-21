@@ -162,7 +162,10 @@ class DailyTest(TestCase):
         self.assertEqual(task.step(bad).intent, "REVIEW")
         task = DailyRoute(STRATEGY, now=lambda: NOW)
         task.phase = "network_relogin"
-        good = obs("NETWORK_ERROR", {"network_verified": True}, "network_ack")
+        good = obs(
+            "NETWORK_ERROR", {"network_verified": True, "reauth_prompt": True}, "network_ack"
+        )
+        good.elements[0]["label"] = "确认"
         self.assertEqual(task.step(good).intent, "ACK_DISCONNECT")
         self.assertEqual(task.phase, "entry")
 

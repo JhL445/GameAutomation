@@ -16,15 +16,15 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 | 游戏 | 任务流程 | IA 与 VP | 当前证据 |
 |---|---|---|---|
-| [星穹铁道](docs/Development.md#starrail) | [实训、勋礼与养成](docs/StarRail-Control-Flow.md) | [状态机](docs/IA-States.md#星铁) · [节点](docs/IA-Nodes.md#星铁) | 自动战斗与遗器复核已分段实测，新版节点已回放 |
-| [鸣潮](docs/Development.md#wuthering) | [日常和波片](docs/Wuthering-Control-Flow.md) | [状态机](docs/IA-States.md#鸣潮) · [节点](docs/IA-Nodes.md#鸣潮) | 已验证材料本、宝箱及费用，声骸盒分段回放，结算重挑只记录建议 |
-| [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [状态机](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 已分段核实四档、巡防和城募，连续登录与盲盒改动待整轮实测 |
-| [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [状态机](docs/IA-States.md#原神) · [节点](docs/IA-Nodes.md#原神) | 已核对秘境、委托和手册异常，刷新后完整每日待实测 |
-| [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [状态机](docs/IA-States.md#异环) · [节点](docs/IA-Nodes.md#异环) | 已回放战斗至纪念品领取，实机需要本地标定 |
+| [星穹铁道](docs/Development.md#starrail) | [实训、勋礼与养成](docs/StarRail-Control-Flow.md) | [状态机](docs/IA-States.md#星铁) · [节点](docs/IA-Nodes.md#星铁) | 五档已核实。周本与普通本分开结算，混合掉落保留 |
+| [鸣潮](docs/Development.md#wuthering) | [日常和波片](docs/Wuthering-Control-Flow.md) | [状态机](docs/IA-States.md#鸣潮) · [节点](docs/IA-Nodes.md#鸣潮) | 已核实波片消耗、声骸补分和五档。休播分支已回放 |
+| [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [状态机](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 已分段核实四档、巡防和城募，驱动盘槽位复核已回放 |
+| [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [状态机](docs/IA-States.md#原神) · [节点](docs/IA-Nodes.md#原神) | 7.3 未完成手册已回放。正式消费和领奖等待版本校准 |
+| [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [状态机](docs/IA-States.md#异环) · [节点](docs/IA-Nodes.md#异环) | 1.6.8 三场战斗、纪念品、五档与赏令分段通过，需本地标定 |
 
 - **Visual Processing (VP)**　[分级观测](docs/Visual-Levels.md) · [持续观测与轻量网络](docs/Visual-Stream.md) · [置信度与未知场景](docs/Visual-Quality.md) · [局部可用证据](docs/Visual-Handlers.md)
 - **Intelligent Agent (IA)**　[各游戏本地控制](docs/Local-Control.md) · [状态机图集](docs/IA-States.md) · [节点与转移表](docs/IA-Nodes.md) · [默认策略](docs/Daily-Fallback.md)
-- **实验结果**　[星铁和鸣潮节点定位](docs/IA-Replay.md) · [绝区零回放](docs/ZZZ-IA-Replay.md) · [实机持续观测](docs/Visual-Live.md) · [训练样本筛选方法](docs/Trace-Curation.md)
+- **实验结果**　[五款游戏的每日流程与异常恢复](docs/Five-Game-Review-2026-12-21.md) · [星铁和鸣潮节点定位](docs/IA-Replay.md) · [绝区零回放](docs/ZZZ-IA-Replay.md) · [实机持续观测](docs/Visual-Live.md) · [训练样本筛选方法](docs/Trace-Curation.md)
 
 ### 分层状态机
 
@@ -34,7 +34,7 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 [分层状态机图集](docs/IA-States.md)包含五款游戏的主图和子图。星铁按实训缺口安排挑战，五档领完后检查勋礼。鸣潮把波片消耗和活跃合并完成。绝区零先做免费日常，再按电量分派素材本或驱动盘本。详见[三款游戏的回归结果](docs/VP-IA-Regression.md)。[原神与异环](docs/Field-Nodes.md)分别核对委托奖励和活跃宝箱，副本结算后重新读进度。
 
-[星铁主图](docs/hsm/StarRail-00.svg) · [鸣潮主图](docs/hsm/Wuthering-00.svg) · [绝区零主图](docs/hsm/ZZZ-00.svg) · [原神主图](docs/hsm/Genshin-00.svg) · [异环主图](docs/hsm/NTE-00.svg) · [179 个画面节点](docs/IA-Nodes.md) · [关键帧留存](docs/Trace-Curation.md#新实验怎样留帧)
+[星铁主图](docs/hsm/StarRail-00.svg) · [鸣潮主图](docs/hsm/Wuthering-00.svg) · [绝区零主图](docs/hsm/ZZZ-00.svg) · [原神主图](docs/hsm/Genshin-00.svg) · [异环主图](docs/hsm/NTE-00.svg) · [182 个画面节点](docs/IA-Nodes.md) · [关键帧留存](docs/Trace-Curation.md#新实验怎样留帧)
 
 ## Agent First, Gradually Localize
 

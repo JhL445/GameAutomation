@@ -139,9 +139,25 @@ def daily_details(im, pages, score, lines):
     kind, target = VISIBLE_TASKS.get(first["title"], (None, None))
     if kind and first["ratio"] == target and first["button"] == "领取":
         facts.update(task_ready=True, ready_task=kind)
+        # A single press can redeem both finished rows. This is evidence
+        # for the score delta only, never a second click target.
+        if kind == "waveplate" and bundled_dodge(lines):
+            facts["bundled_task"] = "dodge"
     elif left and first["button"] == "前往" and rows[-1]["button"] == "前往":
         facts["task_ready"] = False
     return facts
+
+
+def bundled_dodge(lines):
+    return all(
+        lines.line("daily.bundle." + key, box, ("dark", 130)) == expected
+        for key, box, expected in (
+            ("title", (439, 362, 935, 407), "成功闪避或逆势回击1次"),
+            ("ratio", (439, 411, 567, 448), "1/1"),
+            ("button", (1636, 379, 1736, 433), "领取"),
+            ("points", (322, 376, 402, 439), "+10"),
+        )
+    )
 
 
 class MenuEvidence:
@@ -227,6 +243,22 @@ class MenuEvidence:
             ):
                 return dict(scene="menu", label="events_unknown")
         if scope == "radio":
+            # The season break is a modal, not a max-level reward tab.
+            if (
+                await self._text(im, (425, 311, 565, 395), scale=2) == "提示"
+                and re.fullmatch(
+                    r"当前先约电台各频道暂未开播[，,]?请于下期先约电台频道开启时间段内进入[。.]?",
+                    await self._text(im, (440, 475, 1480, 564), scale=1),
+                )
+                and await self._text(im, (1200, 642, 1340, 723)) == "确认"
+            ):
+                return dict(
+                    scene="pass",
+                    label="radio_off_air",
+                    pass_off_air=True,
+                    battle_pass="unavailable",
+                    pass_rewards="unavailable",
+                )
             panel = radio(for_image(im))
             if panel and panel.get("pass_max"):
                 return {"scene": "pass", "label": "radio_max", "pass_max": True}

@@ -135,6 +135,37 @@ class Evidence(TestCase):
                 self.assertEqual(ids, [3, 4, 6, 7])
                 self.assertEqual(log[-1]["event"], "result")
 
+    def test_supervised_reconnect_waits_for_new_pair_at_original_destination(self):
+        from apps.recovery import Supervisor
+
+        s = self.session(["RECONNECT", "RECONNECT", "DOOR", "DOOR"], predictions=["DOOR", "DOOR"])
+        s.supervisor = Supervisor("nte", owned=True)
+        s.guard = Mock()
+        self.assertEqual(s.observe(expected=("DOOR",)), "DOOR")
+        s.controller.perform.assert_not_called()
+        (entry,) = s.supervisor.incidents
+        self.assertEqual(
+            (entry["status"], entry["frame"]["frame_id"], entry["result"]["frame_id"]),
+            ("recovered", 3, 6),
+        )
+
+    def test_reconnect_during_payment_never_reissues_or_restarts(self):
+        from apps.recovery import Supervisor
+
+        s = self.session(["RECONNECT"] * 6)
+        agent = Mock()
+        agent.review.return_value = {"choice": "restart", "scene": "RECONNECT", "reason": "denied"}
+        s.supervisor = Supervisor("nte", agent, owned=True)
+        s.guard = Mock()
+        s.state.update(node="settle", pending="claim_40")
+        with self.assertRaises(LaunchError) as failure:
+            s.observe(expected=("LOOT",))
+        self.assertEqual(failure.exception.code, "RECONNECT_IN_RUN")
+        self.assertEqual(agent.review.call_args.kwargs["control"]["allowed"], ["hold", "escalate"])
+        self.assertEqual(s.supervisor.disposition, "hold")
+        self.assertEqual(s.state["pending"], "claim_40")
+        s.controller.perform.assert_not_called()
+
     def test_reconnect_and_full_stop_without_retry(self):
         for scene, code in (("RECONNECT", "RECONNECT_IN_RUN"), ("FULL", "BAG_FULL")):
             with self.subTest(scene=scene):

@@ -119,8 +119,8 @@
   <a xlink:href="Wuthering-06.svg">
     <g id="06">
       <rect x="536" y="1040" width="328" height="110" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
-      <text x="700.0" y="1090.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">06   状态自检与 Terra</text>
-      <text x="700.0" y="1119.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#A43E42">恢复并核对成功后返回 02</text>
+      <text x="700.0" y="1090.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="22" fill="#1B3045">06   状态自检与 Ext Agent</text>
+      <text x="700.0" y="1119.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#A43E42">新帧确认后回到可续接节点</text>
     </g>
   </a>
   <g id="D6">
@@ -134,5 +134,5 @@
   <polyline points="864.0,1095.0 1016.0,1095.0" fill="none" stroke="#A43E42" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="1016.0,1095.0 1003.0,1101.0 1003.0,1089.0" fill="#A43E42" />
   <text x="940.0" y="1084.0" fill="#A43E42" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">无法确认</text>
-  <text x="44" y="1229" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">鸣潮   /   波片与日常合并执行。声骸由游戏管理，无音区只保留规划分支。电台至培养页仍待连续实机验证。</text>
+  <text x="44" y="1229" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">鸣潮   /   波片和行迹一起核算，五档齐后再查电台。休播单独记录，无音区入口仍需校准。</text>
 </svg>

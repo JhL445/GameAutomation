@@ -341,7 +341,7 @@ def master(game):
         game,
         0,
         "本地 IA 主状态机",
-        "一张主状态机，先清日常再按电量养成。启动时并行规划，选本、筛选与执行共用本轮方案。"
+        "先核实四档日常，再按计划清电。驱动盘逐件回读，最后检查城募并刷新培养目标。"
         if z
         else "用上轮培养快照并行规划。只在首次挑战前取答复，每批结算都回到日常复核。",
     )
@@ -528,9 +528,9 @@ def master(game):
         arrow("refresh", "archive", "已核实")
         arrow("archive", "D7", "归档")
         foot = (
-            "星铁   /   入场先检查列车补给，世界画面连续 5 秒才可跳过。重启仅限本轮自启实例。"
+            "星铁   /   周一按同一份方案核对周本与普通本。混合掉落单独留证，实训五档核实后再查勋礼。"
             if rail
-            else "鸣潮   /   波片与日常合并执行。声骸由游戏管理，无音区只保留规划分支。电台至培养页仍待连续实机验证。"
+            else "鸣潮   /   波片和行迹一起核算，五档齐后再查电台。休播单独记录，无音区入口仍需校准。"
         )
     # A shared handler keeps cross-cutting edges out of the normal path.
     offset = 370 if z else 325
@@ -558,8 +558,8 @@ def master(game):
         k,
         1,
         offset + 715,
-        k + "   状态自检与 Terra",
-        "保留步骤 · 只读核对新帧" if z else "恢复并核对成功后返回 02",
+        k + "   状态自检与 Ext Agent",
+        "保留步骤 · 只读核对新帧" if z else "新帧确认后回到可续接节点",
         "stop",
     )
     box(
@@ -654,7 +654,7 @@ def daily(g):
     if rail:
         m.section(
             "实训与活动",
-            "有可领先领取，未满仅按实训缺口选本。双帧确认 500 与五档后才打开勋礼。",
+            "活动状态不明单独记录。先领实训奖励，双帧确认 500 与五档后再查勋礼。",
             [
                 "A2.world B1.events B1.daily B1.gift",
                 "B1.guide B1.daily@r B1.world B1.phone",
@@ -667,7 +667,7 @@ def daily(g):
         )
         m.section(
             "勋礼",
-            "相同编号表示返回同一个状态。",
+            "手机菜单未见入口时记为未确认。只有返回后的新证据可恢复，不能重复领奖。",
             ["B1.phone@r B1.missions B1.honor B1.back", "- B1.gift@r B1.daily@back"],
             [
                 "B1.phone@r B1.missions B1.honor B1.back",
@@ -678,7 +678,7 @@ def daily(g):
     else:
         m.section(
             "行迹与电台",
-            "90 分且四档已领时滚动查找声骸任务。补分后回读五档，再查电台。满级跳过。",
+            "四档时滚动查补分任务。五档齐再查电台，休播、满级、已领分别记录。",
             [
                 "A2.world B1.events A2.world@r B1.guide",
                 "- A2.world@back B1.pass B1.daily",
@@ -690,6 +690,13 @@ def daily(g):
             visual=True,
         )
     if rail:
+        m.section(
+            "活动与菜单恢复",
+            "缺少签到入口时保留未知。只有五档已领且已发出菜单动作时才从手机菜单续接。",
+            ["B1.phone@held B1.events@check A2.world@resume B1.daily@resume"],
+            ["B1.phone@held B1.events@check:仅查看 A2.world@resume:返回 B1.daily@resume:复查"],
+            visual=True,
+        )
         m.section(
             "退出前 · 培养档案",
             "六个槽位齐全且面板前后相符才写入完整快照。",
@@ -705,8 +712,15 @@ def daily(g):
         )
     else:
         m.section(
+            "五档后返回世界",
+            "四个快捷图标与小地图同时出现才继续。休播没有可领项，遇到状态冲突先停下。",
+            ["B1.daily@done A2.world@hud B1.pass@radio A2.world@close"],
+            ["B1.daily@done A2.world@hud:五档已领 B1.pass@radio:进入电台 A2.world@close:休播返回"],
+            visual=True,
+        )
+        m.section(
             "退出前 · 培养档案",
-            "电台若退到终端，先退出终端。核实大世界再进指南，仍待连续实机验证。",
+            "休播需标题、说明与确认提示一致。退出终端后核对小地图及四个快捷图标。",
             ["B1.pass@exit A2.world@exit B1.guide@exit A6.target"],
             ["B1.pass@exit A2.world@exit B1.guide@exit A6.target"],
             visual=True,
@@ -722,7 +736,7 @@ def stage(g):
         g,
         3,
         "03   选本与预算",
-        "周一先核对周本剩余次数，普通本按缺口与预算计算挑战次数。"
+        "周一先核周本可领奖次数，再用同一方案分配剩余开拓力。每批核对总价与实际挑战次数。"
         if rail
         else "根据目标缺口选择声骸或材料路线。任务层有无音区分支，当前画面定位只覆盖材料本入口。",
     )
@@ -757,7 +771,7 @@ def stage(g):
     if rail:
         m.section(
             "关卡画面",
-            "体力不足时优先后备再用道具，不用星琼。",
+            "按分类位移向下查找历战余响。连续三次无进展或到达上限转复核。补给不用星琼。",
             ["B1.guide B5.weekly B7.stage C1.team", "B6.cavern B7.stage@r B7.refill"],
             [
                 "B1.guide B5.weekly B7.stage C1.team",
@@ -853,7 +867,7 @@ def settlement(g):
         )
         m.section(
             "任务分支",
-            "先核对波次和扣费。仅掉落范围未读全时，三组双帧一致可保留整批，另记待复核。",
+            "周本核实 30 点与次数减一后保留混合掉落。普通本缺格须连续复核三组双帧。",
             ["C5 C6 B1@out", "C7 C5@r"],
             ["C5 C6:已核实 B1@out:返回", "C5 C7:有新遗器 C5@r:已核对"],
         )
@@ -868,11 +882,11 @@ def settlement(g):
             [
                 "C5.result C7.item C5.marked C6.leave C6.world B1.daily",
                 "C5.marked@more C7.item@next:下一件",
-                "C5.result@partial C6.leave@skip:未筛选 B1.daily@after:复查",
+                "C5.result@partial C6.leave@skip:整批保留 B1.daily@after:复查",
             ],
             visual=True,
         )
-        m.save("出口    C6 → B1  回到 02。按实际结算数量扣预算，未核实动作绝不重复发送。")
+        m.save("出口    已核实结算后回到每日复核。按实际次数扣预算，未决费用或标记必须保留现场。")
     else:
         m = Map(
             g,
@@ -905,13 +919,13 @@ def recover(g):
     m = Map(
         g,
         4 if z else 6,
-        ("04" if z else "06") + "   状态自检与 Terra 恢复",
+        ("04" if z else "06") + "   状态自检与 Ext Agent 恢复",
         "普通节点可因中断转入 D1，因阻塞转入 D4。存在未决输入时只核实结果，不重发动作。",
     )
     if z:
         m.section(
             "只读复核",
-            "重复冲突或节点超时后交 Terra。仅本地新证据可恢复原步骤。未决领取、出战、标记转 D4。",
+            "重试耗尽或超时交外部复核。新证据通过后继续。未决领取、出战或标记转 D4。",
             ["D1 D2 D6", "D4 D6@r"],
             ["D1 D2:复查 D6:失败", "D4 D6@r:留证"],
         )
@@ -935,7 +949,7 @@ def recover(g):
     m.section(
         "可恢复异常",
         (
-            "连续冲突、未知超限或节点超时交 Terra。新证据允许恢复，重启仍受实例身份和预算限制。"
+            "连续冲突或超时交外部复核。恢复需新证据，重启受实例身份和预算限制。"
             if rail
             else "登录期可重启本轮实例，最多 3 次。战斗超时只观察通关证据，未核实波片扣费时禁止再次领取。"
         ),
@@ -1079,7 +1093,7 @@ def zzz():
     )
     m.section(
         "逐件回读",
-        "四词条需两组证据。同一新盘三组仍缺词条时保留，返回后不再战。标记冲突停手。",
+        "槽位残缺时双阈值复核标题和主词条。两组一致才建议标记，三组仍未读全则保留。",
         [
             "result@r detail marked result@back",
             "stage@r result@next opening@r",
@@ -1094,7 +1108,15 @@ def zzz():
         visual=True,
         prefix="disc.",
     )
-    m.save("出口    保留待复核的盘只记录已核实扣电，不写成功历史。未决标记和扣费不得跳过。")
+    m.section(
+        "未读全的新盘",
+        "仅限未标记的新盘。已发出的标记必须核实结果，不能走保留分支。",
+        ["detail@unread result@held stage@meter"],
+        ["detail@unread result@held:保留原样 stage@meter:核对余额"],
+        visual=True,
+        prefix="disc.",
+    )
+    m.save("出口    短电量读数只核对收尾余额。未决标记和扣费不得跳过，不得据此开新场。")
     recover("zzz")
 
 

@@ -38,6 +38,10 @@ def read_drop(reader, offset):
     result = {}
     for key, box in header_boxes(lines.image, offset).items():
         result[key] = lines.read(key, box, pad=8)
+    # The orange +0 can lower confidence when it touches the slot name.
+    # A tighter crop is supporting evidence only if both strings agree.
+    if result["slot_level"] and (lines.lines.get("slot_level", {}).get("score") or 0) < 0.90:
+        result["slot_check"] = lines.read("slot_check", (540, 718, 638, 752), pad=0, min_score=0.92)
     stats = []
     for i, (label, amount) in enumerate(row_boxes(lines.image, offset)):
         name = lines.read(f"label{i}", label, pad=6)
@@ -69,8 +73,24 @@ def reconcile(facts, words, model, image, offset):
         conflicts.append("slot_level")
     values = [facts["main"], *facts["substats"]]
     support = {}
-    if slot and slot[2] == "0" and words["scores"].get("slot_level", 0) >= 0.9:
+    if words.get("slot_check") and words["slot_check"] != words["slot_level"]:
+        conflicts.append("slot_level")
+    if (
+        slot
+        and slot[2] == "0"
+        and (
+            words["scores"].get("slot_level", 0) >= 0.90
+            or (
+                words.get("slot_check") == words["slot_level"]
+                and words["scores"].get("slot_check", 0) >= 0.92
+            )
+        )
+    ):
         support.update(slot=slot[1], level="0")
+    # A missing set can be restored only by the *same* trained class winning
+    # with a clear margin. The OCR string never creates a new set.
+    if not facts.get("set") and words.get("set") and words["scores"].get("set", 0) >= 0.97:
+        support["set"] = words["set"]
     for i, text in enumerate(words["stats"]):
         if not text:
             continue
@@ -84,9 +104,17 @@ def reconcile(facts, words, model, image, offset):
         not conflicts
         and isinstance(model, Classifier)
         and support
-        and (facts["slot"] is None or facts["level"] is None or None in values)
+        and ("set" in support or facts["slot"] is None or facts["level"] is None or None in values)
     ):
-        second, _ = model.predict(image, offset, support=support)
+        second, scores = model.predict(image, offset, support=support)
+        score, margin = scores.get("set", (0, 0))
+        if (
+            "set" in support
+            and second.get("set") == support["set"]
+            and score >= 0.85
+            and margin >= 0.10
+        ):
+            facts["set"] = second["set"]
         if slot and second["slot"] == slot[1] and second["level"] == 0 and slot[2] == "0":
             facts.update(slot=second["slot"], level=second["level"])
         for i, value in enumerate([second["main"], *second["substats"]]):

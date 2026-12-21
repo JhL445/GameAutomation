@@ -98,6 +98,36 @@ class GrowthTests(TestCase):
             version="1",
         )
 
+    def test_monday_power_requires_explicit_plan_and_respects_manual_cap(self):
+        def plan(req):
+            return {
+                **req,
+                "strategy": {
+                    "target": "目标甲",
+                    "stage": "测试侵蚀隧洞",
+                    "difficulty": "VI",
+                    "revision": "version",
+                    "relic_rules": {"name": "a"},
+                    "needs_echo": False,
+                },
+                "allocation": "weekly_then_cavern",
+            }
+
+        for implicit, expected in ((True, 8), (False, 5)):
+            task = self.rail_task(plan, implicit_budget=implicit, max_runs=5, terra_session="test")
+            self.assertEqual(task.limit, 5)
+            task.planning.job.future.result(2)
+            task.planning.freeze(task)
+            self.assertEqual(task.limit, expected)
+            self.assertEqual(task.snapshot["allocation"], "weekly_then_cavern")
+        task = self.rail_task(
+            lambda req: None, implicit_budget=True, max_runs=5, terra_session="test"
+        )
+        task.planning.job.future.result(2)
+        task.planning.freeze(task)
+        self.assertEqual(task.limit, 5)
+        self.assertNotIn("allocation", task.snapshot)
+
     def test_rail_plan_is_once_and_next_snapshot_drops_unverified_gear(self):
         calls = []
 

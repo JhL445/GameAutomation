@@ -7,9 +7,9 @@ def draw(map_type, game):
         game,
         0,
         "本地 IA 主状态机",
-        "登录后核对活跃，按培养需求安排批次。领取纪念品后查体力，再核实积分、五档与赏令。"
+        "入口核实阵容，胜利后找纪念品并逐场对账。预算用完只走积分、五档和赏令收尾。"
         if n
-        else "以委托奖励和额外奖励为准。树脂进度用来安排挑战，领取结果独立复核。",
+        else "先核对版本与标定。手册区分未完成和已领页面，树脂进度、委托与额外奖励各自核实。",
     )
 
     def box(k, col, row, name, note, color="task"):
@@ -30,7 +30,7 @@ def draw(map_type, game):
         0,
         0,
         "进入游戏",
-        "登录重连独立计时" if n else "从已打开的世界界面开始",
+        "登录重连独立计时" if n else "版本检查 · 登录 · 空月回执",
         "event",
     )
     box(
@@ -64,7 +64,7 @@ def draw(map_type, game):
         "continuous",
     )
     box("check", 2, 2, "返回每日复核", "支付已核实，重新读取进度", "periodic")
-    box("local", 0, 1, "本地复核", "等待动画，重读新的双帧", "periodic")
+    box("local", 0, 1, "本地复核", "保留状态与回执，再读双帧", "periodic")
     box(
         "error",
         0,
@@ -148,7 +148,7 @@ def draw(map_type, game):
         )
         group(
             "打完返回",
-            "奖励动画结束后仍要检查活跃和五档。",
+            "预算已结清时禁止重新进本。奖励动画消失后核实五档，再进入赏令。",
             [
                 "daily.TASKS_RETURN boxes.TASKS_EARNED boxes.BOXES boxes.PRIZES",
                 "- pass.PASS_DONE pass.TASKS_FINAL daily.DAILY_DONE",
@@ -180,7 +180,7 @@ def draw(map_type, game):
         )
         group(
             "活动、委托与纪行",
-            "打开手册仍见世界时，重新采样。禁止连续切换快捷键。",
+            "双阈值复核委托分数。定位按钮和四个灰礼盒同时确认，再按树脂进度判断缺口。",
             ["world.WORLD daily.BOOK daily.DAILY pass.PASS", "world.SIGNIN world.MENU"],
             [
                 "world.WORLD daily.BOOK daily.DAILY pass.PASS",
@@ -188,8 +188,17 @@ def draw(map_type, game):
             ],
         )
         group(
+            "委托进度分支",
+            "左侧定位按钮不表示可领取。实际挑战还需校准版本、可用历练点与树脂余额。",
+            ["daily.BOOK@recheck daily.DAILY@count entry.DOMAINS@need", "- pass.PASS@done"],
+            [
+                "daily.BOOK@recheck daily.DAILY@count entry.DOMAINS@need:有缺口",
+                "daily.DAILY@count pass.PASS@done:全部已领",
+            ],
+        )
+        group(
             "异常",
-            "等待新证据。停止后由上层决定是否恢复。",
+            "重读超限交外部复核。未明扣费不重发，未校准版本仅做只读检查。",
             ["D4 D1 D6"],
             ["D1 D4:未决", "D1 D6:不安全"],
             False,
@@ -226,7 +235,7 @@ def draw(map_type, game):
         )
         group(
             "资源本",
-            "目标不可用时仍要核对关卡与费用。",
+            "门口双帧核对四人头像。首位变化必须命中版本、阵容与副本一致的已验证连招。",
             [
                 "plan.MATERIALS entry.MAP entry.ARRIVED entry.DOOR",
                 "- - entry.COIN entry.BOOK",
@@ -295,7 +304,7 @@ def draw(map_type, game):
         )
         group(
             "结算分支",
-            "核对普通体力扣减，允许一次自然恢复。卡带只处理本批。",
+            "核对倍率与普通体力扣减，允许一次自然恢复。双份回执确认后才可续战。",
             [
                 "pay.SINGLE pay.PAY@resource pay.DOUBLE",
                 "pay.DOVE40 pay.PAY@material pay.DOVE80",
@@ -307,6 +316,19 @@ def draw(map_type, game):
                 "pay.PAY@material pay.DOVE40",
                 "pay.PAY@material pay.DOVE80",
                 "pay.PAY@material pay.DROPS drops.DETAIL",
+            ],
+        )
+        group(
+            "资源本续战与收尾",
+            "同一方案内逐笔核账。余额未明不得重领，预算已用完只做免费收尾。",
+            [
+                "combat.FIGHT@again pay.DOUBLE@ok world.WORLD@back daily.PASS@check",
+                "- - pay.SINGLE@ok",
+            ],
+            [
+                "pay.DOUBLE@ok combat.FIGHT@again:有预算",
+                "pay.DOUBLE@ok world.WORLD@back:本批结束 daily.PASS@check:查任务",
+                "pay.SINGLE@ok world.WORLD@back:本批结束",
             ],
         )
     else:

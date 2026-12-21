@@ -1,5 +1,7 @@
 # 星铁启动器与每日任务
 
+[周一分配](hsm/StarRail-03.svg)可在同一计划中先打历战余响，再把剩余开拓力分给侵蚀隧洞。普通路线默认五次，显式选择联合分配时默认最多八次，周本不超过三次。[混合奖励](hsm/StarRail-05.svg)核实费用和次数后整批保留。
+
 [流程图](StarRail-Control-Flow.md) · [养成策略](StarRail-Policy.md) · [画面字段](StarRail-Observations.md)
 
 ## 首次运行

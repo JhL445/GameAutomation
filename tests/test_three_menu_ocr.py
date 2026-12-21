@@ -10,6 +10,50 @@ from tests.test_visual_control import cv2
 
 @skipIf(cv2 is None, "needs capture dependencies")
 class MenuRules(TestCase):
+    def test_incomplete_disc_title_needs_consensus_on_slot_and_stat(self):
+        from visual_processing.games.zzz_disc_stats import recover_title
+
+        data = {
+            "disc.title.150": "星之碑[5]",
+            "disc.title.180": "星之碑[5]",
+            "disc.main.150": "攻击力7.5%",
+            "disc.main.180": "攻击力7.5%",
+        }
+        self.assertEqual(recover_title(Lines(data), "星之碑[引", "atk%"), 5)
+        for field, value in (
+            ("title.180", "星之碑[6]"),
+            ("title.150", "赤翼夜曲[5]"),
+            ("main.150", "攻击力7.6%"),
+            ("main.180", "生命值7.5%"),
+        ):
+            lines = Lines({**data, "disc." + field: value})
+            self.assertIsNone(recover_title(lines, "星之碑[引", "atk%"))
+
+    def test_zero_requires_two_counters_and_a_real_gift_row(self):
+        import numpy as np
+        from visual_processing.games.genshin_menu import handbook
+
+        data = {
+            "daily.commissions": "每日委托奖励",
+            "daily.done": "14",
+            "daily.done.151": "0/4",
+            "daily.done.173": "0/4",
+            "daily.resin": "原粹树脂消耗",
+            "daily.spent": "0/120",
+            "daily.bonus": "领取奖励",
+            "daily.gifts": "历练点阶段奖励",
+        }
+        lines = Lines(data)
+        lines.image = np.zeros((1080, 1920, 3), dtype=np.uint8)
+        out = Obj(facts={}, issues=[])
+        handbook(lines, out)
+        self.assertEqual(out.facts["commission_rewards"], 0)
+        self.assertNotIn("claimable", out.facts)
+        data["daily.done.173"] = "4/4"
+        out = Obj(facts={}, issues=[])
+        handbook(lines, out)
+        self.assertNotIn("commission_rewards", out.facts)
+
     def test_no_login_without_local_genshin_anchors(self):
         from visual_processing.games.genshin_menu import login
 

@@ -1,5 +1,7 @@
 # 组件台账
 
+[近期验证](Five-Game-Review-2026-12-21.md) · [状态机图集](IA-States.md) · [节点与控制模式](IA-Nodes.md) · [外部复核边界](Ext-Agent-Context.md)
+
 [Ext Agent 上下文](Ext-Agent-Context.md)由 [apps/terra_context.py](../apps/terra_context.py) 和各游戏的 `ext_context.json` 生成。规划与复核共同使用本游戏的节点定义。控制和回执验证归本地 IA。
 
 [动作复核](VP-IA-Retry-OCR.md)覆盖五款游戏的 21 项交互。[L3 文字行定位](L3-OCR-Replay.md)与 [OCR 后端](../visual_processing/l3_ocr.py)共享，各游戏单独解释读数。验收范围见[星铁、鸣潮](L3-Menu-Replay.md)和[另外三款游戏](L3-Menu-Three.md)。

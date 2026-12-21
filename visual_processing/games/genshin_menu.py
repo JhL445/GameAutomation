@@ -70,10 +70,46 @@ def reconcile(out, key, value):
         out.facts[key] = value
 
 
+def welkin_receipt(lines):
+    """The free 90-gem receipt is a separate overlay from the claim prompt."""
+    return (
+        lines.line("welkin.title", (900, 293, 1020, 381), ("light", 175)) == "获得"
+        and lines.line("welkin.amount", (916, 518, 1016, 573), ("light", 175)) == "90"
+        and lines.line("welkin.continue", (786, 892, 1132, 968), ("light", 125))
+        == "点击空白区域继续"
+    )
+
+
+def inactive_gifts(image):
+    """All four neutral gift glyphs must be present. Blank slots do not count."""
+    import numpy as np
+
+    if image.shape[:2] != (1080, 1920):
+        return False
+    for x in (811, 907, 1003, 1099):
+        glyph = image[736:769, x - 16 : x + 16, :3].astype(np.int16)
+        grey = np.max(np.abs(glyph - (165, 176, 190)), axis=2) < 20
+        if (
+            not 410 <= grey.sum() <= 600
+            or not 230 <= (glyph.min(axis=2) > 230).sum() <= 440
+            or (np.ptp(glyph, axis=2) > 65).sum() > 10
+        ):
+            return False
+    return True
+
+
 def handbook(lines, out):
     """Titles and fractions belong to one row. Reject 414 even at high confidence."""
     if lines.line("daily.commissions", (418, 345, 593, 382), ("dark", 151)) == "每日委托奖励":
-        ratio = lines.line("daily.done", (632, 336, 729, 390), ("dark", 137), pad=2)
+        box = (632, 336, 729, 390)
+        ratio = lines.line("daily.done", box, ("dark", 137), pad=2)
+        # The zero on the unclaimed 7.3 page can join the slash. Never
+        # insert a slash in a digit string or turn a missing glyph into 4/4.
+        if not re.fullmatch(r"[0-4]/4", ratio):
+            readings = {
+                lines.line(f"daily.done.{t}", box, ("dark", t), score=0.92) for t in (151, 173)
+            }
+            ratio = readings.pop() if len(readings) == 1 else ""
         if re.fullmatch(r"[0-4]/4", ratio):
             out.facts["commission_counter"] = ratio
             reconcile(out, "commission_rewards", int(ratio[0]))
@@ -83,6 +119,22 @@ def handbook(lines, out):
             out.facts["resin_counter"] = value
             reconcile(out, "resin_progress", int(value.split("/")[0]))
     status = lines.line("daily.bonus", (485, 834, 680, 877), ("dark", 151))
+    # On a fresh page the left button is a map pin for the guild. It does
+    # not make the four encounter-point gifts on the right claimable.
+    if (
+        status == "领取奖励"
+        and not out.issues
+        and out.facts.get("commission_counter") == "0/4"
+        and out.facts.get("resin_counter") == "0/120"
+        and lines.line("daily.gifts", (748, 639, 970, 686), ("dark", 170), score=0.92)
+        == "历练点阶段奖励"
+        and inactive_gifts(lines.image)
+        and (lines.image[831:869, 446:475, :3].max(axis=2) < 125).sum() >= 250
+    ):
+        if any(out.facts.get(k) for k in ("bonus_claimed", "claimable", "complete")):
+            out.issues.append("conflicting_anchors")
+        else:
+            out.facts.update(bonus_claimed=False, claimable=False)
     if status == "今日奖励已领取":
         out.facts["bonus_prompt"] = status
         # Corroborate the green tick, never infer all commissions from this phrase.

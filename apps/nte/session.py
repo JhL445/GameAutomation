@@ -47,6 +47,8 @@ class Session:
         self.focus_requested = False
         self.last = None
         self.observed = None
+        self.supervisor = None
+        self.review = None
         self.prompt_ocr = None
         self.receipt = None
         self.navigation = None
@@ -129,6 +131,11 @@ class Session:
 
     def observe(self, timeout=35, *, expected=None, active=None, opening=False):
         evidence = FailureWindow(self, expected)
+        if self.supervisor:
+            node = (self.gate.locator.current if self.gate else None) or self.state.get(
+                "node", "login"
+            )
+            self.review = self.supervisor.window(node)
         try:
             return self._observe(timeout, expected, active, opening, evidence)
         except Exception as exc:
@@ -181,6 +188,9 @@ class Session:
             if self.receipt:
                 validate_after(self.receipt, self.last, f)
             self.observed = f
+            if self.review and not self.review.fresh(f):
+                prev = None
+                continue
             name = self.vision.read(f.pixels)
             if (
                 not self.guard
@@ -253,8 +263,40 @@ class Session:
                 prev = None
                 continue
             if name == "FULL":
+                if self.supervisor:
+                    from apps.incidents import begin
+
+                    begin(
+                        self.supervisor.incidents,
+                        self.review.node,
+                        f,
+                        name,
+                        "bag",
+                        "blocked",
+                        pending=True,
+                        reason="空幕背包已满",
+                    )
                 raise LaunchError("BAG_FULL", "空幕背包已满，请检查库存，勿重试本笔领取")
-            if name == "RECONNECT" and self.guard:
+            if self.guard and self.review:
+                blocked = bool(self.state.get("pending") or (self.receipt and not self.navigation))
+                pause = self.review.interruption.observe(
+                    f, name, pending=blocked, expected=expected or (), trace=self.trace
+                )
+                if pause:
+                    evidence.reject("reconnecting")
+                    if (
+                        self.trace
+                        and self.review.interruption.sequence.count in (1, 2)
+                        and self.trace.previous is not f
+                    ):
+                        self.trace.record(f)
+                    prev = last_marker = None
+                    if pause == "stop":
+                        raise LaunchError("RECONNECT_IN_RUN", "重连超出本地预案，保留当前节点")
+                    if pause == "extend":
+                        end = time.monotonic() + self.review.duration
+                    continue
+            elif name == "RECONNECT" and self.guard:
                 # The login retry policy has no authority during a paid batch.
                 raise LaunchError("RECONNECT_IN_RUN", "已进入游戏，网络重连时保留未决操作")
             unchanged = (
@@ -350,6 +392,20 @@ class Session:
                     if outcome == "exhausted":
                         raise LaunchError("NODE_REVIEW", "异环菜单切换未生效")
                     if outcome == "retry":
+                        if self.supervisor:
+                            from apps.incidents import begin
+
+                            begin(
+                                self.supervisor.incidents,
+                                self.review.node,
+                                f,
+                                name,
+                                "retry",
+                                "action_retry",
+                                attempts=retry.failures,
+                                action=self.intent,
+                            )
+                            self.supervisor.changed()
                         navigation = self.navigation
                         self.pair, self.receipt = pair, None
                         self.submit(self.intent, point)
@@ -358,6 +414,10 @@ class Session:
                     prev = None
                     continue
                 self.navigation = None
+                if self.review and self.guard:
+                    if not self.review.agrees(name):
+                        raise LaunchError("NODE_CONFLICT", "恢复目的地与新画面不一致")
+                    self.supervisor.confirm(f, name, self.review.node)
                 self.pair = pair
                 if self.trace:
                     for frame in self.pair:

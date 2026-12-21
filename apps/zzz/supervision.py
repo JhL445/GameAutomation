@@ -85,6 +85,23 @@ class RouteWatch:
         self.window = self.owner.window(self.window.node)
         self.extended = None
 
+    @property
+    def expected(self):
+        return destinations(self.agent)
+
+    def interrupt(self, obs, status):
+        """Treat a recognized dialog as an overlay, not a travel or login CTA."""
+        signal = obs.facts.get("dialog")
+        if not signal and not self.window.interruption.item:
+            return None
+        return self.window.interruption.observe(
+            obs.frame,
+            signal,
+            startup=self.preflight and not status.get("rewards", {}).get("actions"),
+            pending=pending(status),
+            expected=self.expected,
+        )
+
     def inspect(self, o, loc, now):
         """Only evaluate a conflict on confident completed VP reads."""
         w = self.window

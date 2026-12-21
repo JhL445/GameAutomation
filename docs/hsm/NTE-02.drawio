@@ -149,8 +149,8 @@
         <mxCell id="tag-49" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="资源本">
           <mxGeometry x="45" y="804" width="82" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-50" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="目标不可用时仍要核对关卡与费用。">
-          <mxGeometry x="1046" y="807" width="304" height="27" as="geometry" />
+        <mxCell id="tag-50" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="门口双帧核对四人头像。首位变化必须命中版本、阵容与副本一致的已验证连招。">
+          <mxGeometry x="686" y="807" width="664" height="27" as="geometry" />
         </mxCell>
         <mxCell id="plan.MATERIALS" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;资源列表&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#22587B&quot;&gt;plan.MATERIALS  ·  L2 / 3&lt;/span&gt;">
           <mxGeometry x="47" y="868" width="250" height="86" as="geometry" />

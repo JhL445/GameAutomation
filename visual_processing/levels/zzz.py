@@ -185,10 +185,9 @@ class Adapter:
                     if link:
                         facts["training_link"] = link
             elif page in METERS and depth == 3:
-                facts.update(
-                    power=await asyncio.to_thread(power, im, page, self.menus.ocr),
-                    cost=60,
-                )
+                meter = {}
+                value = await asyncio.to_thread(power, im, page, self.menus.ocr, readback=meter)
+                facts.update(power=value, cost=60, **meter)
                 if facts["power"] is None:
                     obs.issues.append("power_unreadable")
                 if page == "RESULT":

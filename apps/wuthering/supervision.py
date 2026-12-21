@@ -1,26 +1,16 @@
 """Wuthering Waves login and settlement guards. No template or input ownership."""
 
-from apps.state_watch import Streak
+from apps.field_entry import FieldEntry
 
 
-class Entry:
-    """The HUD can precede the monthly overlay. It cannot prove receipt of a claim."""
-
-    def __init__(self, supervisor, trace_factory=None):
-        self.trace_factory = trace_factory
-        self.owner = supervisor
-        self.run = Streak()
-        self.sent = set()
-        self.arm("A2.entry")
+class Entry(FieldEntry):
+    @property
+    def startup(self):
+        return "monthly_card" not in self.sent
 
     @staticmethod
     def scene(name):
         return "ENTRY" if name == "wuthering" else (name or "UNKNOWN").upper()
-
-    def arm(self, node):
-        self.trace = self.trace_factory() if self.trace_factory else None
-        self.review = self.owner.window(node)
-        self.run.clear()
 
     @property
     def pending(self):
@@ -34,44 +24,6 @@ class Entry:
             return {"WORLD"}
         return {"MONTHLY_CARD", "WORLD"} | (set() if self.sent else {"ENTRY"})
 
-    def observe(self, frame, name):
-        if not self.review.fresh(frame):
-            return "wait"
-        scene = self.scene(name)
-        self.owner.record(self.review.node, scene)
-        # A fading overlay or the same login button after submission is not
-        # permission to click twice. Cold loading has its own long deadline.
-        bad = scene not in self.expected and name not in self.sent
-        trigger = self.review.watch.check(
-            frame,
-            scene,
-            conflict=bad and bool(name),
-            waiting=not name or name in self.sent,
-        )
-        if trigger:
-            return trigger
-        elapsed = self.run.push(frame, scene)
-        if self.trace and (self.run.count == 1 or self.run.count == 2 and name):
-            self.capture(frame, scene)
-        if bad or name in self.sent or self.run.count < 2:
-            return "wait"
-        if name == "WORLD" and "monthly_received" not in self.sent and elapsed < 3:
-            return "wait"
-        if not self.review.agrees(scene):
-            return "disagreement"
-        return "finish" if name == "WORLD" else "send"
-
-    def capture(self, frame, scene):
-        if self.trace and frame and self.trace.previous is not frame:
-            self.trace.record(frame)
-            self.trace.append(
-                "entry",
-                node=self.review.node,
-                scene=scene,
-                count=self.run.count,
-                stable_seconds=self.run.seconds,
-            )
-
     def sent_once(self, name):
         if self.scene(name) not in self.expected:
             raise ValueError("unexpected login step")
@@ -83,22 +35,6 @@ class Entry:
                 "monthly_card": "A2.gift",
                 "monthly_received": "A2.world",
             }[name]
-        )
-
-    def recover(self, frame, name, trigger):
-        if frame and frame.origin == "WGC" and frame.input_ready and frame.window.is_foreground:
-            self.capture(frame, self.scene(name))
-        self.run.clear()
-        return self.review.ask(
-            frame,
-            trigger,
-            scene=self.scene(name),
-            expected=self.expected,
-            targets={"relocate": self.expected},
-            pending=self.pending,
-            startup="monthly_card" not in self.sent,
-            level="login_templates+hud",
-            trace=self.trace,
         )
 
 

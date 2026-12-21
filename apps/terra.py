@@ -27,6 +27,9 @@ RECOVERY = (
     "restart",
     "abort",
     "escalate",
+    "reconnect",
+    "scroll_guide",
+    "use_cavern",
 )
 TARGETS = {
     "retry": ("WORLD",),
@@ -47,6 +50,23 @@ def allowed_review(req, choice, scene):
         return False
     if req["pending"] and choice not in ("hold", "escalate"):
         return False
+    if choice in ("scroll_guide", "use_cavern"):
+        ctrl = req.get("control", {})
+        return (
+            req.get("game") == "starrail"
+            and ctrl.get("observed") == scene
+            and ctrl.get("state") in ("select_stage", "echo_list")
+            and scene in ("BUILD_PLAN", "GUIDE_CATEGORIES", "ECHO_LIST")
+            and scene in ctrl.get("targets", {}).get(choice, ())
+        )
+    if choice == "reconnect":
+        ctrl = req.get("control", {})
+        return (
+            req.get("game") == "starrail"
+            and scene == "NETWORK_ERROR"
+            and ctrl.get("observed") == scene
+            and ctrl.get("relogin_verified") is True
+        )
     if choice in TARGETS:
         if req.get("game") in ("zzz", "wuthering", "genshin", "nte"):
             return scene in req.get("control", {}).get("targets", {}).get(choice, ())
@@ -100,6 +120,8 @@ def validate(req, result):
         raise ValueError("invalid reason")
     if req["kind"] == "plan":
         plans = tuple(req["candidate"]) if req["game"] in ("zzz", "nte") else ("adopt",)
+        if req["game"] == "starrail" and req.get("candidate", {}).get("weekly_allocation"):
+            plans += ("weekly_then_cavern",)
         if choice not in (*plans, "defer", "stop") or scene is not None:
             raise ValueError("invalid strategy selection")
     elif req["kind"] == "review":
@@ -159,7 +181,14 @@ def prompt(req):
             "说明一条可核实的角色或材料依据及选择。"
         )
         args = "adopt|defer|stop '简短中文依据'"
-        if req["game"] == "zzz":
+        if req["game"] == "starrail" and req.get("candidate", {}).get("weekly_allocation"):
+            args = "weekly_then_cavern|adopt|defer|stop '简短中文依据'"
+            instructions = (
+                "按周一策略和培养需求分配开拓力。weekly_then_cavern 优先核实历战余响可领奖次数，"
+                "目标已无需周本时选首行，余量按40点一次用于候选侵蚀隧洞，总次数不得超过 budget。"
+                "adopt 仅补实训缺口，defer 本地保底，stop 禁止消耗。"
+            )
+        elif req["game"] == "zzz":
             instructions = (
                 "依据当前培养快照、预算和候选，选一个已校准的素材或驱动盘方案，"
                 "已有目标达成仍可选择合适的日常保底。不可修改电量与筛选标准。"
@@ -184,8 +213,10 @@ def prompt(req):
             instructions = (
                 f"先用 view_image 看 {path}/evidence.png。结合 control 的状态、上条动作和时限做恢复决策。"
                 "只选 allowed 内的动作。wait 延长观察一次，observe 复核同场景，retry 仅在 WORLD 重开指南，"
+                "reconnect 仅用于 NETWORK_ERROR 已核实的断线重登弹窗，要求本地重新取双帧确认。"
+                "仅在提供选项时，scroll_guide 继续向下查找历战余响，use_cavern 本轮保留周本转已规划普通本。"
                 "recover 仅从 PHONE 返回，relocate 重新定位到 ENTRY 或 WORLD，advance 用独立 HUD 证据确认 WORLD。"
-                "restart 重启本轮自启实例，abort 终止并关闭该实例，hold 保留现场，escalate 报告设计者。"
+                "restart 重启本轮自启实例，abort 终止并关闭该实例，hold 保留现场，escalate 上报阻塞。"
                 "未决操作只能 hold 或 escalate，无法判断场景填 UNKNOWN。"
             )
             if req["game"] in ("wuthering", "zzz", "genshin", "nte"):
@@ -205,7 +236,8 @@ def prompt(req):
     mode = (
         "离线历史回放，不操作游戏、不读答案或其他实验标签"
         if req["mode"] == "replay"
-        else "在线监督，通过协议指挥本地执行器，避免并发输入"
+        else "实机联测。你负责执行和记录，通过协议指挥本地执行器，避免并发输入。"
+        "本次答复只写裁决与依据，框架记录节点、帧和回执。整轮结束或阻塞停机时汇总交给 Design Agent 复盘"
     )
     finish = (
         "处理完继续监听本轮事件，遵循本轮停止条件。"
@@ -248,13 +280,19 @@ class Terra:
     """One explicit binding per task. The asynchronous PlanningJob owns the freeze."""
 
     @classmethod
-    def configured(cls, mode, *, cancel=None, session=None):
-        return cls(
+    def configured(cls, mode, *, cancel=None, session=None, game=None):
+        if game is not None:
+            from .terra_context import preflight
+
+            preflight(game)
+        adapter = cls(
             read(PROJECT / ".local" / "terra.json").get("thread"),
             mode,
             cancel=cancel,
             session=session,
         )
+        adapter.bound_game = game
+        return adapter
 
     def __init__(
         self, thread, mode, *, send=queue, root=MAIL, timeout=75, cancel=None, session=None
@@ -271,11 +309,12 @@ class Terra:
         if session is not None and not re.fullmatch("[a-f0-9]{32}", session):
             raise ValueError("expected a private session id")
         self.session = session
+        self.bound_game = None
         self.records = []
         self.seen = set()
 
     def _ask(self, game, kind, payload, image=None):
-        if game not in GAMES:
+        if game not in GAMES or self.bound_game not in (None, game):
             raise ValueError("unsupported game")
         token = uuid4().hex
         folder = self.root / token
@@ -369,6 +408,8 @@ class Terra:
             if not valid(plan) or plan["target"] != req["target"]:
                 return None
             option = {"strategy": plan}
+            if req.get("weekly_allocation") and plan.get("needs_echo") is not None:
+                option["weekly_allocation"] = dict(weekly_cost=30, weekly_limit=3, cavern_cost=40)
             fields = ("target", "character", "build", "equipped")
         elif game == "zzz":
             from dataclasses import asdict
@@ -418,6 +459,10 @@ class Terra:
             return None
         if answer["choice"] == "stop":
             return {}
+        if game == "starrail":
+            option.pop("weekly_allocation", None)
+            if answer["choice"] == "weekly_then_cavern":
+                option["allocation"] = "weekly_then_cavern"
         if game == "zzz":
             chosen = option[answer["choice"]]
             # Keep the account target even for a generic material plan.
@@ -429,7 +474,21 @@ class Terra:
     ):
         """One terminal escalation per observed failure. Never returns a controller command."""
         if (
-            local not in ("exhausted", "timeout", "unknown", "conflict", "invariant")
+            local not in ("exhausted", "timeout", "unknown", "conflict", "invariant", "network")
+            or (
+                local == "network"
+                and (
+                    not control
+                    or control.get("observed")
+                    not in {
+                        "starrail": ("NETWORK_ERROR", "LOGIN_NETWORK_ERROR"),
+                        "nte": ("RECONNECT",),
+                        "zzz": ("NETWORK_ERROR", "UPDATE_REQUIRED"),
+                        "genshin": ("NETWORK_ERROR", "UPDATE_REQUIRED"),
+                        "wuthering": ("NETWORK_ERROR", "UPDATE_REQUIRED"),
+                    }.get(game, ())
+                )
+            )
             or (local == "invariant" and not pending)
             or type(attempts) is not int
             or attempts < 0
@@ -469,6 +528,7 @@ class Terra:
             "choice": "hold",
             "scene": "UNKNOWN",
             "reason": "Terra unavailable or invalid",
+            "unavailable": True,
         }
 
 
@@ -478,6 +538,7 @@ class Recheck:
     def __init__(self, advisor):
         self.advisor = advisor
         self.result = None
+        self.accepted = False
         self.after = -1
         self.session = None
 
@@ -501,7 +562,9 @@ class Recheck:
             pending=pending,
             issues=issues,
             **({"control": control} if control is not None else {}),
-        ) or {
+        )
+        self.accepted = bool(self.result) and not self.result.get("unavailable")
+        self.result = self.result or {
             "choice": "hold",
             "scene": "UNKNOWN",
             "reason": "duplicate or missing advice",
@@ -511,6 +574,7 @@ class Recheck:
             scope["control"] = control
         choice = self.result.get("choice")
         if not allowed_review(scope, choice, self.result.get("scene")):
+            self.accepted = False
             self.result = dict(choice="hold", scene="UNKNOWN", reason="unsupported recovery")
             return False
         if choice in ("hold", "escalate", "abort", "restart"):

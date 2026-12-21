@@ -45,6 +45,12 @@ def action_view(v, im):
 
 def details(v, im, scene):
     """Single-exposure readings. A second, independent image is required in IA."""
+    if scene in ("DOUBLE", "SINGLE"):
+        from ..games.nte_growth import result_energy
+
+        reading = result_energy(im)
+        if reading is not None:
+            return {"energy": reading}
     if scene == "DETAIL":
         return {"cassette": v.cassette(im)}
     reader = Counter()

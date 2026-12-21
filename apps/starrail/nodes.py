@@ -123,7 +123,7 @@ VIEWS = {
     "A6.character": view("角色面板", DETAIL, "A6.equipped A6.plan B1.daily"),
     "A6.equipped": view("已装备遗器", DETAIL, "A6.character"),
     "B1.guide": view("指南分类", MENU, "B1.daily A6.plan B5.weekly B6.cavern"),
-    "B1.events": view("签到与活动", MENU, "A2.world B1.daily"),
+    "B1.events": view("签到与活动", MENU, "A2.world B1.daily B1.phone A6.plan"),
     "B1.daily": view(
         "实训与档位",
         DETAIL,
@@ -132,10 +132,10 @@ VIEWS = {
     ),
     "B1.gift": view("领取结果", MENU, "B1.daily B1.honor B1.missions", recovery=VERIFY),
     "B1.world": view("实训后返回世界", MENU, "B1.phone A6.plan B1.daily"),
-    "B1.phone": view("手机菜单", MENU, "B1.honor B1.missions A6.plan B1.daily A2.world"),
+    "B1.phone": view("手机菜单", MENU, "B1.honor B1.missions B1.events A6.plan B1.daily A2.world"),
     "B1.honor": view("勋礼奖励页", DETAIL, "B1.missions B1.gift B1.back B1.world", recovery=VERIFY),
     "B1.missions": view("勋礼任务页", DETAIL, "B1.honor B1.gift B1.back B1.world", recovery=VERIFY),
-    "B1.back": view("勋礼后返回手机", MENU, "A6.plan B1.daily B1.guide A2.world"),
+    "B1.back": view("勋礼后返回手机", MENU, "A6.plan B1.daily B1.guide B1.events A2.world"),
     "B5.weekly": view("历战余响列表", DETAIL, "B7.stage A6.plan"),
     "B6.cavern": view("普通本列表", DETAIL, "B7.stage A6.plan"),
     "B7.stage": view("关卡和次数", DETAIL, "C1.team C1.support B7.refill", recovery=VERIFY),
@@ -171,6 +171,7 @@ SIMPLE = {
     "RELIC_BAG_FULL": "D4.full",
     "NETWORK_ERROR": "D1.network",
     "LOGIN_NETWORK_ERROR": "D1.network",
+    "TRAVEL_LOG": "B1.events",
 }
 
 

@@ -232,15 +232,15 @@ class Live:
             return "review", "上次动作尚未核实"
         planning = None
         args.demo_default = bool(self.demo)
+        if self.terra:
+            from apps.terra import Terra
+
+            args.advisor = Terra.configured(
+                "live", game=game, cancel=self.cancel, session=self.terra_session
+            )
         if game == "wuthering" and not self.demo and not self.proposal:
             from apps.wuthering.growth import WavePlanning
 
-            if self.terra:
-                from apps.terra import Terra
-
-                args.advisor = Terra.configured(
-                    "live", cancel=self.cancel, session=self.terra_session
-                )
             planning = WavePlanning(
                 ROOT / "state" / game,
                 ACCOUNT,
@@ -249,13 +249,9 @@ class Live:
                 provider=getattr(args, "advisor", None),
             )
         start = planning.starting() if planning else nullcontext()
-        supervisor = None
-        if game == "wuthering":
-            from apps.recovery import Supervisor
+        from apps.recovery import Supervisor
 
-            supervisor = args.supervisor = Supervisor(
-                game, getattr(args, "advisor", None), owned=True
-            )
+        supervisor = args.supervisor = Supervisor(game, getattr(args, "advisor", None), owned=True)
         with start:
             while True:
                 try:
@@ -439,7 +435,7 @@ class Live:
             self.check()
             update("签到与日常 → 养成清电 → 培养档案与城募")
             provider = (
-                Terra.configured("live", cancel=self.cancel, session=self.terra_session)
+                Terra.configured("live", game="zzz", cancel=self.cancel, session=self.terra_session)
                 if self.terra
                 else None
             )
@@ -527,7 +523,7 @@ def main():
     )
     cli.add_argument("--terra-session", help="常驻 Terra 会话 ID")
     cli.add_argument(
-        "--terra", action="store_true", help="普通队列内的星铁、鸣潮、绝区零使用本机 Terra 会话"
+        "--terra", action="store_true", help="普通队列使用本机 Ext Agent 会话，原神仅接入异常复核"
     )
     args = cli.parse_args()
     if args.terra_session and not args.terra:

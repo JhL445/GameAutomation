@@ -217,6 +217,7 @@ def update_runs(days, data):
         honor_status=honor_status(data),
         events=data.get("events", []),
         restarts=data.get("restarts", 0),
+        incidents=data.get("incidents", []),
         decisions=data.get("decisions", []),
     )
     record["game_version"] = data.get("growth", {}).get("version") or (
@@ -251,6 +252,8 @@ def reward_line(report):
 
 
 def history_lines(item):
+    from .incidents import lines as incident_lines
+
     lines = []
     for row in reversed(item.get("runs", [])):
         source = SOURCES.get(row.get("source"), "旧版")
@@ -263,6 +266,7 @@ def history_lines(item):
         )
         if row.get("rewards"):
             lines.append(reward_line(row["rewards"]))
+        lines.extend(incident_lines(row))
         if row.get("reason"):
             lines.append(
                 row["reason"]

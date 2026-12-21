@@ -1,12 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net">
-  <diagram name="06   状态自检与 Terra 恢复">
+  <diagram name="06   状态自检与 Ext Agent 恢复">
     <mxGraphModel pageWidth="1400" grid="0" pageHeight="1200">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="tag-2" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=33;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="星铁   /   06   状态自检与 Terra 恢复">
-          <mxGeometry x="44" y="12" width="721" height="42" as="geometry" />
+        <mxCell id="tag-2" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=33;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="星铁   /   06   状态自检与 Ext Agent 恢复">
+          <mxGeometry x="44" y="12" width="806" height="42" as="geometry" />
         </mxCell>
         <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="普通节点可因中断转入 D1，因阻塞转入 D4。存在未决输入时只核实结果，不重发动作。">
           <mxGeometry x="44" y="69" width="814" height="29" as="geometry" />
@@ -53,8 +53,8 @@
         <mxCell id="tag-17" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="可恢复异常">
           <mxGeometry x="45" y="124" width="126" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="连续冲突、未知超限或节点超时交 Terra。新证据允许恢复，重启仍受实例身份和预算限制。">
-          <mxGeometry x="580" y="127" width="770" height="27" as="geometry" />
+        <mxCell id="tag-18" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="连续冲突或超时交外部复核。恢复需新证据，重启受实例身份和预算限制。">
+          <mxGeometry x="740" y="127" width="610" height="27" as="geometry" />
         </mxCell>
         <mxCell id="D1" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#A43E42&quot;&gt;&lt;b&gt;状态自检与外部复核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#A43E42&quot;&gt;D1  ·  L2 / 3&lt;/span&gt;">
           <mxGeometry x="47" y="188" width="250" height="86" as="geometry" />

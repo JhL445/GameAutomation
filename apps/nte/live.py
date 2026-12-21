@@ -25,12 +25,41 @@ class Live:
         last = None
         seen = set()
         blocked = False
+        supervisor = getattr(self.s, "supervisor", None)
+        fault = None
+        extension = None
         while time.monotonic() < until:
             left = until - time.monotonic()
+            monthly = "MONTHLY" in seen and "MONTHLY_RECEIPT" not in seen
             # Only loading the world needs the full cold-start allowance.
-            scene = self.s.observe(
-                min(left, 24) if last in ("MONTHLY", "MONTHLY_RECEIPT") else left
-            )
+            try:
+                scene = self.s.observe(
+                    min(left, 24) if last in ("MONTHLY", "MONTHLY_RECEIPT") else left
+                )
+            except LaunchError as exc:
+                if not supervisor or extension or exc.code != "UNVERIFIED" or not self.s.observed:
+                    raise
+                extension = self.s.review
+                if not extension.ask(
+                    self.s.observed,
+                    "timeout",
+                    scene="UNKNOWN",
+                    expected=("ENTRY", "MONTHLY", "WORLD", "DOOR"),
+                    startup=not seen,
+                    pending=monthly,
+                    level="L3 / login",
+                ):
+                    if supervisor.disposition == "restart" and not seen and policy.restarts < 3:
+                        policy.restarts += 1
+                        policy.entered = policy.entry_retry = False
+                        return "restart"
+                    raise
+                until = time.monotonic() + extension.duration
+                self.s.entry_streak.clear()
+                last = None
+                continue
+            if extension and not all(extension.fresh(f) for f in self.s.pair):
+                continue
             now = time.monotonic()
             if now >= until:
                 break
@@ -42,13 +71,67 @@ class Live:
                 last, started = scene, now
                 self.report(scene=scene, observed_at=time.time())
             elapsed = min(now - started, self.s.entry_streak.seconds)
+            if supervisor and scene == "RECONNECT":
+                if fault is None:
+                    from apps.incidents import begin
+
+                    fault = begin(
+                        supervisor.incidents,
+                        "login",
+                        self.s.observed,
+                        scene,
+                        "login",
+                        "network",
+                        startup=True,
+                        action="等待自动重连",
+                    )
+                    supervisor.changed()
+                fault["observed_s"] = round(elapsed, 2)
             if scene in ("WORLD", "DOOR") and elapsed >= 8:
+                if supervisor:
+                    supervisor.confirm(self.s.observed, scene, "world")
+                    supervisor.changed()
                 return "ready"
-            decision = policy.decide(scene, owned=True, seconds=elapsed)
+            decision = policy.decide(scene, owned=True, seconds=elapsed, pending=monthly)
             if decision == "restart":
+                if fault:
+                    fault.update(action="登录重启", attempts=policy.restarts)
+                    supervisor.changed()
                 return decision
+            if decision == "review" and supervisor and fault and not extension:
+                extension = self.s.review
+                if extension.ask(
+                    self.s.observed,
+                    "network",
+                    scene=scene,
+                    incident=fault,
+                    attempts=policy.restarts,
+                    startup=True,
+                    pending=monthly,
+                    expected=("WORLD", "DOOR"),
+                    level="L3 / login",
+                ):
+                    until = time.monotonic() + extension.duration
+                    self.s.entry_streak.clear()
+                    last = None
+                    continue
             require(decision != "review", "RECONNECT_LIMIT")
             if decision == "enter":
+                if supervisor and policy.entry_retry:
+                    from apps.incidents import begin
+
+                    begin(
+                        supervisor.incidents,
+                        "login",
+                        self.s.observed,
+                        scene,
+                        "retry",
+                        "entry_stalled",
+                        startup=True,
+                        attempts=1,
+                        action="重新确认入口",
+                    )
+                    supervisor.changed()
                 try:
                     self.s.submit("login", (480, 466))
                 except LaunchError as exc:
@@ -68,6 +151,29 @@ class Live:
         raise LaunchError("LOGIN_TIMEOUT", "登录画面未稳定")
 
     def perform(self, step):
+        # The four portraits are still visible at the door, before opening
+        # the book or authorizing a challenge. Never learn a lead on the fly.
+        if step.name == "open_book" and not self.trial_active:
+            from .agent import STAGE
+            from .lineup import coin_lineup
+            from .session import TRACES
+
+            s = self.s
+            if s.state.get("package") == "1.6.8" and tuple(s.state.get("stage") or ()) == STAGE:
+                images = [f.pixels for f in s.pair]
+                require(
+                    len(images) == 2 and all(s.vision.read(im) == "DOOR" for im in images),
+                    "CHECK_DOOR",
+                )
+                if not all(s.vision.team(im) for im in images):
+                    binding = coin_lineup(s.vision, TRACES, images, s.state["package"], STAGE)
+                    require(binding is not None, "NO_PARTY")
+                    combo, portraits = binding
+                    adapter = s.processor.prepare("nte")
+                    for model in (s.vision, adapter.model, adapter.arena):
+                        model.portraits = portraits
+                    s.vision.coin_combo = combo
+                    self.report(team_verified=combo.metadata())
         self.s.submit(step.name, step.move)
         return self.s.observe(
             120 if step.name in ("teleport", "enter", "repeat", "leave") else 25,
@@ -85,6 +191,40 @@ class Live:
                 return None
             self.report(recheck="energy", attempt=attempt + 1)
             require(self.s.observe(8, expected=(scene,)) == scene, "CHECK_BALANCE")
+
+    @property
+    def trial_active(self):
+        return getattr(self.s.vision, "coin_trial", None) is not None
+
+    def review_trial(self, scene, balance, remaining):
+        """No further entries on the trial team without a reviewed first receipt."""
+        s = self.s
+        require(scene == "DOUBLE" and balance >= remaining, "TRIAL_RESULT")
+        frame = s.pair[-1]
+        answer = s.supervisor.advisor.review(
+            "nte",
+            "pay",
+            "unknown",
+            1,
+            1,
+            frame.pixels,
+            control={
+                "episode": frame.session_id,
+                "state": "pay.DOUBLE",
+                "observed": scene,
+                "allowed": ["recover", "abort", "hold"],
+                "targets": {"recover": [scene]},
+                "detail": f"新编队试用首场已通关且扣费核实，余量{balance}。是否允许原队伍按原计划再刷80+40？",
+            },
+        )
+        self.report(team_review=answer)
+        require(
+            answer and answer["choice"] == "recover" and answer["scene"] == scene, "TRIAL_REVIEW"
+        )
+        require(
+            s.observe(10, expected=(scene,)) == scene and self.balance(scene) == balance,
+            "TRIAL_CHANGED",
+        )
 
     def battle(self, stage, level):
         return fight(self.s, "FIGHT", stage, level, on_scene=self.on_battle_scene)

@@ -2,7 +2,7 @@
 <svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="1400" height="1302" viewBox="0 0 1400 1302">
   <rect width="1400" fill="white" height="1302" />
   <text x="44" y="49" fill="#1B3045" font-size="33" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">绝区零   /   本地 IA 主状态机</text>
-  <text x="44" y="93" fill="#48647A" font-size="20" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">一张主状态机，先清日常再按电量养成。启动时并行规划，选本、筛选与执行共用本轮方案。</text>
+  <text x="44" y="93" fill="#48647A" font-size="20" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">先核实四档日常，再按计划清电。驱动盘逐件回读，最后检查城募并刷新培养目标。</text>
   <text x="1350" y="47" fill="#48647A" font-size="21" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="bold">HSM    /    任务层</text>
   <g id="A1">
     <rect x="56" y="210" width="328" height="110" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -120,7 +120,7 @@
   <a xlink:href="ZZZ-04.svg">
     <g id="04">
       <rect x="536" y="1085" width="328" height="110" rx="13" fill="#FCE8E6" stroke="#A43E42" stroke-width="2" />
-      <text x="700.0" y="1135.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="24" fill="#1B3045">04   状态自检与 Terra</text>
+      <text x="700.0" y="1135.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="22" fill="#1B3045">04   状态自检与 Ext Agent</text>
       <text x="700.0" y="1164.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#A43E42">保留步骤 · 只读核对新帧</text>
     </g>
   </a>

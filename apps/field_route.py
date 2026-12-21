@@ -81,9 +81,16 @@ def traverse(
 
                 guide = GuideRecovery()
             if supervisor:
-                from apps.wuthering.supervision import claim_scope
+                if supervisor.game != p.game:
+                    raise LaunchError("UNSAFE_WINDOW", "复核游戏不匹配")
+                if p.game == "genshin":
+                    from apps.genshin.supervision import claim_scope
 
-                node, expected, pending = claim_scope(scene, i, multiplier)
+                    node, expected, pending = claim_scope(scene, i)
+                else:
+                    from apps.wuthering.supervision import claim_scope
+
+                    node, expected, pending = claim_scope(scene, i, multiplier)
                 pending = pending or settling
                 window = supervisor.window(node)
             while True:
@@ -146,6 +153,24 @@ def traverse(
                     ok = value is not None
                 else:
                     ok = model.match(f.pixels, scene, 0.82)
+                if window:
+                    from visual_processing.games.menu_ocr import interruption
+
+                    signal = (
+                        interruption(f.pixels)
+                        if not ok or scene in ("TREE", "RESIN", "SINGLE", "DOUBLE")
+                        else None
+                    )
+                    pause = window.interruption.observe(
+                        f, signal, pending=pending, expected=expected, trace=trace
+                    )
+                    if pause:
+                        ready, previous_ns, retry_frame, world_since = False, None, None, None
+                        if pause == "stop":
+                            raise LaunchError("NETWORK_REVIEW", scene)
+                        if pause == "extend":
+                            until = time.monotonic() + window.duration
+                        continue
                 if retry and not (window and window.attempted):
                     unchanged = (
                         not ok
@@ -180,6 +205,20 @@ def traverse(
                                 window.unresolved()
                             raise LaunchError("UNVERIFIED", "菜单切换重试已耗尽 " + edge)
                         x, y = point
+                        if supervisor:
+                            from apps.incidents import begin
+
+                            begin(
+                                supervisor.incidents,
+                                node,
+                                f,
+                                source,
+                                "retry",
+                                "action_retry",
+                                attempts=retry.failures,
+                                action=edge,
+                            )
+                            supervisor.changed()
                         step = Trace(
                             folder / f"{i:02}-retry-{retry.failures}",
                             p.game,
@@ -211,6 +250,22 @@ def traverse(
                             status=status,
                         )
                     if status == "review":
+                        if window and window.ask(
+                            f,
+                            "exhausted",
+                            scene="WORLD",
+                            expected=expected,
+                            pending=pending,
+                            targets={"recover": expected},
+                            level="L3 / book",
+                            trace=trace,
+                            attempts=guide.checks,
+                        ):
+                            # Re-open the reader, never send F1 again.
+                            guide = None
+                            ready, previous_ns, world_since = False, None, None
+                            until = time.monotonic() + window.duration
+                            continue
                         raise LaunchError(
                             "GUIDE_NOT_OPEN", "手册未打开，保留当前进度，未重复发送 F1"
                         )
@@ -261,6 +316,7 @@ def traverse(
                         window.unresolved()
                         raise LaunchError("UNVERIFIED", "复核后证据与本地寻奖或结算不符")
                     supervisor.record(node, scene, "verified")
+                    supervisor.confirm(f, scene, node)
                 if (
                     scene == "CHEST"
                     and p.game == "wuthering"

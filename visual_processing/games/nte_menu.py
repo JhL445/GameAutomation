@@ -100,6 +100,59 @@ def free_prompt(lines, scene):
         return receipt(lines)
 
 
+def earned_daily(lines):
+    """Both earned cards must be actionable, not merely visible."""
+    return all(
+        lines.line("earned." + key, rect, ("light", threshold)) == text
+        for key, rect, threshold, text in (
+            ("score", (379, 199, 483, 274), 165, "20"),
+            ("energy", (303, 621, 612, 688), 165, "累计消耗180点本性像素"),
+            ("energy.progress", (354, 710, 554, 777), 165, "180/180"),
+            ("kills", (641, 621, 923, 687), 165, "累计击败5个敌人"),
+            ("kills.progress", (683, 709, 865, 779), 165, "5/5"),
+            ("first", (353, 792, 556, 862), 95, "领取"),
+            ("second", (664, 792, 872, 862), 95, "领取"),
+        )
+    )
+
+
+def final_pass_tasks(lines, done):
+    """The 1.6 activity row is below spending. Verify both names and numerators."""
+    fields = [
+        ("energy", (664, 270, 1064, 337), 165, "任意消耗本性像素"),
+        ("energy.value", (665, 341, 861, 393), 165, "[1/1]"),
+        ("activity", (668, 416, 1039, 479), 165, "每日活跃到达100点"),
+        ("activity.value", (671, 478, 1001, 528), 165, "[100/100]"),
+    ]
+    if not done:
+        fields.extend(
+            [
+                ("first", (1620, 302, 1760, 364), 95, "领取"),
+                ("second", (1620, 440, 1760, 502), 95, "领取"),
+                ("all", (1588, 865, 1754, 916), 95, "全部领取"),
+            ]
+        )
+    return all(
+        lines.line("final." + key, rect, ("light", threshold)) == label
+        for key, rect, threshold, label in fields
+    )
+
+
+def initial_pass_tasks(lines):
+    """Two completed free tasks precede the 0/100 daily shortcut on 1.6."""
+    return all(
+        lines.line("pass.initial." + key, rect, (tone, 125)) == text
+        for key, rect, tone, text in (
+            ("task", (668, 554, 1039, 617), "dark", "每日活跃到达100点"),
+            ("ratio", (671, 616, 1001, 666), "dark", "0/100"),
+            ("goto", (1620, 578, 1760, 640), "dark", "前往"),
+            ("first", (1620, 302, 1760, 364), "light", "领取"),
+            ("second", (1620, 440, 1760, 502), "light", "领取"),
+            ("all", (1588, 865, 1754, 916), "light", "全部领取"),
+        )
+    )
+
+
 def pass_panel(lines):
     rank = lines.line("pass.level", (355, 151, 448, 226), ("light", 177), score=0.93)
     xp = lines.line("pass.xp", (452, 157, 635, 207), ("light", 150), score=0.93)

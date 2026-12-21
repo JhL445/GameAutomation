@@ -18,6 +18,30 @@ async def _power(reader):
     if not match:
         p = await _english(reader, "power_en", (1635, 36, 1749, 96))
         match = re.fullmatch(r"(\d{1,4})/(\d{1,4})", p)
+    if not match:
+        box = (1638, 45, 1750, 88)
+        first = await _english(reader, "power_tight", box)
+        second = await reader.text(
+            "power_tight_bw", box, language="en-US", scale=3, threshold=157, invert=True
+        )
+        if first == second:
+            match = re.fullmatch(r"(\d{1,4})/(\d{1,4})", first)
+    if reader.result.frame.pixels.shape[:2] == (1080, 1920):
+        from .menu_ocr import for_image
+
+        lines = for_image(reader.result.frame.pixels)
+        if lines.model:
+            box = (1638, 45, 1750, 88)
+            numeral = lines.read("power_fraction", box, pad=4, min_score=0.90)
+            if re.fullmatch(r"\d{1,4}/\d{1,4}", numeral) and (not match or numeral != match[0]):
+                # A 4 can look like a 6 at this size. Require a second reader
+                # with the icon and the plus button excluded from the crop.
+                confirm = await reader.text(
+                    "power_confirmation", box, language="en-US", scale=3, threshold=157, invert=True
+                )
+                match = (
+                    re.fullmatch(r"(\d{1,4})/(\d{1,4})", numeral) if confirm == numeral else None
+                )
     if match and r.isdecimal():
         return dict(current=int(match[1]), cap=int(match[2]), reserve=int(r))
     reader.result.issues.append("power_unreadable")
@@ -126,6 +150,8 @@ async def _stage(reader, brief, origin="侵蚀隧洞"):
     result = reader.result
     result.scene = "STAGE"
     facts = result.facts
+    if origin == "历战余响":
+        title = re.sub(r"[!！.·](?=历战余响$)", "·", title)
     facts.update(stage=title.replace(".", "·"), origin=origin)
     if brief:
         return True
@@ -165,6 +191,16 @@ async def _stage(reader, brief, origin="侵蚀隧洞"):
         cost = await reader.text("cost_wide", (1359, 954, 1460, 1009), scale=3)
     if re.fullmatch(r"[x×]\d{1,3}", cost):
         facts["cost"] = int(cost[1:])
+        if (
+            origin == "历战余响"
+            and facts.get("remaining") == 1
+            and facts["cost"] == 30
+            and "runs_unreadable" in result.issues
+            and any(e["id"] == "challenge" for e in result.elements)
+        ):
+            # With the final weekly claim the count selector disappears.
+            facts["runs"] = 1
+            result.issues.remove("runs_unreadable")
     else:
         result.issues.append("cost_unreadable")
     if (
@@ -300,7 +336,26 @@ async def battle_panel(reader, brief):
     consumed = re.match(r"已消耗(\d+)次", text)
     if consumed:
         result.facts["double_used"] = int(consumed[1])
-    _drops(reader, dy)
+    # The weekly result has no wave label. Its account-wide reward counter
+    # is paired with a 30 power price. A mixed material grid is not a cavern.
+    if "runs" not in result.facts:
+        weekly = await reader.text("echo_result", (1026, 894, 1385, 940), invert=True)
+        m = re.fullmatch(r"本周[「『r]?历战余响[」』]?剩余次数[:：·]([0-2])/3", weekly)
+        # At 0/3 the game removes the retry price. The label is evidence
+        # only. Never bind that button to a command.
+        if m and (
+            (
+                m[1] == "0"
+                and await reader.text("echo_finished", (1111, 953, 1301, 1005)) == "再来一次"
+            )
+            or await reader.text("echo_price", (1060, 952, 1144, 1002)) in ("×30", "x30")
+        ):
+            result.facts.update(runs=1, echo_after=int(m[1]))
+    if "echo_after" in result.facts:
+        result.facts["reward_layout"] = "weekly_mixed"
+        result.issues.append("incomplete_drop_grid")
+    else:
+        _drops(reader, dy)
     if await reader.text("exit_stage", (622, 943, 816, 1005)) == "退出关卡":
         result.elements.append(
             dict(id="exit_stage", label="退出关卡", box_client=(622, 943, 816, 1005))

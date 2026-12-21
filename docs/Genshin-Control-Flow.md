@@ -1,5 +1,7 @@
 # 原神 · 日常与养成决策
 
+[手册](hsm/Genshin-01.svg) · [五款游戏复盘](Five-Game-Review-2026-12-21.md)　7.3 未完成手册使用委托、树脂分数和四个灰色礼盒联合判断。正式执行仍受版本限制。
+
 [本轮验证与待测项](Development.md#genshin) · [本地控制系统](Local-Control.md) · [分级视觉处理](Visual-Levels.md)
 
 [可编辑 draw.io](Genshin-Control-Flow.drawio) · [矢量图](Genshin-Control-Flow.svg) · [游戏模块](../apps/genshin/) · [运行模拟](Field-Policy.md)

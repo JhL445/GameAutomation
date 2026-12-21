@@ -49,6 +49,21 @@ def parse_main(text):
         return key
 
 
+def recover_title(lines, partial, main):
+    """Only recover a damaged slot when the set and main stat also agree."""
+    known = re.fullmatch(r"(星之碑|赤翼夜曲)\[.*", partial)
+    if not known or not main:
+        return None
+    votes = []
+    for ink in (150, 180):
+        title = lines.line(f"disc.title.{ink}", (624, 227, 1000, 290), ("light", ink), score=0.94)
+        value = lines.line(f"disc.main.{ink}", (620, 450, 962, 505), ("light", ink), score=0.94)
+        if not re.fullmatch(known[1] + r"\[[1-6]\]", title) or parse_main(value) != main:
+            return None
+        votes.append((title, value))
+    return int(votes[0][0][-2]) if votes[0] == votes[1] else None
+
+
 def _templates(im, i, pad=0):
     """Return name and numeric regions, leaving a margin for JPEG/rounding."""
     x, y = CELLS[i]
@@ -105,8 +120,6 @@ class DiscStats:
     def read(self, im):
         title = read_text(self.ocr, im, (624, 227, 1000, 290), threshold=170)
         slot = re.fullmatch(r"[一-龥]{3,4}\[([1-6])\]", title)
-        if not slot:
-            return {}
         rect = (620, 450, 962, 505)
         main = parse_main(read_text(self.ocr, im, rect))
         # Fixed-slot values such as DEF 46 sometimes disappear at 2x.
@@ -115,7 +128,15 @@ class DiscStats:
             main = parse_main(read_text(self.ocr, im, rect, scale=3))
         if not main:
             return {}
-        facts = {"slot": int(slot[1]), "main": main}
+        if slot:
+            position = int(slot[1])
+        else:
+            from .menu_ocr import for_image
+
+            position = recover_title(for_image(im), title, main)
+            if position is None:
+                return {}
+        facts = {"slot": position, "main": main}
         stats = self.subs(im)
         if all(stats):
             facts["subs"] = stats

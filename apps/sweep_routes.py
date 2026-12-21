@@ -24,6 +24,7 @@ LOGIN = {
 MOVES = {
     "genshin": (960, 1022),
     "blessing": (958, 855),
+    "welkin_receipt": (960, 946),
     "wuthering": (960, 1012),
     "monthly_card": (960, 958),
     "monthly_received": (960, 956),
@@ -126,7 +127,41 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                 if frame.captured_ns - receipt.completed_ns < 750_000_000:
                     continue
             name = identify(frame) if entry else identify(frame.pixels)
+            if (
+                game == "genshin"
+                and entry
+                and entry.pending
+                and w.is_foreground
+                and "welkin_receipt" not in entry.sent
+            ):
+                from visual_processing.games.genshin_menu import welkin_receipt
+                from visual_processing.games.menu_ocr import for_image
+
+                if welkin_receipt(for_image(frame.pixels)):
+                    name = "welkin_receipt"
             if entry and w.is_foreground:
+                if not entry.review.fresh(frame):
+                    continue
+                from visual_processing.games.menu_ocr import interruption
+
+                signal = interruption(frame.pixels)
+                pause = entry.review.interruption.observe(
+                    frame,
+                    signal,
+                    startup=entry.startup,
+                    pending=entry.pending,
+                    expected=entry.expected,
+                    trace=entry.trace,
+                )
+                if pause:
+                    entry.run.clear()
+                    if pause == "stop":
+                        raise LaunchError("ENTRY_REVIEW", signal)
+                    if pause == "extend":
+                        until = time.monotonic() + entry.review.duration
+                    if entry.review.interruption.sequence.count in (1, 2) or pause == "extend":
+                        entry.capture(frame, signal)
+                    continue
                 outcome = entry.observe(frame, name)
                 if outcome == "finish":
                     entry.capture(frame, "WORLD")
@@ -201,7 +236,7 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                 toggled()
             if entry:
                 entry.sent_once(name)
-                until = time.monotonic() + (24 if "monthly_card" in entry.sent else 120)
+                until = time.monotonic() + (24 if not entry.startup else timeout)
             seen.add(name)
             previous = None
             before = frame
@@ -224,9 +259,8 @@ def login(port, check):
         ocr = WindowsOCR()
 
     def identify(source):
-        im = source
+        im = source.pixels
         if game == "wuthering":
-            im = source.pixels
             label = asyncio.run(login_prompt(source, port.steps, vp))
             if label:
                 return label
@@ -241,31 +275,31 @@ def login(port, check):
                 return "blessing"
         return None
 
+    from apps.recovery import Supervisor
+    from visual_processing.demonstration import Trace
+
     if game == "wuthering":
-        from apps.recovery import Supervisor
         import asyncio
         from apps.wuthering.supervision import Entry, login_prompt
         from visual_processing import VisualProcessor
 
-        from visual_processing.demonstration import Trace
-
-        def evidence():
-            return Trace(port.path("entry"), game, source="local", version=port.model.version)
-
         vp = VisualProcessor()
-
-        supervisor = getattr(port, "supervisor", None) or Supervisor(game, check=check)
-        travel(
-            port.profile,
-            port.owner,
-            identify,
-            (game, "WORLD"),
-            check,
-            timeout=120,
-            entry=Entry(supervisor, evidence),
-        )
     else:
-        travel(port.profile, port.owner, identify, (game, "WORLD"), check, timeout=180)
+        from apps.genshin.supervision import Entry
+
+    def evidence():
+        return Trace(port.path("entry"), game, source="local", version=port.model.version)
+
+    supervisor = getattr(port, "supervisor", None) or Supervisor(game, check=check)
+    travel(
+        port.profile,
+        port.owner,
+        identify,
+        (game, "WORLD"),
+        check,
+        timeout=120 if game == "wuthering" else 180,
+        entry=Entry(supervisor, evidence),
+    )
 
 
 def training(profile, owner, root, version, check, *, toggled=None):

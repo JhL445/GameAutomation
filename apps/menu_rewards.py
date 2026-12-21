@@ -188,15 +188,35 @@ class MenuRewards:
     def signin(self, frame, scene):
         """Return True when the host must discard its current frame."""
         r = self.report
+        detour = (
+            self.game == "starrail"
+            and r.get("signin_evidence") == "phone_entry"
+            and r["signin"] == "unverified"
+            and scene == "TRAVEL_LOG"
+            and not r.get("pending")
+        )
         if (
-            r["signin"] != "unchecked"
+            (not detour and r["signin"] != "unchecked")
             or not frame.window.is_foreground
-            or scene not in ("WORLD", "UNKNOWN")
+            or (not detour and scene not in ("WORLD", "UNKNOWN"))
         ):
             self.previous = None
             return False
         label = self.steps.identify(frame.pixels)
         page = self.steps.pages[label][0] if label else None
+        if detour and page == "signin":
+            state = self.steps.pages[label][1].get("signin")
+            dest = label
+            if state == "claimable":
+                path = self.steps.routes.get(("claim_signin", label))
+                if not path:
+                    return False
+                dest = path[0][-1]
+            if (
+                state not in ("claimable", "claimed", "absent")
+                or ("return_world", dest) not in self.steps.routes
+            ):
+                return False
         if scene != "WORLD" and page != "signin":
             self.previous = None
             return False
@@ -231,6 +251,11 @@ class MenuRewards:
         if status not in ("claimed", "absent"):
             raise LaunchError("SIGNIN_UNKNOWN", "活动签到状态不明")
         r["signin"] = status
+        if detour:
+            r["signin_evidence"] = "verified_activity"
+            r["review"] = [v for v in r["review"] if v != "needs_calibration_open_signin"]
+            if not r["review"]:
+                r.pop("handoff", None)
         self._route(frame, label, "return_world")
         self.save()
         return True

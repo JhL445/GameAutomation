@@ -8,6 +8,9 @@ import math
 import re
 
 from ext_intf.control import Command
+from apps.menu_rewards import rewards as reward_report
+from . import incidents
+from .supervision import reauth_dialog
 from .honor import confirmed_gain
 from .agent import FriendSupport, ReviewDrops, Step, Task
 from .policy import ECHO, ECHO_COST, FUEL_POWER, game_day, power_step, weekly_step
@@ -127,6 +130,9 @@ def reconcile_name(guide, panel):
         return guide
 
 
+RESOURCE_RETRY_LIMIT = 3
+
+
 class DailyRoute(Task):
     def __init__(
         self,
@@ -157,12 +163,17 @@ class DailyRoute(Task):
         self.echo_remaining = self.echo_expected = None
         self.echo_stage = None
         self.scrolls = 0
+        self.guide_positions = {}
+        self.guide_stalls = 0
+        self.guide_extension = 0
+        self.defer_weekly = False
         self.origin = "侵蚀隧洞"
         if trial and refresh_only:
             raise ValueError("更新培养时不能发起专项挑战。")
         self.refresh_only = refresh_only
         self.feedback_dir = feedback_dir
         self.trial, self.limit = trial, max_runs
+        self.weekly_capacity = max_runs
         self.clock = now or (lambda: datetime.now(timezone.utc))
         self.day = game_day(self.clock())
         self.phase = "entry"
@@ -322,7 +333,38 @@ class DailyRoute(Task):
             self.snapshot["daily_before"] = f
         if not complete(f) and not self.trial:
             return self._daily_gap(obs)
+        # Only a frozen allocation can spend after training. Never reopen a
+        # finished daily for pass XP or when reconciling an earlier operation.
+        if (
+            complete(f)
+            and self._remaining_allocation()
+            and not self.pending
+            and not self.snapshot.get("rewards", {}).get("pending")
+        ):
+            self._reset_guide()
+            self.phase = "select_stage"
+            return self._select_stage(obs)
         return self._key(obs, "to_phone", "CLOSE_DAILY")
+
+    def _remaining_allocation(self):
+        battles = self.snapshot["battles"]
+        if (
+            self.snapshot.get("allocation") != "weekly_then_cavern"
+            or not battles
+            or self.trial
+            or self.refresh_only
+            or self.snapshot.get("resume_only")
+            or self.snapshot.get("pending_battle")
+            or self.closing_build
+        ):
+            return False
+        balance = battles[-1].get("after", {}).get("current")
+        cost = ECHO_COST if self.echo_remaining and not self.defer_weekly else 40
+        return (
+            type(balance) is int
+            and balance >= cost
+            and completed_runs(battles) < min(self.runs, self.limit)
+        )
 
     def _daily_gap(self, obs):
         """Only a verified daily deficit can open a new challenge, never pass XP."""
@@ -353,9 +395,13 @@ class DailyRoute(Task):
             if self.no_progress >= 2:
                 return self.stop("连续两场或两批无可核实进展，停止消耗")
         self.last_progress, self.progress_after = progress, count
-        self.runs = min(self.limit, count + need)
+        self.runs = (
+            self.limit
+            if self.snapshot.get("allocation") == "weekly_then_cavern"
+            else min(self.limit, count + need)
+        )
         self.snapshot.update(planned_runs=self.runs, run_limit=self.limit)
-        self.scrolls = 0
+        self._reset_guide()
         self.phase = "select_stage"
         return self._select_stage(obs)
 
@@ -482,10 +528,40 @@ class DailyRoute(Task):
         self.scrolls = 0
         self.snapshot["core_verified"] = True
         self.event("REFRESH_BUILD", "退出前核对培养目标、面板与六件遗器")
+        if obs.scene == "PHONE":
+            self.phase = "to_guide"
+            return self._step(obs)
         if obs.scene == "ECHO_LIST":
             self.phase = "build"
             return self._back_to_build(obs)
         return self._key(obs, "to_guide", "CLOSE_HONOR")
+
+    def _travel_log(self, obs):
+        """Optional after the core rewards. A calibrated menu verifier owns any claim."""
+        report = self.snapshot["rewards"]
+        if obs.scene in ("PHONE", "WORLD"):
+            # The menu verifier can return directly to the world after a receipt.
+            if report.get("signin") not in ("claimed", "absent"):
+                return self.stop("活动页未核实，不能假定已签到")
+            self.phase = "to_guide"
+            return self._step(obs)
+        if obs.scene != "TRAVEL_LOG" or obs.issues or report.get("pending"):
+            return self.stop("旅情事记或签到回执不明确")
+        detail = obs.facts.get("activity") == "巡星之礼"
+        if (
+            self.phase == "events"
+            and not detail
+            and obs.facts.get("gift_listed")
+            and sum(e["id"] == "gift_event" and e.get("label") == "巡星之礼" for e in obs.elements)
+            == 1
+        ):
+            return self._click(obs, "event_detail", "OPEN_GIFT_EVENT", "gift_event")
+        reason = "已进入巡星之礼，未校准签到状态" if detail else "未核实完整活动列表"
+        report.update(
+            signin="unverified", signin_evidence="gift_detail" if detail else "travel_log"
+        )
+        incidents.record(self, obs, "signin", "no_verified_slot", reason=reason, unresolved=True)
+        return self._key(obs, "to_guide", "CLOSE_EVENTS")
 
     def _build(self, obs):
         f = obs.facts
@@ -604,14 +680,44 @@ class DailyRoute(Task):
             return self._select_stage(obs)
         return self._click(obs, "stage", "OPEN_CAVERN", "cavern")
 
+    def _reset_guide(self):
+        self.scrolls = self.guide_stalls = self.guide_extension = 0
+        self.guide_positions = {}
+
+    def _guide_scroll(self, obs, *, down):
+        # A visible row moves ~33 reference pixels per wheel action on 4K.
+        # Compare labels present in both reads, ignoring clipped boundary rows.
+        current = {name: box[1] for name, box in obs.facts.get("categories", ())}
+        shifts = [
+            (self.guide_positions[k] - current[k]) * (1 if down else -1)
+            for k in current.keys() & self.guide_positions.keys()
+        ]
+        if self.guide_positions:
+            moved = sum(delta >= 6 for delta in shifts) >= 2
+            self.guide_stalls = 0 if moved else self.guide_stalls + 1
+        self.guide_positions = current
+        self.snapshot["guide_search"] = dict(
+            direction="down" if down else "up",
+            scrolls=self.scrolls,
+            stalls=self.guide_stalls,
+            visible=list(current),
+        )
+        if self.guide_stalls >= 3 or self.scrolls >= 18 + self.guide_extension:
+            return self.stop("生存索引分类未继续移动或已到翻页上限")
+        self.scrolls += 1
+        return Step(
+            "FIND_ECHO" if down else "BACK_BUILD",
+            Command.for_frame(obs.frame, "guide_down" if down else "guide_up"),
+        )
+
     def _back_to_build(self, obs):
         ids = {e["id"] for e in obs.elements}
         phase = "build_tab" if self.phase in ("build", "build_tab") else "select_stage"
         if "back_build" in ids:
+            self._reset_guide()
             return self._click(obs, phase, "BACK_BUILD", "back_build")
-        if self.scrolls < 10 and "category_list" in ids:
-            self.scrolls += 1
-            return Step("BACK_BUILD", Command.for_frame(obs.frame, "guide_up"))
+        if "category_list" in ids:
+            return self._guide_scroll(obs, down=False)
         return self.stop("未能返回培养页")
 
     def _select_stage(self, obs):
@@ -620,11 +726,14 @@ class DailyRoute(Task):
         if obs.scene == "DAILY_TRAINING" and self.phase == "select_stage":
             return self._click(obs, "select_stage", "OPEN_BUILD", "build_tab")
         if obs.scene in ("GUIDE_CATEGORIES", "ECHO_LIST") and (
-            self.echo_remaining == 0
+            self.defer_weekly
+            or self.echo_remaining == 0
             or self.day.weekday() != 0
             or self.strategy.get("needs_echo") is None
         ):
             return self._back_to_build(obs)
+        if self.phase == "echo_list" and obs.scene == "GUIDE_CATEGORIES":
+            return self.stop("周本已经打开，未读全列表，不再重复点击分类")
         if obs.scene == "ECHO_LIST":
             if obs.status != "ok":
                 return self.stop("周本列表证据不足")
@@ -637,7 +746,8 @@ class DailyRoute(Task):
                 if remaining != self.echo_expected:
                     return self.stop("周本领奖次数未核实，停止重试")
                 self.echo_expected = None
-                if complete(self.snapshot["daily"]):
+                self.echo_remaining = remaining
+                if complete(self.snapshot["daily"]) and not self._remaining_allocation():
                     return self._closing(obs) if self.planning else self.done()
                 if completed_runs(self.snapshot["battles"]) >= self.runs:
                     return self.stop("周本次数已核实，本轮无剩余挑战预算")
@@ -663,15 +773,16 @@ class DailyRoute(Task):
             if not any(e["code"] == "ECHO_UNKNOWN" for e in self.snapshot["events"]):
                 self.event("ECHO_UNKNOWN", "周本材料需求未知，保留周本次数，核实普通本")
         if (
-            self.day.weekday() == 0
+            not self.defer_weekly
+            and self.day.weekday() == 0
             and self.echo_remaining != 0
             and self.strategy.get("needs_echo") is not None
         ):
             if "echo_tab" in ids:
+                self._reset_guide()
                 return self._click(obs, "echo_list", "ECHO_LIST", "echo_tab")
-            if self.scrolls < 5 and "category_list" in ids:
-                self.scrolls += 1
-                return Step("FIND_ECHO", Command.for_frame(obs.frame, "guide_down"))
+            if "category_list" in ids:
+                return self._guide_scroll(obs, down=True)
             return self.stop("未在已核实的列表内找到历战余响")
         self.origin = "侵蚀隧洞"
         return self._click(obs, "stage", "OPEN_CAVERN", "cavern")
@@ -691,7 +802,29 @@ class DailyRoute(Task):
             remaining = min(self.runs, self.limit) - done
             if remaining <= 0:
                 return self.stop("已无剩余挑战预算")
-            target = remaining if self.batch_cavern and self.origin == "侵蚀隧洞" else 1
+            target = min(5, remaining) if self.batch_cavern and self.origin == "侵蚀隧洞" else 1
+            if self.snapshot.get("allocation") == "weekly_then_cavern":
+                balance = (f.get("power") or {}).get("current")
+                if type(balance) is not int:
+                    return self.stop("分配开拓力前需核实当前余额")
+                unit = ECHO_COST if self.origin == ECHO else 40
+                gap = (
+                    0
+                    if complete(self.snapshot.get("daily", {}))
+                    else plan_runs(self.snapshot.get("daily", {}), {})
+                )
+                # Only the ordinary daily deficit can justify refills. Bonus
+                # waves after the weekly use the verified current pool alone.
+                target = min(target, max(balance // unit, min(gap, max(0, 5 - done))))
+                if target < 1:
+                    return self.stop("无剩余预算，不为额外挑战补充开拓力")
+                self.snapshot["power_allocation"] = dict(
+                    balance=balance,
+                    unit=unit,
+                    runs=target,
+                    remaining_limit=remaining,
+                    origin=self.origin,
+                )
             selected = f.get("runs")
             if not stage_matches(expected, obs, self.origin, selected):
                 return self.stop("副本、难度、挑战次数或总费用未通过检查")
@@ -723,7 +856,13 @@ class DailyRoute(Task):
                     "stage": f["stage"],
                     "difficulty": f["difficulty"],
                     "cost": f["cost"],
-                    "reason": "周一历战余响" if self.origin == ECHO else "补足实训或勋礼任务缺口",
+                    "reason": (
+                        "周一历战余响"
+                        if self.origin == ECHO
+                        else "周本后按培养方案分配开拓力"
+                        if self.snapshot.get("allocation") == "weekly_then_cavern"
+                        else "补足实训任务缺口"
+                    ),
                 }
             )
             self.snapshot["pending_battle"] = dict(
@@ -764,6 +903,14 @@ class DailyRoute(Task):
             return self._click(obs, "battle", "START_BATTLE", "start")
         battle = self.snapshot["pending_battle"]
         if self.phase == "battle":
+            if "echo_after" in f and (
+                self.origin != ECHO
+                or battle.get("origin") != ECHO
+                or battle.get("cost") != ECHO_COST
+                or type(f["echo_after"]) is not int
+                or f["echo_after"] != battle.get("echo_before", -1) - 1
+            ):
+                return self.stop("周本剩余领奖次数与本场扣费证据冲突")
             if (
                 obs.scene != "BATTLE_RESULT"
                 or f.get("success") is not True
@@ -780,12 +927,27 @@ class DailyRoute(Task):
             battle.update(
                 after=f["power"], gold_drops=f.get("gold_drops"), seconds=f.get("battle_seconds")
             )
+            self.snapshot.pop("echo_source", None)
             if self.origin == ECHO:
                 self.echo_expected = battle["echo_before"] - 1
+                if f.get("echo_after") == self.echo_expected:
+                    battle["echo_after"] = self.echo_expected
+                    self.echo_remaining = self.echo_expected
+                    self.echo_expected = None
             # A drop read is optional after a settled battle. Never take this
             # path from an item view, after a mark or with ambiguous payment.
+            # The weekly rewards mix materials and relics. Re-reading them as
+            # a cavern grid cannot help. Cost and counter were checked above.
+            mixed = (
+                self.origin == ECHO
+                and f.get("reward_layout") == "weekly_mixed"
+                and "echo_after" in f
+                and battle.get("echo_after") == f["echo_after"]
+                and battle["echo_before"] in (1, 2, 3)
+                and f["runs"] == 1
+            )
             if (
-                self.defer_grid
+                (mixed or self.defer_grid)
                 and not self.trial
                 and self.drops is None
                 and not self.pending
@@ -796,14 +958,27 @@ class DailyRoute(Task):
                 and sum(e["id"] == "exit_stage" for e in obs.elements) == 1
             ):
                 self.defer_grid = False
+                reason = (
+                    "周本混合掉落，扣费与次数已核实，整批保留未标记"
+                    if mixed
+                    else "结算已核实，掉落范围不明，未标记"
+                )
                 battle.update(drops_status="unverified", decisions=[], reviews=[])
+                if mixed:
+                    battle["reward_layout"] = "weekly_mixed"
                 self.snapshot["unresolved_drops"] = dict(
-                    stage=battle["stage"],
-                    status="unknown",
-                    reason="结算已核实，掉落范围不明，未标记",
+                    stage=battle["stage"], status="unknown", reason=reason
                 )
                 self.snapshot["battles"].append(self.snapshot.pop("pending_battle"))
-                self.event("DROPS_DEFERRED", "掉落范围多次未读全，保留整批并复查实训")
+                self.event("DROPS_DEFERRED", reason)
+                incidents.record(
+                    self,
+                    obs,
+                    "drops",
+                    "weekly_mixed" if mixed else "grid_unverified",
+                    unresolved=True,
+                    reason=self.snapshot["unresolved_drops"]["reason"],
+                )
                 return self._click(obs, "exited", "EXIT_STAGE", "exit_stage")
             self.drops = ReviewDrops(
                 self.strategy,
@@ -819,13 +994,24 @@ class DailyRoute(Task):
             and not self.trial
             and not self.pending
             and self.drops.phase == "item"
-            and not self.drops.history
             and f.get("mark") == "none"
-            and self.drops.expected == ["none"] * battle["gold_drops"]
+            and self.drops.expected
+            and len(self.drops.expected) == battle["gold_drops"]
+            and len(battle.get("decisions", [])) < battle["gold_drops"]
+            and self.drops.expected[len(battle.get("decisions", [])) :]
+            == ["none"] * (battle["gold_drops"] - len(battle.get("decisions", [])))
             and battle["gold_drops"]
             and verified_cost(battle["before"], battle["after"], battle["payment"], battle["cost"])
         ):
             self.deferred_marks = list(self.drops.expected)
+            incidents.record(
+                self,
+                obs,
+                "drops",
+                "detail_unverified",
+                unresolved=True,
+                reason="保留未核实掉落，返回结算复查标记",
+            )
             return self._key(obs, "verify_grid", "CLOSE_DROPS")
         if self.snapshot.get("detail_origin"):
             return self.stop("恢复对账时只允许关闭已确认的未标记详情")
@@ -842,10 +1028,25 @@ class DailyRoute(Task):
         self.snapshot["battles"].append(self.snapshot.pop("pending_battle"))
         return self._click(obs, "exited", "EXIT_STAGE", "exit_stage")
 
-    def _step(self, obs):
-        if game_day(self.clock()) != self.day:
-            return self.stop("游戏日已变化，请重新检查任务")
+    def local_network_action(self, obs):
         if (
+            self.pending
+            or self.snapshot.get("pending_battle")
+            or self.snapshot.get("resume_only")
+            or self.snapshot.get("rewards", {}).get("pending")
+            or self.closing_build
+            or self.trial
+            or self.refresh_only
+            or obs.status != "ok"
+        ):
+            return False
+        if obs.scene == "LOGIN_NETWORK_ERROR":
+            return (
+                self.phase in ("entry", "world")
+                and not self.network_retry
+                and obs.facts.get("error_code") == "1001_0"
+            )
+        return (
             obs.scene == "NETWORK_ERROR"
             and self.phase
             in (
@@ -859,29 +1060,24 @@ class DailyRoute(Task):
                 "missions",
                 "rewards",
                 "after",
+                "events",
+                "event_detail",
             )
             and not self.snapshot.get("local_relogin")
-            and not self.pending
-            and not self.snapshot.get("pending_battle")
-            and not self.snapshot.get("resume_only")
-            and not self.snapshot.get("rewards", {}).get("pending")
-            and not self.closing_build
-            and not self.trial
-            and not self.refresh_only
-            and obs.status == "ok"
-            and obs.facts.get("network_verified") is True
-            and sum(e["id"] == "network_ack" for e in obs.elements) == 1
-        ):
+            and reauth_dialog(obs)
+        )
+
+    def _step(self, obs):
+        if game_day(self.clock()) != self.day:
+            return self.stop("游戏日已变化，请重新检查任务")
+        if obs.scene == "NETWORK_ERROR" and self.local_network_action(obs):
             self.snapshot["local_relogin"] = True
             self.entry_label = None
+            self.claims.clear()
             self.event("LOCAL_RELOGIN", "断线提示已核实，原进程重登一次并重读实训")
             self.phase = "network_relogin"
         if self.phase == "network_relogin":
-            if (
-                obs.scene != "NETWORK_ERROR"
-                or obs.facts.get("network_verified") is not True
-                or sum(e.get("id") == "network_ack" for e in obs.elements) != 1
-            ):
+            if not reauth_dialog(obs):
                 return self.stop("未确认断网重登提示")
             return self._click(obs, "entry", "ACK_DISCONNECT", "network_ack")
         if self.phase == "blocked_world" and obs.scene == "WORLD":
@@ -911,6 +1107,33 @@ class DailyRoute(Task):
             if obs.status == "ok" and obs.facts.get("network_verified") is True:
                 return Step("NETWORK_FAILURE", reason="游戏报告网络中断")
             return self.stop("网络提示未核实")
+        if obs.scene == "LOGIN_NETWORK_ERROR" and obs.facts.get("resource_retry") is True:
+            if (
+                self.phase not in ("entry", "world")
+                or self.pending
+                or self.trial
+                or self.refresh_only
+                or self.snapshot.get("pending_battle")
+                or self.snapshot.get("rewards", {}).get("pending")
+                or self.snapshot.get("resume_only")
+                or self.closing_build
+                or obs.status != "ok"
+                or obs.issues
+                or obs.facts.get("network_verified") is not True
+                or sum(
+                    e.get("id") == "network_ack" and e.get("label") == "确认" for e in obs.elements
+                )
+                != 1
+            ):
+                return self.stop("资源重试条件不完整")
+            attempts = self.snapshot.get("resource_retries", 0)
+            if type(attempts) is not int or not 0 <= attempts < RESOURCE_RETRY_LIMIT:
+                return self.stop("资源下载重试已达上限，保留错误现场")
+            self.snapshot["resource_retries"] = attempts + 1
+            self.event(
+                "RESOURCE_RETRY", f"资源下载失败，确认重试 {attempts + 1}/{RESOURCE_RETRY_LIMIT}"
+            )
+            return self._click(obs, "entry", "ACK_NETWORK", "network_ack")
         if (
             obs.scene == "LOGIN_NETWORK_ERROR"
             and self.phase in ("entry", "world")
@@ -1022,6 +1245,21 @@ class DailyRoute(Task):
         if self.phase == "to_phone" and obs.scene == "WORLD":
             return self._key(obs, "phone", "OPEN_PHONE")
         if self.phase in ("to_phone", "phone") and obs.scene == "PHONE":
+            if (
+                not self.trial
+                and obs.status == "ok"
+                and obs.facts.get("honor_entry") == "not_listed"
+                and not any(e.get("id") == "nameless_honor" for e in obs.elements)
+            ):
+                self.snapshot["honor_unlisted"] = True
+                report = reward_report(self.snapshot)
+                for name in ("battle_pass", "pass_rewards", "signin"):
+                    if report.get(name) == "unchecked":
+                        report[name] = "unverified"
+                if "needs_calibration_open_signin" not in report["review"]:
+                    report["review"].append("needs_calibration_open_signin")
+                self.event("HONOR_UNLISTED", "本轮手机菜单未列出无名勋礼，保留待核对")
+                return self._closing(obs)
             return self._click(obs, "honor", "OPEN_HONOR", "nameless_honor")
         if self.phase in ("honor", "missions", "rewards"):
             return self._honor(obs)
@@ -1029,9 +1267,32 @@ class DailyRoute(Task):
             return self._key(obs, "daily", "CLOSE_CHARACTER")
         if self.phase in ("select_stage", "echo_list"):
             return self._select_stage(obs)
+        if self.phase in ("events", "event_detail"):
+            return self._travel_log(obs)
         if self.phase in ("to_guide", "to_stage"):
+            if self.snapshot.get("rewards", {}).get("pending"):
+                return self.stop("奖励回执未决，禁止继续导航")
             phase = "build" if self.phase == "to_guide" else "select_stage"
             if obs.scene == "PHONE":
+                report = self.snapshot.get("rewards", {})
+                if (
+                    self.phase == "to_guide"
+                    and self.closing_build
+                    and self.snapshot.get("core_verified")
+                    and report.get("signin") == "unverified"
+                    and not report.get("pending")
+                    and not self.snapshot.get("pending_battle")
+                    and not self.pending
+                    and "needs_calibration_open_signin" in report.get("review", [])
+                    and not report.get("signin_evidence")
+                    and sum(
+                        e.get("id") == "events" and e.get("label") == "旅情事记"
+                        for e in obs.elements
+                    )
+                    == 1
+                ):
+                    report["signin_evidence"] = "phone_entry"
+                    return self._click(obs, "events", "OPEN_EVENTS", "events")
                 return self._click(obs, phase, "OPEN_GUIDE", "guide")
             if obs.scene == "WORLD":
                 return self._key(obs, phase, "OPEN_GUIDE", "f4")
@@ -1050,6 +1311,7 @@ class DailyRoute(Task):
                 # Closing is read-only. Keep the diagnostic, not a new timestamp
                 # or a partial replacement for the last verified build.
                 self.snapshot["build_refresh"] = "unverified"
+                incidents.record(self, obs, "build", "partial", reason=step.reason, unresolved=True)
                 self.event("BUILD_PARTIAL", step.reason)
                 return self.done()
             return step
@@ -1070,17 +1332,60 @@ class DailyRoute(Task):
             self.snapshot["unresolved_drops"] = dict(
                 stage=battle["stage"],
                 status="deferred",
-                reason="详情识别不全，整批保留，已复核未标记",
+                reason="详情识别不全，剩余保留，已核对整批标记",
             )
             self.snapshot["battles"].append(self.snapshot.pop("pending_battle"))
             self.event("DROPS_DEFERRED", "详情识别不全，原标记未变，返回实训")
             return self._click(obs, "exited", "EXIT_STAGE", "exit_stage")
+        if (
+            self.phase == "drops"
+            and obs.scene == "STAGE"
+            and self.snapshot.get("resume_only")
+            and self.snapshot.get("detail_origin")
+        ):
+            # The settlement and all preceding mark receipts were checked on resume.
+            # Fresh stage evidence can only authorize leaving, never another run.
+            battle = self.snapshot["pending_battle"]
+            if (
+                self.pending
+                or self.snapshot.get("pending_action") not in ("NEXT_DROP", "OPEN_DROPS")
+                or self.snapshot.get("rewards", {}).get("pending")
+                or any(obs.facts.get(k) != battle[k] for k in ("stage", "origin", "difficulty"))
+                or set(obs.issues) - {"power_unreadable"}
+                or not verified_cost(
+                    battle["before"], battle["after"], battle["payment"], battle["cost"]
+                )
+            ):
+                return self.stop("离开结算后的关卡或扣费不一致")
+            battle.update(drops_status="unknown", detail_origin=self.snapshot["detail_origin"])
+            self.snapshot["battles"].append(self.snapshot.pop("pending_battle"))
+            self.snapshot["unresolved_drops"] = dict(
+                stage=battle["stage"], status="unknown", reason="已回原关卡，无法回读最终标记"
+            )
+            incidents.record(
+                self,
+                obs,
+                "drops",
+                "left_settlement",
+                unresolved=True,
+                reason=self.snapshot["unresolved_drops"]["reason"],
+            )
+            self.snapshot.pop("pending_action", None)
+            self.phase = "exited"
+            self.event("RECONCILED", "原结算与扣费已确认，最终标记未知，仅返回实训领奖")
         if self.phase in ("stage", "friend", "battle", "drops"):
             return self._battle(obs)
         if self.phase == "exited" and obs.scene == "STAGE":
             f = obs.facts
             if obs.facts.get("stage") != self.snapshot["battles"][-1]["stage"]:
                 return self.stop("退出时关卡已变")
+            verified = self.snapshot["battles"][-1].get("echo_after")
+            if (
+                verified is not None
+                and f.get("remaining") is not None
+                and f["remaining"] != verified
+            ):
+                return self.stop("周本退场时的剩余次数与结算不一致")
             if self.echo_expected is not None and f.get("remaining") is not None:
                 if type(f["remaining"]) is not int or f["remaining"] != self.echo_expected:
                     return self.stop("周本结算次数未减少一次")

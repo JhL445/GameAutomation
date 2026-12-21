@@ -1,5 +1,7 @@
 # 异环每日与养成决策
 
+[进本](hsm/NTE-02.svg) · [结算与续战](hsm/NTE-03.svg) · [五款游戏复盘](Five-Game-Review-2026-12-21.md)　硬币记首位变体需要本地标定。复核每笔扣费，预算已结清时只允许免费收尾。
+
 [执行入口](../apps/nte/README.md) · [实机与回放记录](Development.md#nte) · [连招库](Combat-Routines.md) · [矢量图](NTE-Control-Flow.svg) · [编辑源文件](NTE-Control-Flow.drawio)
 
 ![异环每日与养成决策，包括签到、策略回退、补给、连招匹配、结算和异常退出](NTE-Control-Flow.png)

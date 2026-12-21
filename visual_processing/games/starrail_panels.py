@@ -80,7 +80,19 @@ async def drop(reader, brief):
         result.issues.append("unsupported_relic_layout")
         # Evidence for leaving a detail view only. Never expose mark controls
         # when the slot or enhancement level cannot be read.
-        if facts["set"] and facts["main"] and _mark(p) == "none":
+        # OCR can prove a detail panel even when the glyph classifier missed
+        # the slot. Expose no item actions or invented slot/set in that case.
+        header = (
+            words
+            and not conflicts
+            and facts.get("stars") == 5
+            and words["set"]
+            and words["scores"].get("set", 0) >= 0.92
+            and words["slot_level"] in ("头部+0", "手部+0", "躯干+0", "脚部+0")
+            and words["stats"][0] == facts["main"]
+            and sum(bool(x) and x == y for x, y in zip(words["stats"][1:], facts["substats"])) >= 2
+        )
+        if (facts["set"] or header) and facts["main"] and _mark(p) == "none":
             result.scene = "RELIC"
             result.facts.update(detail_only=True, mark="none", **facts)
             if not brief and reader.record_evidence:

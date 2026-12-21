@@ -59,6 +59,14 @@ class Controllers(TestCase):
         self.assertEqual(wu.chest_direction((648, 391)), "field_right")
         self.assertEqual(wu.chest_direction((529, 336)), "field_walk")
 
+    def test_approach_can_change_bearing_before_the_next_move(self):
+        t = wu.ChestTracker()
+        self.assertEqual(t.move((606, 217), 4), "field_walk")
+        self.assertEqual(t.move((620, 230), 5), "field_walk")
+        self.assertIsNone(t.move((667, 263), 5))
+        for _ in range(2):
+            self.assertEqual(t.move((667, 263), 5), "field_right")
+
     def test_stalled_movement_counts_inputs_not_frames(self):
         t = wu.ChestTracker()
         for i in (0, 0, 0, 1, 1, 1):

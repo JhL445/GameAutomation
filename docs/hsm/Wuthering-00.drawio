@@ -161,7 +161,7 @@
         <mxCell id="interrupt" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#A43E42&quot;&gt;&lt;b&gt;中断或阻塞&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:13px;color:#A43E42&quot;&gt;interrupted → D1    /    blocked → D4&lt;/span&gt;">
           <mxGeometry x="56" y="1040" width="328" height="110" as="geometry" />
         </mxCell>
-        <mxCell id="06" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#A43E42&quot;&gt;&lt;b&gt;06   状态自检与 Terra&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#A43E42&quot;&gt;恢复并核对成功后返回 02&lt;/span&gt;">
+        <mxCell id="06" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:22px;color:#A43E42&quot;&gt;&lt;b&gt;06   状态自检与 Ext Agent&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#A43E42&quot;&gt;新帧确认后回到可续接节点&lt;/span&gt;">
           <mxGeometry x="536" y="1040" width="328" height="110" as="geometry" />
         </mxCell>
         <mxCell id="D6" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#A43E42&quot;&gt;&lt;b&gt;停止并保留证据&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#A43E42&quot;&gt;D6 → D8 → D9   /   异常归档&lt;/span&gt;">
@@ -179,8 +179,8 @@
         <mxCell id="tag-52" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#A43E42;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="无法确认">
           <mxGeometry x="898" y="1063.0" width="84" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="tag-53" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="鸣潮   /   波片与日常合并执行。声骸由游戏管理，无音区只保留规划分支。电台至培养页仍待连续实机验证。">
-          <mxGeometry x="44" y="1207" width="926" height="27" as="geometry" />
+        <mxCell id="tag-53" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="鸣潮   /   波片和行迹一起核算，五档齐后再查电台。休播单独记录，无音区入口仍需校准。">
+          <mxGeometry x="44" y="1207" width="782" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

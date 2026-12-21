@@ -59,6 +59,24 @@ async def interruption(reader):
     title = await reader.text("notice", (876, 377, 1045, 457))
     lines = menu(reader)
     if lines:
+        # The download retry dialog is taller than the login-code notice.
+        # Require both labelled buttons and the retry question, never a generic OK.
+        if (
+            lines.line("download.title", (820, 320, 1100, 378), ("dark", 110), score=0.94)
+            == "错误提示"
+            and lines.line(
+                "download.body", (550, 459, 1370, 553), ("dark", 110), score=0.94
+            ).rstrip("。?？")
+            in ("资源下载失败,是否重新尝试", "资源下载失败,是否重试")
+            and lines.line("download.detail", (716, 711, 852, 755), ("dark", 110), score=0.94)
+            == "查看详情"
+            and lines.line("download.confirm", (1158, 710, 1227, 755), ("dark", 110), score=0.94)
+            == "确认"
+        ):
+            result.scene = "LOGIN_NETWORK_ERROR"
+            result.facts.update(network_verified=True, resource_retry=True)
+            _element(result, "network_ack", "确认", lines.box("download.confirm"))
+            return True
         header = lines.line("notice", (870, 384, 1040, 452), ("dark", 110), score=0.94)
         if header in ("提示", "网络异常", "背包已满"):
             title = header
@@ -108,6 +126,7 @@ async def interruption(reader):
                 and "请重新登录" in body
                 and await confirmed("disconnect_ack")
             ):
+                result.facts["reauth_prompt"] = True
                 _element(result, "network_ack", "确认", confirm)
             return True
         result.issues.append("unhandled_modal")
@@ -190,6 +209,25 @@ async def additional_panel(reader, brief):
         stats=reader.guide.panel(p),
         effective_substats=int(total[1]) if total else None,
     )
+    lines = menu(reader)
+    if lines and len(f["stats"]) != len(STATS):
+        # Anchor each value to the right-aligned column and its own baseline.
+        # Percentages must include the decimal and percent sign.
+        for i, key in enumerate(STATS):
+            y = 562 + i * 41
+            name = "character." + key
+            value = lines.line(name, (1410, y - 17, 1565, y + 17), ("dark", 154), score=0.97)
+            percent = key.endswith("_pct")
+            if not re.fullmatch(r"[0-9]{1,4}\.[0-9]%" if percent else r"[1-9][0-9]{0,4}", value):
+                continue
+            left, top, right, bottom = lines.box(name)
+            if abs(right - 1551) > 5 or abs((top + bottom) / 2 - y) > 5 or right <= left:
+                continue
+            number = float(value[:-1]) if percent else int(value)
+            if key in f["stats"] and f["stats"][key] != number:
+                result.issues.append("character_stat_conflict")
+            else:
+                f["stats"][key] = number
     if len(f["stats"]) != len(STATS) or not total:
         result.issues.append("incomplete_character")
     _element(result, "first_equipped", "头部", (800, 316, 908, 419))

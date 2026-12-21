@@ -124,7 +124,7 @@ def run_one(
 
     # This independently rules out an already completed day. Only the caller's
     # task-level observations can authorize an unfinished one.
-    options = {"supervisor": supervisor} if supervisor and p.game == "wuthering" else {}
+    options = {"supervisor": supervisor} if supervisor else {}
     if progress:
         options["progress"] = progress
     frame = traverse(p, owner, model, (("DAILY", None),), folder / "check", **options)

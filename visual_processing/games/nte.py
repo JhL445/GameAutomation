@@ -183,19 +183,245 @@ class Vision(Templates):
         # The resource number and App build change on every patch. The age
         # badge, power icon and settings must all corroborate a faded CTA.
         self.entry_anchors = self.templates["ENTRY"][1:]
+        # Sun glare changes the translucent toolbar at the coin entrance.
+        # Match the sign, fixed curtain and chat prompt independently.
+        folder = root / specs["ARRIVED"][0]
+        approach = load_image(folder, next(e for e in events(folder) if e["event"] == "frame"))
+        self.approach = [
+            (box, patch(approach, box).copy(), score)
+            for box, score in (
+                ((347, 11, 579, 63), 0.86),
+                ((380, 70, 470, 166), 0.82),
+                ((472, 63, 520, 142), 0.81),
+                ((11, 494, 66, 520), 0.78),
+            )
+        ]
         self.setup_battle(root, specs)
 
     def match(self, image, key, threshold=0.87):
         if super().match(image, key, threshold):
             return True
+        if key == "ARRIVED" and image.shape[:2] == (1080, 1920) and threshold <= 0.88:
+            import cv2
+
+            return all(
+                cv2.matchTemplate(
+                    image[2 * y - 5 : 2 * b + 5, 2 * x - 3 : 2 * r + 3, :3],
+                    ref,
+                    cv2.TM_CCOEFF_NORMED,
+                ).max()
+                >= floor
+                for (x, y, r, b), ref, floor in self.approach
+            )
         if key == "WORLD" and image.shape[:2] == (1080, 1920) and threshold <= 0.88:
             import cv2
             from .field import patch
 
-            if all(
-                cv2.matchTemplate(patch(image, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.90
+            scores = [
+                cv2.matchTemplate(patch(image, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0]
                 for r, ref in self.world_hud
+            ]
+            if min(scores) > 0.90:
+                return True
+            # Post-battle rooftops show through the chat bar. Require all four
+            # quick-access controls and the separate right-hand icons.
+            if (
+                scores[0] > 0.60
+                and min(scores[1:]) > 0.92
+                and all(
+                    cv2.matchTemplate(patch(image, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= bound
+                    for (r, ref), bound in zip(self.templates["WORLD"][:2], (0.81, 0.90))
+                )
             ):
+                return True
+        if key in ("DOUBLE", "SINGLE") and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
+            import cv2
+            from .field import patch
+            from .menu_ocr import for_image
+
+            if all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= 0.89
+                for box, ref in self.templates[key][1:]
+            ):
+                lines = for_image(image)
+                amount = "240000" if key == "DOUBLE" else "120000"
+                return (
+                    lines.line(
+                        "reward.title.coin", (851, 230, 1071, 314), ("light", 160), max_height=75
+                    )
+                    == "获得道具"
+                    and lines.line("reward.amount", (884, 594, 1033, 648), ("light", 160)) == amount
+                    and lines.line("reward.next", (1100, 897, 1280, 968), ("dark", 100))
+                    == "再次挑战"
+                )
+        if key == "COIN" and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
+            import cv2
+            from .field import patch
+            from .menu_ocr import for_image
+
+            # The new cost caption no longer matches the old bitmap. Require
+            # title, selected difficulty, reward, CTA and the exact unit price.
+            anchors = self.templates[key]
+            if all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= 0.89
+                for box, ref in (anchors[0], anchors[1], anchors[3], anchors[4])
+            ):
+                lines = for_image(image)
+                return (
+                    lines.line("coin.name", (1260, 118, 1451, 189), ("light", 156)) == "硬币记"
+                    and lines.line("coin.cost", (1397, 900, 1667, 951), ("light", 156))
+                    == "本性像素消耗x40"
+                    and lines.line("coin.enter", (1479, 953, 1618, 1010), ("dark", 119)) == "进入"
+                )
+        if key == "MATERIALS" and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
+            import cv2
+            from .field import patch
+            from .menu_ocr import for_image
+
+            if all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= 0.93
+                for box, ref in self.templates[key][:2]
+            ):
+                lines = for_image(image)
+                return (
+                    lines.line("materials.coin", (794, 588, 960, 653), ("light", 165)) == "硬币记"
+                    and lines.line("materials.goto", (1689, 584, 1838, 652), ("dark", 122))
+                    == "前往"
+                )
+        if key == "PRIZES" and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
+            import cv2
+            from .field import patch
+            from .menu_ocr import for_image
+            from .nte_menu import receipt
+
+            return all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= floor
+                for (box, ref), floor in zip(self.templates[key], (0.86, 0.70, 0.93))
+            ) and bool(receipt(for_image(image)))
+        if key in ("BOXES", "DAILY_DONE") and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
+            import cv2
+            from .field import patch
+
+            # Five pulsing icons are separate evidence. No missing or mixed
+            # tier may be covered by a full activity counter.
+            box, counter = self.templates[key][0]
+            if cv2.matchTemplate(patch(image, box), counter, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.95:
+                other = "DAILY_DONE" if key == "BOXES" else "BOXES"
+                return all(
+                    cv2.matchTemplate(patch(image, b), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.83
+                    and cv2.matchTemplate(patch(image, b), opp, cv2.TM_CCOEFF_NORMED)[0, 0] < 0.60
+                    for (b, ref), (_, opp) in zip(
+                        self.templates[key][1:], self.templates[other][1:]
+                    )
+                )
+        if key == "TASKS_EARNED" and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
+            import cv2
+            from .field import patch
+            from .menu_ocr import for_image
+            from .nte_menu import earned_daily
+
+            if all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.94
+                for box, ref in self.templates[key][2::2]
+            ):
+                return earned_daily(for_image(image))
+        if key == "DAILY20" and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
+            import cv2
+            from .field import patch
+            from .menu_ocr import for_image
+
+            if all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= score
+                for (box, ref), score in zip(self.templates[key], (0.82, 0.94, 0.92, 0.94))
+            ):
+                lines = for_image(image)
+                return (
+                    lines.line("daily.activity", (379, 199, 483, 274), ("light", 173)) == "20"
+                    and lines.line("task.2.title", (932, 622, 1226, 686), ("light", 165))
+                    == "累计消耗180点本性像素"
+                    and lines.line("task.2.ratio", (993, 706, 1165, 764), ("light", 165)) == "0/180"
+                )
+        if (
+            key in ("TASKS_OPEN", "TASKS_RETURN")
+            and threshold <= 0.88
+            and image.shape[:2] == (1080, 1920)
+        ):
+            import cv2
+            from .field import patch
+            from .menu_ocr import for_image
+
+            done = self.templates["PASS_DONE"]
+            anchors = (done[0], *done[-2:], self.templates["TASKS_OPEN"][1])
+            if all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= score
+                for (box, ref), score in zip(anchors, (0.86, 0.94, 0.94, 0.94))
+            ):
+                lines = for_image(image)
+                # The completed numerator changes colour. A dark mask drops
+                # the leading '2' in 20/100. Verify the whole row and its CTA.
+                complete_row = lines.line("pass.full", (671, 478, 1001, 528), ("light", 140))
+                if key == "TASKS_RETURN":
+                    return (
+                        complete_row == "[20/100]"
+                        and lines.line("pass.energy", (664, 270, 1064, 337), ("light", 140))
+                        == "任意消耗本性像素"
+                        and lines.line("pass.claimable", (1620, 302, 1760, 364), ("light", 140))
+                        == "领取"
+                        and lines.line("pass.goto", (1620, 440, 1760, 502), ("dark", 125)) == "前往"
+                    )
+                if complete_row == "[20/100]":
+                    return False
+                return (
+                    lines.line("pass.activity", (668, 416, 1039, 479), ("dark", 125))
+                    == "每日活跃到达100点"
+                    and lines.line("pass.progress", (671, 478, 1001, 528), ("dark", 125)) == "0/100"
+                    and lines.line("pass.goto", (1620, 440, 1760, 502), ("dark", 125)) == "前往"
+                )
+        if (
+            key in ("TASKS_FINAL", "PASS_DONE")
+            and threshold <= 0.88
+            and image.shape[:2] == (1080, 1920)
+        ):
+            import cv2
+            from .field import patch
+            from .menu_ocr import for_image
+            from .nte_menu import final_pass_tasks
+
+            done = self.templates["PASS_DONE"]
+            anchors = done[2:] if key == "PASS_DONE" else done[-2:] + self.templates[key][-2:]
+            title, ref = done[0]
+            if cv2.matchTemplate(patch(image, title), ref, cv2.TM_CCOEFF_NORMED)[
+                0, 0
+            ] > 0.86 and all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.93
+                for box, ref in anchors
+            ):
+                return final_pass_tasks(for_image(image), key == "PASS_DONE")
+        if key == "TASKS_READY" and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
+            import cv2
+            from .field import patch
+            from .menu_ocr import for_image
+            from .nte_menu import initial_pass_tasks
+
+            title, button = self.templates[key][:2]
+            if all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= score
+                for (box, ref), score in ((title, 0.86), (button, 0.95))
+            ):
+                return initial_pass_tasks(for_image(image))
+        if key == "MONTHLY_RECEIPT" and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
+            # 1.6 has lighter footer strokes. Only the paired monthly items,
+            # title and exact close instruction may replace that anchor.
+            import cv2
+            from .field import patch
+            from .menu_ocr import for_image
+            from .nte_menu import receipt
+
+            title, items, _ = self.templates[key]
+            if all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= score
+                for (box, ref), score in ((title, 0.86), (items, 0.92))
+            ) and receipt(for_image(image)):
                 return True
         # 4K downsampling moves thin strokes by a fraction of a model pixel.
         # Restrict the tolerant path to navigation and login. Never use it to
@@ -333,16 +559,41 @@ class Vision(Templates):
         a, b = [reader.read(im, rect, r"([0-9]{1,3})/360") for im in images]
         return a if a == b and type(a) is int and 0 <= a <= 360 else None
 
+    def score(self, image, key):
+        """The 1.6 challenge counter moved. The top-left exit did not."""
+        score = super().score(image, key)
+        if (
+            key != "FIGHT"
+            or score > 0.70
+            or image.shape[:2] != (1080, 1920)
+            or self.templates[key][0][0] != (36, 139, 111, 158)
+        ):
+            return score
+        import cv2
+        from .field import patch
+
+        (_, title), (box, exit_icon) = self.templates[key]
+        exit_score = cv2.matchTemplate(patch(image, box), exit_icon, cv2.TM_CCOEFF_NORMED)[0, 0]
+        if exit_score < 0.88:
+            return score
+        moved = cv2.matchTemplate(image[297:337, 70:222, :3], title, cv2.TM_CCOEFF_NORMED).max()
+        return max(score, float(min(exit_score, moved)))
+
     def fresh(self, im):
         import cv2
 
         from .field import patch
 
+        if not self.team(im):
+            return False
+        if (
+            cv2.matchTemplate(patch(im, (42, 159, 71, 177)), self.start, cv2.TM_CCOEFF_NORMED)[0, 0]
+            > 0.8
+        ):
+            return True
         return (
-            self.team(im)
-            and cv2.matchTemplate(patch(im, (42, 159, 71, 177)), self.start, cv2.TM_CCOEFF_NORMED)[
-                0, 0
-            ]
+            self.score(im, "FIGHT") > 0.70
+            and cv2.matchTemplate(im[337:375, 82:142, :3], self.start, cv2.TM_CCOEFF_NORMED).max()
             > 0.8
         )
 
@@ -401,6 +652,8 @@ class Vision(Templates):
         ]
         if "RECONNECT" in hits:
             return "RECONNECT"
+        if "PRIZES" in hits and set(hits) <= {"PRIZES", "DAILY_DONE"}:
+            return "PRIZES"
         if "LOOT" in hits and "VICTORY" in hits:
             return "LOOT"
         if "ARRIVED" in hits and "WORLD" in hits:

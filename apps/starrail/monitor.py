@@ -25,6 +25,10 @@ STATES = {
 }
 ACTIVITY = {
     "CHECK_SIGNIN": "核对活动签到",
+    "OPEN_EVENTS": "从手机菜单打开旅情事记",
+    "OPEN_GIFT_EVENT": "核对巡星之礼",
+    "CLOSE_EVENTS": "返回培养目标",
+    "ACK_DISCONNECT": "核实断线后重新登录",
     "VACATE_LAST": "核实末位空缺",
     "PICK_FRIEND": "核实替补好友",
     "RESTART": "网络中断，重新启动",
@@ -119,6 +123,8 @@ def load(path):
 
 
 def honor_status(data):
+    if data.get("honor_unlisted"):
+        return "本轮未见入口"
     if data.get("honor_max"):
         return "已核对"
 
@@ -154,6 +160,8 @@ def _remember(days, data):
     )
     if data.get("rewards"):
         summary["signin"] = data["rewards"]["signin"]
+    if data.get("allocation"):
+        summary.update(allocation=data["allocation"], power_allocation=data.get("power_allocation"))
     if previous and summary["honor"] == "待核对" and not data.get("missions"):
         summary["honor"] = previous.get("honor", "待核对")
     days[day] = {**previous, **summary}
@@ -189,6 +197,11 @@ def publish(snapshot, status, message, root=ROOT, *, run_only=False):
             "disposition",
             "trace_point",
             "trace_error",
+            "resource_retries",
+            "incidents",
+            "guide_search",
+            "allocation",
+            "power_allocation",
         )
         if k in data
     }
@@ -328,6 +341,11 @@ def progress_text(run):
         detail = run["agent_review"].get("feedback", "")
     if run.get("selection", {}).get("source") == "skip":
         return "今日已完成，跳过启动"
+    if run.get("incidents"):
+        events = run["incidents"]
+        detail += (
+            f"  ·  异常记录 {len(events)}，已恢复 {sum(i['status'] == 'recovered' for i in events)}"
+        )
     return "  ·  ".join(x for x in (mode, STATES.get(run.get("status")), detail) if x)
 
 
@@ -335,6 +353,9 @@ def daily_lines(data):
     if not data:
         return ["本游戏日尚无执行记录。运行每日后会显示实训、勋礼和副本结果。"]
     lines = []
+    from .incidents import lines as incident_lines
+
+    lines.extend(incident_lines(data))
     selection = data.get("selection", {})
     if data.get("version"):
         lines.append(f"启动前检查    {data['version']['message']}")
@@ -379,6 +400,10 @@ def daily_lines(data):
     battles = data.get("battles", [])
     if data.get("build_skipped") == "demo_default":
         lines.append("本次演示使用默认方案，保留上次培养快照")
+    if data.get("allocation") == "weekly_then_cavern":
+        lines.append("分配方案    Ext Agent · 先历战余响，余量刷培养方案的侵蚀隧洞")
+        if battles and type((battles[-1].get("after") or {}).get("current")) is int:
+            lines.append(f"最近结算    剩余开拓力 {battles[-1]['after']['current']}")
     if data.get("run_selector"):
         count = data["run_selector"]
         lines.append(f"选择挑战次数    {count['current']} → {count['target']}")

@@ -227,8 +227,8 @@
         <mxCell id="tag-75" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="打完返回">
           <mxGeometry x="45" y="1298" width="104" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-76" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="奖励动画结束后仍要检查活跃和五档。">
-          <mxGeometry x="1028" y="1301" width="322" height="27" as="geometry" />
+        <mxCell id="tag-76" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="预算已结清时禁止重新进本。奖励动画消失后核实五档，再进入赏令。">
+          <mxGeometry x="776" y="1301" width="574" height="27" as="geometry" />
         </mxCell>
         <mxCell id="daily.TASKS_RETURN" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;返回检查任务&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:13px;color:#22587B&quot;&gt;daily.TASKS_RETURN  ·  L2 / 3&lt;/span&gt;">
           <mxGeometry x="47" y="1362" width="250" height="86" as="geometry" />

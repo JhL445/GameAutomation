@@ -479,9 +479,24 @@ class Admission(TestCase):
             [call.args[2] for call in publish.call_args_list], ["CHECK_SUPPLY", "CHECK_SIGNIN"]
         )
 
-    def drive(self, seq, steps=1, *, phase="entry", reply=None, owned=False, **kw):
+    def drive(
+        self,
+        seq,
+        steps=1,
+        *,
+        phase="entry",
+        reply=None,
+        owned=False,
+        perform=None,
+        setup=None,
+        **kw,
+    ):
         self.task, self.ctrl, self.events = route(), Mock(), []
+        if perform:
+            self.ctrl.perform.side_effect = perform
         self.task.phase = phase
+        if setup:
+            setup(self.task)
         source = iter(enumerate(seq, 1))
         cam, vp = Mock(), Mock()
 
@@ -495,7 +510,14 @@ class Admission(TestCase):
         self.advisor = None
         if reply:
             self.advisor = Mock()
-            self.advisor.review.return_value = dict(choice=reply[0], scene=reply[1], reason="test")
+            if isinstance(reply, list):
+                self.advisor.review.side_effect = reply
+            else:
+                self.advisor.review.return_value = (
+                    None
+                    if reply == "timeout"
+                    else dict(choice=reply[0], scene=reply[1], reason="test")
+                )
 
         def checkpoint(kind, o, info):
             self.events.append(kind)
@@ -618,11 +640,219 @@ class Admission(TestCase):
         self.drive(["LOADING"] * 25 + ["WORLD"] * 12, reply=("hold", "UNKNOWN"))
         self.advisor.review.assert_not_called()
 
+    def test_train_backdrop_read_only_in_login_phase(self):
+        from apps.starrail.supervision import transition_hint
+
+        frames = [scene("UNKNOWN", transition_hint="loading_backdrop") for _ in range(22)]
+        self.drive(frames + ["WORLD"] * 12, reply=("hold", "UNKNOWN"))
+        self.advisor.review.assert_not_called()
+        self.assertEqual([c.args[0].frame_id for c in self.ctrl.perform.call_args_list], [34])
+        self.assertFalse(transition_hint(frames[0], "daily"))
+        frames[0].issues.append("unverified_modal")
+        self.assertFalse(transition_hint(frames[0], "entry"))
+        self.assertFalse(transition_hint(self.disconnected(), "entry"))
+
     def test_terra_wait_does_not_resend(self):
         self.drive(["UNKNOWN"] * 17 + ["WORLD"] * 12, reply=("wait", "UNKNOWN"))
         self.advisor.review.assert_called_once()
         self.assertEqual(self.ctrl.perform.call_count, 1)
         self.assertEqual(self.ctrl.perform.call_args.args[0].frame_id, 29)
+
+    def test_loading_wait_outlasts_a_second_unknown_streak(self):
+        self.drive(["UNKNOWN"] * 36 + ["WORLD"] * 12, reply=("wait", "LOADING"))
+        self.advisor.review.assert_called_once()
+        self.assertEqual(self.ctrl.perform.call_count, 1)
+        self.assertEqual(self.ctrl.perform.call_args.args[0].frame_id, 48)
+
+    @staticmethod
+    def disconnected():
+        item = obs("NETWORK_ERROR", dict(network_verified=True, reauth_prompt=True), "network_ack")
+        item.elements[0]["label"] = "确认"
+        return item
+
+    def test_external_relogin_waits_for_new_pair_and_returns_to_the_guide(self):
+        def sent(frame, command):
+            return SimpleNamespace(
+                action="reviewed_click", state="SENT", completed_ns=frame.captured_ns
+            )
+
+        self.drive(
+            [self.disconnected() for _ in range(4)] + ["WORLD"] * 12,
+            steps=2,
+            phase="daily",
+            reply=("reconnect", "NETWORK_ERROR"),
+            perform=sent,
+            setup=lambda task: task.snapshot.update(local_relogin=True),
+        )
+        self.advisor.review.assert_called_once()
+        control = self.advisor.review.call_args.kwargs["control"]
+        self.assertEqual(control["incident"], "connection")
+        self.assertIn("reconnect", control["allowed"])
+        self.assertEqual([c.args[0].frame_id for c in self.ctrl.perform.call_args_list], [4, 16])
+        self.assertEqual(self.ctrl.perform.call_args.args[1].operation, "f4")
+        (issue,) = self.task.snapshot["incidents"]
+        self.assertEqual(issue["frame"]["frame_id"], 2)
+        self.assertEqual(issue["external"], "reconnect")
+        self.assertEqual(issue["status"], "recovered")
+        self.assertTrue(self.task.snapshot["external_relogin"])
+
+    def test_network_failure_during_unsettled_payment_must_not_relogin(self):
+        self.drive(
+            [self.disconnected(), self.disconnected()],
+            phase="battle",
+            owned=True,
+            setup=lambda task: task.snapshot.update(pending_battle={"cost": 40}),
+            reply=("escalate", "NETWORK_ERROR"),
+        )
+        self.assertEqual(
+            self.advisor.review.call_args.kwargs["control"]["allowed"], ["hold", "escalate"]
+        )
+        self.ctrl.perform.assert_not_called()
+        self.assertEqual(self.task.snapshot["pending_battle"], {"cost": 40})
+
+    def test_previously_blocked_honor_click_only_allows_verified_relogin(self):
+        def setup(task):
+            task.blocked_honor = dict(sha256="a" * 64)
+            task.snapshot.update(
+                resume_only=True,
+                rewards=dict(pending="claim_battle_pass"),
+                blocked_input_recheck=dict(
+                    code="POINT_BLOCKED", state="awaiting_honor", source_sha256="a" * 64
+                ),
+            )
+
+        self.drive([self.disconnected(), self.disconnected()], phase="network_relogin", setup=setup)
+        self.assertEqual(self.ctrl.perform.call_count, 1)
+        self.assertEqual(self.task.snapshot["rewards"]["pending"], "claim_battle_pass")
+        self.assertEqual(self.task.phase, "entry")
+        from apps.starrail.supervision import blocked_relogin
+
+        self.task.phase = "network_relogin"
+        self.task.snapshot["blocked_input_recheck"]["source_sha256"] = "b" * 64
+        self.assertFalse(blocked_relogin(self.task, self.disconnected(), None))
+
+    def test_loading_wait_can_be_interrupted_by_a_new_network_fault(self):
+        step = self.drive(
+            ["UNKNOWN"] * 17 + [self.disconnected(), self.disconnected()],
+            owned=True,
+            setup=lambda task: task.snapshot.update(local_relogin=True),
+            reply=[
+                dict(choice="wait", scene="LOADING", reason="loading"),
+                dict(choice="restart", scene="NETWORK_ERROR", reason="network"),
+            ],
+        )
+        self.assertEqual(step.intent, "RESTART_REQUESTED")
+        self.assertEqual(
+            [r.args[2] for r in self.advisor.review.call_args_list], ["unknown", "network"]
+        )
+        self.ctrl.perform.assert_not_called()
+
+    def test_reconnection_visible_in_monitor_and_daily_history(self):
+        from apps.starrail import monitor, planning
+
+        self.drive(["UNKNOWN"] * 17 + ["WORLD"] * 12, reply=("wait", "LOADING"))
+        s = self.task.snapshot
+        s["run_id"] = "network-test"
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            monitor.publish(s, "RUNNING", "OPEN_GUIDE", root)
+            current = monitor.load(root / "run.json")
+            self.assertIn("已恢复 1", monitor.progress_text(current))
+            day = monitor.load(root / "history.json")[s["game_day"]]
+            for lines in (
+                monitor.daily_lines(monitor.load(root / "daily.json")),
+                planning.history_lines(day),
+            ):
+                log = next(t for t in lines if t.startswith("异常"))
+                for key in ("加载未确认", "/17", "Ext Agent wait", "已恢复", "/29"):
+                    self.assertIn(key, log)
+
+    def test_network_timeout_retains_evidence_without_input(self):
+        with self.assertRaises(LaunchError):
+            self.drive(
+                [self.disconnected(), self.disconnected()],
+                phase="daily",
+                setup=lambda task: task.snapshot.update(local_relogin=True),
+                reply="timeout",
+            )
+        self.ctrl.perform.assert_not_called()
+        self.assertEqual(self.task.snapshot["incidents"][0]["external"], "hold")
+        from apps.starrail.incidents import lines
+
+        self.assertIn("未返回有效答复", next(lines(self.task.snapshot)))
+
+    def test_network_reply_cannot_trigger_a_different_dialog(self):
+        other = obs("NETWORK_ERROR", {"network_verified": True})
+        with self.assertRaises(LaunchError):
+            self.drive(
+                [self.disconnected(), self.disconnected(), other, other],
+                setup=lambda task: task.snapshot.update(local_relogin=True),
+                reply=("reconnect", "NETWORK_ERROR"),
+            )
+        self.ctrl.perform.assert_not_called()
+
+    def test_second_login_failure_can_request_bounded_restart(self):
+        error = obs(
+            "LOGIN_NETWORK_ERROR", dict(error_code="1001_0", network_verified=True), "network_ack"
+        )
+        step = self.drive(
+            [error, error],
+            owned=True,
+            setup=lambda task: setattr(task, "network_retry", True),
+            reply=("restart", "LOGIN_NETWORK_ERROR"),
+        )
+        self.assertEqual(step.intent, "RESTART_REQUESTED")
+        self.assertEqual(self.task.snapshot["incidents"][0]["kind"], "login")
+        self.ctrl.perform.assert_not_called()
+
+    def test_retry_requires_fresh_pairs_after_grace_and_then_escalates(self):
+        def popup():
+            item = obs(
+                "LOGIN_NETWORK_ERROR",
+                {"resource_retry": True, "network_verified": True},
+                "network_ack",
+            )
+            item.elements[0]["label"] = "确认"
+            return item
+
+        def sent(frame, command):
+            return SimpleNamespace(
+                state="SENT", completed_ns=frame.captured_ns, action="reviewed_click"
+            )
+
+        step = self.drive(
+            [popup() for _ in range(21)], 5, perform=sent, reply=("escalate", "UNKNOWN")
+        )
+        self.assertEqual(step.intent, "REVIEW")
+        self.assertEqual([c.args[0].frame_id for c in self.ctrl.perform.call_args_list], [2, 7, 12])
+        self.advisor.review.assert_called_once()
+        review = self.advisor.review.call_args
+        self.assertEqual(review.args[2:5], ("exhausted", 3, 3))
+        self.assertEqual(review.kwargs["control"]["resource_retries"], 3)
+        self.assertNotIn("restart", review.kwargs["control"]["allowed"])
+
+    def test_download_retry_requires_matched_label_and_stops_at_three(self):
+        def popup():
+            item = obs(
+                "LOGIN_NETWORK_ERROR",
+                {"resource_retry": True, "network_verified": True},
+                "network_ack",
+            )
+            item.elements[0]["label"] = "确认"
+            return item
+
+        refused = popup()
+        refused.elements[0]["label"] = "查看详情"
+        self.assertIsNone(route().step(refused).command)
+        missing = popup()
+        missing.facts.pop("network_verified")
+        self.assertIsNone(route().step(missing).command)
+        task = route()
+        for n in range(1, 4):
+            self.assertEqual(task.step(popup()).intent, "ACK_NETWORK")
+            self.assertEqual(task.snapshot["resource_retries"], n)
+        self.assertEqual(task.step(popup()).intent, "REVIEW")
+        self.assertEqual(task.snapshot["resource_retries"], 3)
 
     def test_recover_phone_uses_only_an_escape_from_verified_menu(self):
         self.drive(["UNKNOWN"] * 17 + ["PHONE"] * 2, reply=("recover", "PHONE"))
@@ -684,6 +914,119 @@ class Admission(TestCase):
         self.assertNotIn("A2.supply", wave["nodes"])
         for ctx in (rail, wave):
             self.assertTrue(all(Path(p).is_file() for p in ctx["references"]))
+
+
+class PartialBatchRecovery(TestCase):
+    @staticmethod
+    def rows():
+        result = []
+        for index, (intent, mark) in enumerate(
+            [
+                ("OPEN_DROPS", None),
+                ("MARK_DISCARD", "none"),
+                ("NEXT_DROP", "discard"),
+                ("NEXT_DROP", "none"),
+            ],
+            1,
+        ):
+            result.extend(
+                [
+                    dict(
+                        frame=index,
+                        session_id="test",
+                        action_id=f"test/{index}",
+                        follows=f"test/{index - 1}",
+                        scene="RELIC" if mark else "BATTLE_RESULT",
+                        intent=intent,
+                        facts={"mark": mark, "slot": "手部"},
+                    ),
+                    {
+                        "receipt": dict(
+                            action="reviewed_click", state="SENT", session_id="test", frame_id=index
+                        )
+                    },
+                ]
+            )
+        return result
+
+    def test_partial_prefix_demands_all_receipts_and_matching_mark_identity(self):
+        decisions = ["MARK_DISCARD", "KEEP"]
+        self.assertEqual(
+            daily.reviewed_prefix(self.rows(), decisions, 3), ["discard", "none", "none"]
+        )
+        for i, change in [
+            (1, {"receipt": {}}),
+            (3, {"receipt": {"state": "UNKNOWN"}}),
+            (4, {"facts": {"mark": "none", "slot": "手部"}}),
+            (4, {"facts": {"mark": "discard", "slot": "脚部"}}),
+            (6, {"session_id": "other"}),
+            (6, {"follows": "test/1"}),
+        ]:
+            broken = self.rows()
+            broken[i].update(change)
+            with self.assertRaises(ValueError):
+                daily.reviewed_prefix(broken, decisions, 3)
+        with self.assertRaises(ValueError):
+            daily.reviewed_prefix(self.rows()[:-2], decisions, 3)
+
+    def resumed(self):
+        from apps.starrail.agent import ReviewDrops
+
+        task = route()
+        task.phase = "drops"
+        task.snapshot.update(
+            detail_origin="test/4",
+            resume_only=True,
+            pending_action="NEXT_DROP",
+            pending_battle=dict(
+                stage="example",
+                difficulty="VI",
+                origin="侵蚀隧洞",
+                cost=40,
+                before=dict(current=100, cap=300, reserve=0),
+                after=dict(current=60, cap=300, reserve=0),
+                payment={"开拓力": 40},
+                gold_drops=3,
+                runs=1,
+                decisions=["MARK_DISCARD", "KEEP"],
+            ),
+        )
+        task.drops = ReviewDrops(task.strategy, target="example", origin="侵蚀隧洞")
+        task.drops.phase, task.drops.expected = "item", ["discard", "none", "none"]
+        return task
+
+    def test_no_extra_mark_after_an_unreadable_item_and_grid_must_still_match(self):
+        task = self.resumed()
+        item = obs("RELIC", {"detail_only": True, "mark": "none"})
+        self.assertEqual(task.step(item).intent, "CLOSE_DROPS")
+        self.assertEqual(task.phase, "verify_grid")
+        changed = obs(
+            "BATTLE_RESULT",
+            dict(
+                success=True,
+                runs=1,
+                gold_drops=3,
+                marks=["none"] * 3,
+                power=task.snapshot["pending_battle"]["after"],
+            ),
+            "exit_stage",
+        )
+        self.assertEqual(task.step(changed).intent, "REVIEW")
+
+    def test_stage_after_automatic_exit_is_receipt_only(self):
+        view = obs("STAGE", dict(stage="example", origin="侵蚀隧洞", difficulty="VI"))
+        view.issues = ["power_unreadable"]
+        task = self.resumed()
+        self.assertEqual(task.step(view).intent, "RETURN_WORLD")
+        self.assertEqual(task.snapshot["battles"][0]["drops_status"], "unknown")
+        self.assertTrue(task.snapshot["resume_only"])
+        self.assertNotIn("pending_battle", task.snapshot)
+        for field, value in [("difficulty", "V"), ("stage", "other"), ("origin", "other")]:
+            wrong = obs("STAGE", {**view.facts, field: value})
+            self.assertIsNone(self.resumed().step(wrong).command)
+        task = self.resumed()
+        task.snapshot["pending_battle"]["after"]["current"] += 10
+        self.assertIsNone(task.step(view).command)
 
 
 class SessionDisposition(TestCase):
@@ -750,6 +1093,34 @@ class SessionDisposition(TestCase):
 
 
 class Resident(TestCase):
+    @patch("apps.terra.preview", return_value=b"test-placeholder")
+    def test_reconnect_only_from_explicit_network_context(self, _):
+        from apps.terra_context import context
+
+        with TemporaryDirectory() as tmp, ThreadPoolExecutor() as pool:
+            root, session, sender = Path(tmp), uuid4().hex, Mock()
+            agent = Terra(
+                str(uuid4()), "replay", session=session, root=root, timeout=4, send=sender
+            )
+            control = dict(
+                episode="disconnect",
+                observed="NETWORK_ERROR",
+                relogin_verified=True,
+                allowed=["reconnect", "hold"],
+            )
+            info = context("starrail", "review", {"phase": "daily", "control": control})
+            self.assertEqual(info["anchor"], "D1.network")
+            self.assertIn("reconnect", info["guidance"])
+            job = pool.submit(
+                agent.review, "starrail", "daily", "network", 1, 3, None, control=control
+            )
+            req = receive(session, "replay", timeout=2, root=root)
+            with self.assertRaises(ValueError):
+                submit(req["id"], "reconnect", "bad", "ENTRY", root=root)
+            submit(req["id"], "reconnect", "recheck", "NETWORK_ERROR", root=root)
+            self.assertEqual(job.result(3)["choice"], "reconnect")
+            sender.assert_not_called()
+
     @patch("apps.terra.preview", return_value=b"test-placeholder")
     def test_private_mailbox_no_nested_turn_replay_isolation(self, _):
         with TemporaryDirectory() as tmp, ThreadPoolExecutor() as pool:

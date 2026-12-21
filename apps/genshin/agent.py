@@ -59,15 +59,25 @@ ICE_IV = (
 )
 
 
-def fight(p, owner, model, folder, combo, *, progress=None):
+def fight(p, owner, model, folder, combo, *, progress=None, supervisor=None):
     from apps.field import play
     from apps.field_route import traverse
     from ext_intf import LaunchError
 
     try:
-        return play(p, owner, model, combo, folder, start=True, timeout=68, progress=progress)
+        return play(
+            p,
+            owner,
+            model,
+            combo,
+            folder,
+            start=True,
+            timeout=68,
+            progress=progress,
+            supervisor=supervisor,
+        )
     except LaunchError as e:
-        if e.code == "UNVERIFIED":
+        if e.code == "UNVERIFIED" and not (supervisor and supervisor.disposition):
 
             def pause(im, index):
                 if index == 0 and model.fighting(im):
@@ -94,7 +104,9 @@ def steer(model, im, index):
     return "TRUNK", ("field_fine_" if abs(x - 480) < 270 else "field_") + direction
 
 
-def collect(p, owner, model, folder, *, expected_balance=None, guard=None, progress=None):
+def collect(
+    p, owner, model, folder, *, expected_balance=None, guard=None, progress=None, supervisor=None
+):
     from apps.field_route import traverse
     from ext_intf import LaunchError
     from visual_processing.games.resource import Counter
@@ -117,6 +129,8 @@ def collect(p, owner, model, folder, *, expected_balance=None, guard=None, progr
         return None
 
     options = {"progress": progress} if progress else {}
+    if supervisor:
+        options["supervisor"] = supervisor
     traverse(
         p,
         owner,
@@ -129,18 +143,24 @@ def collect(p, owner, model, folder, *, expected_balance=None, guard=None, progr
     traverse(p, owner, model, [("CLAIM", None)] * 3, folder / "claim", decide=purchase, **options)
 
 
-def trial(p, owner, model, folder, *, expected_balance=None, guard=None, progress=None):
+def trial(
+    p, owner, model, folder, *, expected_balance=None, guard=None, progress=None, supervisor=None
+):
     from apps.field_route import traverse
     from ext_intf import LaunchError
 
     folder.mkdir(exist_ok=False, parents=True)
     options = {"progress": progress} if progress else {}
+    if supervisor:
+        options["supervisor"] = supervisor
     combo = traverse(p, owner, model, ICE_IV, folder / "entry", combat=True, **options)
     result = fight(p, owner, model, folder / "combat", combo, **options)
     if not result["verified"]:
         raise LaunchError("UNVERIFIED", "未确认战斗结束")
     collect(p, owner, model, folder, expected_balance=expected_balance, guard=guard, **options)
-    f = traverse(p, owner, model, (("LOOT", (375, 497)),) + DAILY, folder / "after", **options)
+    f = traverse(
+        p, owner, model, (("LOOT", (375, 497)),) + DAILY, folder / "after", settling=True, **options
+    )
     return {"cost": 40, "rewards": True, "daily": model.daily(f.pixels), "combo": combo.id}
 
 

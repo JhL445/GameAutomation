@@ -123,15 +123,49 @@ class Routine:
         require(self.flow.current == "seek", "INVALID_BATTLE_STATE")
         self.report(scene=scene, action=action)
 
-    def challenge(self, book="COIN", *, costs=COSTS):
+    def challenge(
+        self,
+        book="COIN",
+        *,
+        costs=COSTS,
+        opening_balance=None,
+        first_receipt=None,
+        confirmed_spend=0,
+    ):
         require(costs == COSTS or (book == "DOVE" and costs == (40,)), "BAD_BUDGET")
-        if self.flow.current == "A1":
+        if first_receipt is not None:
+            require(
+                book == "COIN"
+                and self.flow.current == "pay"
+                and opening_balance is None
+                and self.port.trial_active is True
+                and self.stage == STAGE
+                and self.plan,
+                "TRIAL_SCOPE",
+            )
+            require(confirmed_spend in (80, 160), "TRIAL_LEDGER")
+            self.advance("next_batch")
+        elif self.flow.current == "A1":
             # Standalone single-stage trials have no daily or login evidence.
             self.flow.current = "entry"
         else:
             self.advance("shortfall")
             self.advance("selected")
-        if self.plan:
+        if first_receipt is not None:
+            before = first_receipt
+            costs = costs[confirmed_spend // 80 :]
+            self.port.s.vision.use_stage(book)
+        elif opening_balance is not None:
+            require(
+                book == "COIN"
+                and self.stage == STAGE
+                and self.plan
+                and self.port.trial_active is True,
+                "TRIAL_SCOPE",
+            )
+            before = opening_balance
+            self.port.s.vision.use_stage(book)
+        elif self.plan:
             from .refill import refill
 
             def on_supply(**changes):
@@ -148,10 +182,12 @@ class Routine:
         require(type(before) is int and 0 <= before <= 360, "CHECK_BALANCE")
         require(before >= sum(costs), "REFILL_REVIEW")
         self.report(balance=before)
-        entry = ROUTE["COIN"]
-        spent = 0
+        repeat = Step("repeat", (596, 466), ("FIGHT",))
+        entry = repeat if first_receipt is not None else ROUTE["COIN"]
+        spent = confirmed_spend if first_receipt is not None else 0
         for batch, cost in enumerate(costs, 1):
-            self.step(entry)
+            if batch != 1 or opening_balance is None:
+                self.step(entry)
             self.advance("authorized", action="fight", scene="FIGHT")
             # Older replay ports expose only the final dialog.
             watch = hasattr(self.port, "on_battle_scene")
@@ -179,6 +215,13 @@ class Routine:
             settlement(before, cost, reward, after)
             spent += cost
             self.report(scene=scene, pending=None, balance=after, spent=spent)
+            if (
+                first_receipt is None
+                and batch == 1
+                and batch < len(costs)
+                and getattr(self.port, "trial_active", False) is True
+            ):
+                self.port.review_trial(scene, after, sum(costs[batch:]))
             if book == "CLOCK":
                 self.advance("new_items")
                 self.port.process_drops(self.plan, str(batch))
@@ -186,21 +229,65 @@ class Routine:
                 "next_batch" if batch < len(costs) else "checked" if book == "CLOCK" else "settled"
             )
             before = after
-            entry = Step("repeat", (596, 466), ("FIGHT",))
+            entry = repeat
         return self.step(Step("leave", (360, 465), ("WORLD", "DOOR")))
 
-    def run(self):
+    def run(self, *, start="WORLD", opening_balance=None, first_receipt=None, confirmed_spend=0):
         from .strategy import CLOCK, DOVE
 
         require(
             self.stage == STAGE or self.plan and self.stage in (DOVE, CLOCK),
             "UNSUPPORTED_STAGE",
         )
-        scene = "WORLD"
-        self.begin_daily()
-        challenged = False
-        daily = False
+        require((start == "FIGHT") == (opening_balance is not None), "UNSAFE_RESUME")
+        require((start == "DOUBLE") == (first_receipt is not None), "UNSAFE_RESUME")
+        after_farm = confirmed_spend == sum(COSTS)
+        finish_scenes = (
+            "WORLD",
+            "PASS",
+            "TASKS_RETURN",
+            "TASKS_EARNED",
+            "BOXES",
+            "PRIZES",
+            "DAILY_DONE",
+            "TASKS_FINAL",
+            "PASS_DONE",
+        )
+        if after_farm:
+            require(start in finish_scenes, "ALREADY_FARMED")
+        require(
+            after_farm
+            or start
+            in ("WORLD", "TASKS_READY", "TASKS_OPEN", "LOGIN_TASK", "DAILY20", "FIGHT", "DOUBLE")
+            or self.stage == STAGE
+            and start in ("MATERIALS", "MAP", "ARRIVED", "DOOR", "BOOK", "COIN"),
+            "UNSAFE_RESUME",
+        )
+        scene = start
+        if after_farm:
+            self.flow.current = (
+                "boxes"
+                if start in ("PRIZES", "BOXES", "TASKS_EARNED")
+                else "pass"
+                if start in ("TASKS_FINAL", "PASS_DONE")
+                else "daily"
+            )
+            self.report(node=self.flow.current)
+        elif start == "WORLD":
+            self.begin_daily()
+        else:
+            self.flow.current = "pay" if start == "DOUBLE" else "daily"
+        challenged = after_farm
+        if first_receipt is not None:
+            challenged = True
+            scene = self.challenge(first_receipt=first_receipt, confirmed_spend=confirmed_spend)
+            if scene == "DOOR":
+                scene = "WORLD"
+        daily = after_farm and start in ("TASKS_FINAL", "PASS_DONE")
         for _ in range(30):
+            if challenged:
+                require(scene not in ("COIN", "DOVE", "CLOCK", "FIGHT"), "BUDGET_EXHAUSTED")
+                require(scene in finish_scenes, "CHECK_PROGRESS")
             if scene == "PASS_DONE":
                 if not daily and self.plan:
                     self.port.verify_daily()
@@ -224,18 +311,18 @@ class Routine:
                     scene == ("DOVE" if self.stage == DOVE else "CLOCK"),
                     "STAGE_CHANGED",
                 )
-            if scene in ("COIN", "DOVE", "CLOCK"):
-                require(not challenged, "BUDGET_EXHAUSTED")
+            if scene in ("COIN", "DOVE", "CLOCK", "FIGHT"):
                 challenged = True
-                scene = self.challenge(scene)
+                scene = (
+                    self.challenge("COIN", opening_balance=opening_balance)
+                    if scene == "FIGHT"
+                    else self.challenge(scene)
+                )
                 # The stage prompt may be in range on return. F2 is still the pass shortcut.
                 if scene == "DOOR":
                     scene = "WORLD"
                 continue
-            require(
-                scene in ROUTE and not (challenged and scene == "DAILY20"),
-                "CHECK_PROGRESS",
-            )
+            require(scene in ROUTE, "CHECK_PROGRESS")
             if scene in ("TASKS_EARNED", "BOXES") and self.flow.current == "daily":
                 self.advance("claimable")
             scene = self.step(ROUTE[scene])

@@ -111,6 +111,23 @@ class Wuthering(Templates):
             )
         ):
             return True
+        if (
+            key == "WORLD"
+            and "CITY_RETURN" in self.templates
+            and threshold <= 0.82
+            and image.shape[:2] == (1080, 1920)
+        ):
+            # After closing activity, minimap contrast depends on the terrain.
+            # This fallback is for the menu reader only. Keep all four HUD
+            # shortcuts mandatory, including the far-right terminal.
+            import cv2
+
+            anchors = self.templates["CITY_RETURN"]
+            if len(anchors) == 5 and all(
+                cv2.matchTemplate(patch(image, rect), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= minimum
+                for (rect, ref), minimum in zip(anchors, (0.80, 0.93, 0.93, 0.93, 0.93))
+            ):
+                return True
         if key == "SUPPORTED_TARGET" and "ASH_MATERIAL" not in self.templates:
             target = self.target(image)
             return bool(target and target["gold"] and target["gold"][0] < target["gold"][1])
@@ -144,6 +161,18 @@ class Wuthering(Templates):
             return material_count(image, self._target_counter) is not None
         if key == "GUIDE" and super().match(image, "PAGE", threshold):
             return True
+        if key == "GUIDE" and "PAGE" in self.templates and image.shape[:2] == (1080, 1920):
+            # Completing activity can reopen the weekly tab. The title and
+            # sidebar icon still identify navigation, never a daily receipt.
+            import cv2
+
+            title, sidebar = self.templates["PAGE"][0], self.templates["GUIDE"][1]
+            if all(
+                cv2.matchTemplate(patch(image, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0]
+                >= max(0.94, threshold)
+                for box, ref in (title, sidebar)
+            ):
+                return True
         return super().match(image, key, threshold)
 
     def daily(self, im):

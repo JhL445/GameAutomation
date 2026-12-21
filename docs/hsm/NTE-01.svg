@@ -197,7 +197,7 @@
   <polygon points="649.0,1219.0 662.0,1213.0 662.0,1225.0" fill="#48647A" />
   <rect x="24" y="1292" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="1324" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">打完返回</text>
-  <text x="1350" y="1323" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">奖励动画结束后仍要检查活跃和五档。</text>
+  <text x="1350" y="1323" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">预算已结清时禁止重新进本。奖励动画消失后核实五档，再进入赏令。</text>
   <g id="daily.TASKS_RETURN">
     <rect x="47" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">返回检查任务</text>

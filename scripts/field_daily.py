@@ -315,7 +315,7 @@ def live(
         with startup:
             port = LivePort(game, folder, guard, not args.require_points, farm=farm)
             port.advisor = getattr(args, "advisor", None)
-            if game == "wuthering":
+            if game in ("wuthering", "genshin"):
                 from apps.recovery import Supervisor
 
                 port.supervisor = getattr(args, "supervisor", None) or Supervisor(
@@ -334,11 +334,39 @@ def live(
                 port.supervisor.context.update(day=str(day), budget=budget)
                 port.external_reviews = port.supervisor.reviews
             if ready:
-                ready(port, guard)
+                startup_report = dict(
+                    ctx,
+                    mode="production",
+                    spent=0,
+                    pending=None,
+                    stop="running",
+                    daily=False,
+                    review=[],
+                    events=[],
+                    node="login",
+                )
+
+                def startup_changed():
+                    port.supervisor.archive(startup_report)
+                    journal.save(startup_report)
+                    if planning and hasattr(planning, "startup_record"):
+                        port.supervisor.archive(planning.startup_record)
+                        planning.store.update(planning.startup_record)
+
+                port.supervisor.on_change = startup_changed
+                try:
+                    ready(port, guard)
+                except Exception as exc:
+                    if port.supervisor.disposition != "restart":
+                        port.supervisor.finish()
+                    startup_report.update(stop=getattr(exc, "code", type(exc).__name__))
+                    startup_changed()
+                    raise
+                finally:
+                    port.supervisor.on_change = None
 
         def save(report):
-            if game == "wuthering":
-                port.supervisor.archive(report)
+            port.supervisor.archive(report)
             journal.save(report)
             if progress:
                 progress(report)
@@ -353,6 +381,7 @@ def live(
             planning=planning,
             farm=farm,
         )
+        port.supervisor.on_change = routine.checkpoint
         return routine.run(port)
 
 
@@ -367,7 +396,7 @@ def main(argv=None):
         help="已登录游戏前台，允许任务输入及限额内普通体力支付",
     )
     cli.add_argument("--terra-session", help="常驻 Terra 会话 ID")
-    cli.add_argument("--terra", action="store_true", help="鸣潮由本机指定的 Terra 会话规划和复核")
+    cli.add_argument("--terra", action="store_true", help="鸣潮规划和复核，原神仅复核异常")
     cli.add_argument("--local-only", action="store_true", help="鸣潮只使用本地历史和默认策略")
     cli.add_argument("--account", help="本机账号别名")
     cli.add_argument("--day", help="服务器游戏日 YYYY-MM-DD")
@@ -377,8 +406,8 @@ def main(argv=None):
     args = cli.parse_args(argv)
     if args.terra_session and not args.terra:
         cli.error("--terra-session 需要 --terra")
-    if args.terra and (not args.execute or args.game != "wuthering" or args.local_only):
-        cli.error("--terra 仅用于鸣潮正式每日，不与 --local-only 并用")
+    if args.terra and (not args.execute or args.local_only):
+        cli.error("--terra 仅用于正式每日，不与 --local-only 并用")
     if args.execute:
         limit = 120 if args.game == "genshin" else 240
         if (
@@ -394,7 +423,7 @@ def main(argv=None):
             if args.terra:
                 from apps.terra import Terra
 
-                args.advisor = Terra.configured("live", session=args.terra_session)
+                args.advisor = Terra.configured("live", game=args.game, session=args.terra_session)
             report = live(args, provider=getattr(args, "advisor", None))
         except Exception as exc:  # noqa: BLE001 - CLI boundary, never replay a failed command
             reason = (

@@ -208,10 +208,16 @@ class Live:
         )
         self.campaign = None
         self.supervisor = Supervisor("zzz", owned=True, check=self.check)
+        self.supervisor.on_change = self.publish_incidents
         self.stop_at = time.monotonic() + 600
         self.after = 0
         self.focused = False
         self.journal = None
+
+    def publish_incidents(self):
+        self.persist()
+        if self.campaign:
+            self.campaign.monitor.update(self.campaign.run)
 
     def persist(self):
         # The run summary is a final snapshot. Only the interlock needs
@@ -451,6 +457,19 @@ class Live:
                     loc.reason,
                     flush=True,
                 )
+            pause = watch.interrupt(o, self.status)
+            if pause:
+                log.record(item, loc, trigger="network", recovery=pause)
+                if pause == "stop":
+                    raise LaunchError("NETWORK_REVIEW", "连接或版本异常，等待复核")
+                agent.previous = agent.offer = None
+                locator.resume_observation()
+                stream.request(vision_policy.DETAIL)
+                if pause == "extend":
+                    self.after = time.perf_counter_ns()
+                    watch.extended = time.monotonic() + watch.window.duration
+                    deadline = watch.extended
+                continue
             trigger = watch.inspect(o, loc, time.monotonic())
             if trigger:
                 stats["last"]["trigger"] = trigger
@@ -484,6 +503,7 @@ class Live:
                 self.after = time.perf_counter_ns()
                 continue
             prior = agent.previous
+            expected_at_read = watch.expected if self.supervisor.incidents else ()
             proposal = agent.observe(o, loc)
             if (
                 route == "daily"
@@ -506,6 +526,19 @@ class Live:
                 feedback = agent.controller.feedback
                 agent.controller.feedback = None
                 handling["action_feedback"] = feedback
+                if feedback["decision"] == "retry":
+                    from apps.incidents import begin
+
+                    begin(
+                        self.supervisor.incidents,
+                        loc.node,
+                        f,
+                        o.scene,
+                        "retry",
+                        "action_retry",
+                        attempts=feedback.get("failures", 1),
+                        action=feedback.get("intent"),
+                    )
                 if feedback["decision"] == "exhausted":
                     log.record(item, loc, **handling)
                     self.supervisor.context["action_feedback"] = feedback
@@ -556,6 +589,8 @@ class Live:
             if not (proposal or done):
                 log.record(item, loc, **handling)
                 continue
+            if o.scene in expected_at_read and not o.issues and loc.status != "partial":
+                self.supervisor.confirm(f, o.scene, loc.node)
             if done and route == "daily":
                 # Four checks are a receipt for the free task. Meter OCR,
                 # planning and an optional dungeon must not delay this commit.
@@ -799,6 +834,7 @@ def full_task(live, vp, ctrl, campaign):
         k: rewards(status)[k] for k in ("signin", "battle_pass", "pass_rewards")
     }
     campaign.run["reward_review"] = list(rewards(status)["review"])
+    live.supervisor.finish()
     live.supervisor.archive(campaign.run)
     campaign.finish(snapshot)
 
@@ -928,6 +964,7 @@ def experiment(
                         "free_fund",
                         "executable",
                         "external_reviews",
+                        "incidents",
                     )
                 }
                 status.update(run_id=run_id, state="starting")
@@ -983,6 +1020,7 @@ def _run_owned(manager, vp, ctrl, folder, status, campaign=None, *, advisor=None
         live.supervisor.advisor = advisor
         if campaign:
             live.supervisor.restarts = status.get("restarts", 0)
+            live.supervisor.incidents = list(status.get("incidents", ()))
             live.supervisor.reviews = list(status.get("external_reviews", []))
             live.supervisor.advisor = campaign.advisor
             live.supervisor.context.update(day=str(campaign.day), budget=campaign.cap)
@@ -1012,6 +1050,8 @@ def _run_owned(manager, vp, ctrl, folder, status, campaign=None, *, advisor=None
                 training(p, (w.pid, w.hwnd, w.process_started), BASE, VERSION, live.check)
             live.run(vp, extra, ctrl)
         status["state"] = "verified"
+        live.supervisor.finish()
+        live.supervisor.archive(status)
     except Exception as exc:  # noqa: BLE001 - persist the run even on a driver failure
         status.update(
             state="review",
@@ -1037,6 +1077,27 @@ def _run_owned(manager, vp, ctrl, folder, status, campaign=None, *, advisor=None
             }:
                 # An uncaught driver failure is not approval to close or retry.
                 live.supervisor.disposition = live.supervisor.disposition or "hold"
+            if live.supervisor.disposition != "restart":
+                if not any(i["status"] == "open" for i in live.supervisor.incidents):
+                    from apps.incidents import begin
+
+                    last = stats.get("last") or {}
+                    issue = begin(
+                        live.supervisor.incidents,
+                        last.get("node") or route or "launch",
+                        None,
+                        None,
+                        "invariant" if pending(status) else "unknown",
+                        status["code"],
+                        reason=status["code"],
+                    )
+                    if last.get("session") and last.get("frame") is not None:
+                        issue["frame"] = {
+                            "session_id": last["session"],
+                            "frame_id": last["frame"],
+                            "scene": last.get("scene"),
+                        }
+                live.supervisor.finish()
             live.supervisor.archive(status)
         if campaign:
             if live:
@@ -1125,7 +1186,7 @@ if __name__ == "__main__":
     if args.terra:
         from apps.terra import Terra
 
-        provider = Terra.configured("live", session=args.terra_session)
+        provider = Terra.configured("live", game="zzz", session=args.terra_session)
     with windows.launch_lock("zzz.daily"):
         raise SystemExit(
             experiment(

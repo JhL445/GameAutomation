@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from .state_watch import Limits, StateWatch
 from .terra import Recheck
+from . import incidents as ledger
 
 
 @dataclass
@@ -22,6 +23,22 @@ class Supervisor:
     restarts: int = 0
     check: object = None
     context: dict = field(default_factory=dict)
+    incidents: list = field(default_factory=list)
+    on_change: object = None
+
+    def changed(self):
+        if self.on_change:
+            self.on_change()
+
+    def confirm(self, frame, scene, node):
+        if self.incidents:
+            before = sum(r["status"] == "open" for r in self.incidents)
+            ledger.verified(self.incidents, frame, scene, node, restarted=self.restarts > 0)
+            if sum(r["status"] == "open" for r in self.incidents) < before:
+                self.changed()
+
+    def finish(self):
+        ledger.finish(self.incidents)
 
     def record(self, node, scene, intent=None):
         item = {"node": node, "scene": scene, "intent": intent}
@@ -37,6 +54,8 @@ class Supervisor:
         return self.disposition in ("hold", "escalate")
 
     def archive(self, report):
+        if self.incidents:
+            report["incidents"] = list(self.incidents)
         if self.reviews:
             report["external_reviews"] = list(self.reviews)
         if self.disposition:
@@ -53,7 +72,9 @@ class ReviewWindow:
         self.watch = StateWatch(Limits(unknown_s=unknown))
         self.start = time.monotonic()
         self.attempted = False
+        self.trigger = None
         self.duration = 0
+        self.interruption = ledger.Interruption(self)
 
     def context(self, frame, scene, expected, targets, pending, startup, level):
         allowed = ["hold", "escalate"]
@@ -93,6 +114,7 @@ class ReviewWindow:
         level="local",
         attempts=None,
         trace=None,
+        incident=None,
     ):
         if (
             self.attempted
@@ -104,10 +126,34 @@ class ReviewWindow:
         ):
             return False
         self.attempted = True
+        self.trigger = trigger
         ctx = self.context(frame, scene, expected, targets or {}, pending, startup, level)
+        if scene == "UPDATE_REQUIRED":
+            ctx["allowed"] = ["hold", "escalate"]
         if self.owner.check:
             self.owner.check()
         count = self.watch.attempts if attempts is None else attempts
+        if incident is None:
+            kind = "loading" if startup and trigger in ("timeout", "unknown") else trigger
+            incident = ledger.begin(
+                self.owner.incidents,
+                self.node,
+                frame,
+                scene,
+                kind,
+                trigger,
+                startup=startup,
+                pending=pending,
+                attempts=count,
+            )
+        ctx.update(
+            incident=incident["kind"],
+            startup=startup,
+            fault_frame=incident.get("frame"),
+            observed_s=incident.get("observed_s"),
+        )
+        self.owner.changed()
+        called = time.monotonic()
         ok = self.gate.ask(
             frame,
             self.node,
@@ -135,6 +181,15 @@ class ReviewWindow:
             session_id=frame.session_id,
             captured_ns=frame.captured_ns,
         )
+        if self.owner.advisor:
+            incident.update(
+                external=result["choice"],
+                reply_valid=self.gate.accepted,
+                reason=result.get("reason", ""),
+                elapsed_s=round(time.monotonic() - called, 3),
+                review_frame=ledger.reference(frame, scene),
+            )
+            self.owner.changed()
         if trace:
             trace.append("external_review" if self.gate.result else "self_check", result=audit)
         if self.gate.result:
@@ -149,6 +204,16 @@ class ReviewWindow:
 
     def fresh(self, frame):
         return self.gate.fresh(frame)
+
+    def network_after_wait(self):
+        """A confirmed new network overlay may interrupt one previous loading wait."""
+        if (
+            self.attempted
+            and self.trigger != "network"
+            and (self.gate.result or {}).get("choice") == "wait"
+        ):
+            self.gate = Recheck(self.owner.advisor)
+            self.attempted = False
 
     def agrees(self, scene):
         return self.gate.agrees(scene)

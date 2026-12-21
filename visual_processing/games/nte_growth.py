@@ -126,6 +126,23 @@ def number(reader, im, rect, pattern, red=False):
     return results[0] if len(results) >= 2 and len(set(results)) == 1 else None
 
 
+def result_energy(im):
+    """The two-digit balance on a coin receipt is easy to read as one digit.
+
+    Keep the full numerator and require the same /360 in two light-text masks.
+    """
+    from .menu_ocr import for_image
+
+    lines = for_image(im)
+    readings = [
+        lines.line(f"receipt.energy.{t}", (1166, 836, 1288, 892), ("light", t), score=0.92)
+        for t in (160, 202)
+    ]
+    match = re.fullmatch(r"(0|[1-9]\d{0,2})/360", readings[0] or "")
+    if match and readings[0] == readings[1] and int(match[1]) <= 360:
+        return int(match[1])
+
+
 async def guide_target(pixels):
     """Identify the page and visible goal without inferring any material deficits."""
     from visual_processing import WindowsOCR
@@ -267,6 +284,10 @@ class GrowthVision(Vision):
             }
             and self.match(pixels, name, 0.88)
         ]
+        # The transparent receipt still exposes all five claimed ticks. Close
+        # that receipt first, then require a new unobstructed daily pair.
+        if "PRIZES" in hits and set(hits) <= {"PRIZES", "DAILY_DONE"}:
+            return "PRIZES"
         if len(hits) > 1 and "DROPS" in hits:
             hits.remove("DROPS")
         if len(hits) > 1 and "WORLD" in hits and ("ARRIVED" in hits or "DOOR" in hits):
@@ -315,6 +336,10 @@ class GrowthVision(Vision):
             return None
         if len(images) != 2:
             return None
+        if scene in ("DOUBLE", "SINGLE"):
+            a, b = [result_energy(im) for im in images]
+            if a is not None or b is not None:
+                return a if a == b else None
         values = [number(reader, im, rect, r"(\d{1,3})/360", True) for im in images]
         if values[0] and values[0] == values[1] and values[0][0] <= 360:
             return values[0][0]

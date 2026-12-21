@@ -34,7 +34,15 @@ def fight(
     if not resume:
         if scene != "FIGHT" or not all(v.fresh(f.pixels) for f in s.pair):
             raise LaunchError("NO_PARTY", "开场队伍或进度未确认")
-        combo = select(Battle("nte", VERSION, stage, level, NTE_TEAM, 1))
+        combo = getattr(v, "coin_trial", None) or getattr(v, "coin_combo", None)
+        if combo is None:
+            combo = select(Battle("nte", VERSION, stage, level, NTE_TEAM, 1))
+        elif (stage, level, s.state.get("package")) != (
+            combo.battle.stage,
+            combo.battle.difficulty,
+            combo.battle.version,
+        ):
+            raise LaunchError("TRIAL_SCOPE", "试用连招仅限原关卡和版本")
         s.submit("opener", "field_1")
         scene = s.observe(10, active=1)
         if scene != "FIGHT" or not all(

@@ -188,6 +188,7 @@ class CampaignRecoveryTests(TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.enterContext(patch.object(live_v2, "LEDGER", self.root / "ledger.json"))
         self.m = Monitor(self.root, "offline", VERSION)
         self.training = {
             "target": SUNBRINGER.target,

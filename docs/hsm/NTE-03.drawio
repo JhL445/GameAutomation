@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net">
   <diagram name="03   战斗、寻奖与结算">
-    <mxGraphModel pageWidth="1400" grid="0" pageHeight="1200">
+    <mxGraphModel pageWidth="1400" grid="0" pageHeight="1540">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -128,8 +128,8 @@
         <mxCell id="tag-42" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="结算分支">
           <mxGeometry x="45" y="650" width="104" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-43" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="核对普通体力扣减，允许一次自然恢复。卡带只处理本批。">
-          <mxGeometry x="866" y="653" width="484" height="27" as="geometry" />
+        <mxCell id="tag-43" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="核对倍率与普通体力扣减，允许一次自然恢复。双份回执确认后才可续战。">
+          <mxGeometry x="740" y="653" width="610" height="27" as="geometry" />
         </mxCell>
         <mxCell id="pay.SINGLE" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;资源单倍&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;pay.SINGLE  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="714" width="250" height="86" as="geometry" />
@@ -173,8 +173,56 @@
         <mxCell id="edge-57" edge="1" parent="1" source="pay.DROPS" target="drops.DETAIL" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-58" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="每批都要核对实际余额，返回每日后重新读取进度。战斗和导航的 FPS 是采样目标。">
-          <mxGeometry x="44" y="1150" width="704" height="27" as="geometry" />
+        <mxCell id="tag-58" vertex="1" parent="1" style="rounded=1;arcSize=12;fillColor=#F1F5F8;strokeColor=none;strokeWidth=1.8;fontFamily=Microsoft YaHei UI;" value="">
+          <mxGeometry x="24" y="1138" width="1352" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-59" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="资源本续战与收尾">
+          <mxGeometry x="45" y="1144" width="192" height="31" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-60" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="同一方案内逐笔核账。余额未明不得重领，预算已用完只做免费收尾。">
+          <mxGeometry x="776" y="1147" width="574" height="27" as="geometry" />
+        </mxCell>
+        <mxCell id="combat.FIGHT@again" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#166755&quot;&gt;&lt;b&gt;战斗与槽位&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#166755&quot;&gt;combat.FIGHT  ·  L1 / 20&lt;/span&gt;">
+          <mxGeometry x="47" y="1208" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="pay.DOUBLE@ok" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;资源双倍&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;pay.DOUBLE  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="399" y="1208" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="world.WORLD@back" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#885919&quot;&gt;&lt;b&gt;世界界面&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#885919&quot;&gt;world.WORLD  ·  L2 / 3&lt;/span&gt;">
+          <mxGeometry x="751" y="1208" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="daily.PASS@check" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;赏令入口&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;daily.PASS  ·  L2 / 3&lt;/span&gt;">
+          <mxGeometry x="1103" y="1208" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="pay.SINGLE@ok" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;资源单倍&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;pay.SINGLE  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="751" y="1362" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-66" edge="1" parent="1" source="pay.DOUBLE@ok" target="combat.FIGHT@again" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.0;exitY=0.5;entryX=1.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-67" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="有预算">
+          <mxGeometry x="314" y="1219.0" width="67" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-68" edge="1" parent="1" source="pay.DOUBLE@ok" target="world.WORLD@back" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-69" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="本批结束">
+          <mxGeometry x="658" y="1219.0" width="84" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-70" edge="1" parent="1" source="world.WORLD@back" target="daily.PASS@check" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-71" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="查任务">
+          <mxGeometry x="1018" y="1219.0" width="67" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-72" edge="1" parent="1" source="pay.SINGLE@ok" target="world.WORLD@back" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=0.5;exitY=0.0;entryX=0.5;entryY=1.0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-73" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="本批结束">
+          <mxGeometry x="888" y="1313.0" width="84" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-74" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="每批都要核对实际余额，返回每日后重新读取进度。战斗和导航的 FPS 是采样目标。">
+          <mxGeometry x="44" y="1490" width="704" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

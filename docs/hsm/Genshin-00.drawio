@@ -8,13 +8,13 @@
         <mxCell id="tag-2" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=33;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="原神   /   本地 IA 主状态机">
           <mxGeometry x="44" y="12" width="516" height="42" as="geometry" />
         </mxCell>
-        <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="以委托奖励和额外奖励为准。树脂进度用来安排挑战，领取结果独立复核。">
-          <mxGeometry x="44" y="69" width="676" height="29" as="geometry" />
+        <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="先核对版本与标定。手册区分未完成和已领页面，树脂进度、委托与额外奖励各自核实。">
+          <mxGeometry x="44" y="69" width="796" height="29" as="geometry" />
         </mxCell>
         <mxCell id="tag-4" vertex="1" parent="1" style="text;align=right;fontStyle=1;fontSize=21;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="HSM    /    任务层">
           <mxGeometry x="1107" y="22" width="243" height="30" as="geometry" />
         </mxCell>
-        <mxCell id="begin" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#22587B&quot;&gt;&lt;b&gt;进入游戏&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#22587B&quot;&gt;从已打开的世界界面开始&lt;/span&gt;">
+        <mxCell id="begin" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#22587B&quot;&gt;&lt;b&gt;进入游戏&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#22587B&quot;&gt;版本检查 · 登录 · 空月回执&lt;/span&gt;">
           <mxGeometry x="52" y="156" width="348" height="104" as="geometry" />
         </mxCell>
         <mxCell id="01" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#5D4B91&quot;&gt;&lt;b&gt;01    每日与领取&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#5D4B91&quot;&gt;委托四份 · 额外奖励&lt;/span&gt;">
@@ -32,7 +32,7 @@
         <mxCell id="check" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#885919&quot;&gt;&lt;b&gt;返回每日复核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#885919&quot;&gt;支付已核实，重新读取进度&lt;/span&gt;">
           <mxGeometry x="986" y="534" width="348" height="104" as="geometry" />
         </mxCell>
-        <mxCell id="local" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#885919&quot;&gt;&lt;b&gt;本地复核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#885919&quot;&gt;等待动画，重读新的双帧&lt;/span&gt;">
+        <mxCell id="local" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#885919&quot;&gt;&lt;b&gt;本地复核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#885919&quot;&gt;保留状态与回执，再读双帧&lt;/span&gt;">
           <mxGeometry x="52" y="345" width="348" height="104" as="geometry" />
         </mxCell>
         <mxCell id="error" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#A43E42&quot;&gt;&lt;b&gt;暂停并记录&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#A43E42&quot;&gt;已扣费但进度未明禁止再刷&lt;/span&gt;">

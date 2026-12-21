@@ -188,6 +188,27 @@ class Routine:
             report["review"].append(reason)
         supervisor = vars(port).get("supervisor") if hasattr(port, "__dict__") else None
         if supervisor:
+            if report.get("failure") and not any(
+                i["status"] == "open" for i in supervisor.incidents
+            ):
+                from apps.incidents import begin
+
+                failure = report["failure"]
+                issue = begin(
+                    supervisor.incidents,
+                    failure.get("node") or report.get("node") or "daily",
+                    None,
+                    None,
+                    "invariant" if report["pending"] else "unknown",
+                    report["stop"],
+                    reason=report["stop"],
+                    pending=bool(report["pending"]),
+                )
+                if failure.get("session_id") and failure.get("frame_id") is not None:
+                    issue["frame"] = {
+                        k: failure.get(k) for k in ("session_id", "frame_id", "scene")
+                    }
+            supervisor.finish()
             if supervisor.advisor and report["stop"] not in {"finish", "CANCELLED", "STOPPED"}:
                 supervisor.disposition = supervisor.disposition or "hold"
             supervisor.archive(report)
@@ -350,6 +371,18 @@ class Routine:
                 elif flow:
                     advance("claimable")
             elif scene == "pass" and r["daily"]:
+                if game == "wuthering" and s.get("pass_off_air") is True:
+                    if (
+                        s.get("label") != "radio_off_air"
+                        or s.get("pass_max")
+                        or s.get("claimable")
+                        or any(s.get(key) != "unavailable" for key in PASS_FIELDS)
+                    ):
+                        raise Review("conflicting_radio_status")
+                    r.update(
+                        pass_off_air=True, battle_pass="unavailable", pass_rewards="unavailable"
+                    )
+                    return
                 if game == "wuthering" and s.get("pass_max") is True:
                     r.update(battle_pass="skipped_max", pass_rewards="skipped_max")
                     return
@@ -577,6 +610,13 @@ class Routine:
                         delta = {"liberation": 10, "waveplate": 60, "supply": 20, "echo": 20}.get(
                             s.get("ready_task")
                         )
+                        if (
+                            s.get("ready_task") == "waveplate"
+                            and s.get("bundled_task") == "dodge"
+                            and t.get("activity")
+                            in (s["activity"] + 70, min(100, s["activity"] + 70))
+                        ):
+                            delta = 70
                         if not delta or t.get("activity") not in (
                             s["activity"] + delta,
                             min(100, s["activity"] + delta),

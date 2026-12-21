@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net">
   <diagram name="03   驱动盘本">
-    <mxGraphModel pageWidth="1400" grid="0" pageHeight="1168">
+    <mxGraphModel pageWidth="1400" grid="0" pageHeight="1354">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -119,7 +119,7 @@
         <mxCell id="tag-39" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="逐件回读">
           <mxGeometry x="45" y="618" width="104" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-40" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="四词条需两组证据。同一新盘三组仍缺词条时保留，返回后不再战。标记冲突停手。">
+        <mxCell id="tag-40" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="槽位残缺时双阈值复核标题和主词条。两组一致才建议标记，三组仍未读全则保留。">
           <mxGeometry x="668" y="621" width="682" height="27" as="geometry" />
         </mxCell>
         <mxCell id="disc.result@r" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;电量、结算及本场掉落&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;disc.result  ·  L3 / 2&lt;/span&gt;">
@@ -185,8 +185,38 @@
         <mxCell id="tag-61" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="仅确认">
           <mxGeometry x="666" y="1001.0" width="67" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="tag-62" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    保留待复核的盘只记录已核实扣电，不写成功历史。未决标记和扣费不得跳过。">
-          <mxGeometry x="44" y="1118" width="729" height="27" as="geometry" />
+        <mxCell id="tag-62" vertex="1" parent="1" style="rounded=1;arcSize=12;fillColor=#F1F5F8;strokeColor=none;strokeWidth=1.8;fontFamily=Microsoft YaHei UI;" value="">
+          <mxGeometry x="24" y="1106" width="1352" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-63" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="未读全的新盘">
+          <mxGeometry x="45" y="1112" width="148" height="31" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-64" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="仅限未标记的新盘。已发出的标记必须核实结果，不能走保留分支。">
+          <mxGeometry x="794" y="1115" width="556" height="27" as="geometry" />
+        </mxCell>
+        <mxCell id="disc.detail@unread" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;新盘、词条与标记&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;disc.detail  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="47" y="1176" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="disc.result@held" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;电量、结算及本场掉落&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;disc.result  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="399" y="1176" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="disc.stage@meter" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;关卡与电量&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;disc.stage  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="751" y="1176" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-68" edge="1" parent="1" source="disc.detail@unread" target="disc.result@held" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-69" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="保留原样">
+          <mxGeometry x="306" y="1187.0" width="84" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-70" edge="1" parent="1" source="disc.result@held" target="disc.stage@meter" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-71" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="核对余额">
+          <mxGeometry x="658" y="1187.0" width="84" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-72" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    短电量读数只核对收尾余额。未决标记和扣费不得跳过，不得据此开新场。">
+          <mxGeometry x="44" y="1304" width="693" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

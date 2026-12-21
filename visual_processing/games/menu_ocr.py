@@ -111,3 +111,10 @@ def for_image(image):
     """The paired menu verifier has normalized pixels but no VP observation."""
     source = SimpleNamespace(frame=SimpleNamespace(pixels=image))
     return MenuLines(Reader(source, None, evidence=False, line_ocr=True))
+
+
+def interruption(image):
+    """Use the existing L3 dialog detector on otherwise unclassified menu frames."""
+    if getattr(image, "shape", ())[:2] != (1080, 1920):
+        return None
+    return exception_hint(for_image(image))

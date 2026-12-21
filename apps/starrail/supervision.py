@@ -4,6 +4,7 @@ from dataclasses import replace
 import time
 
 from apps.state_watch import Streak
+from . import incidents
 
 WORLD_SECONDS = 5
 SUPPLY_TIMEOUT = 30
@@ -57,6 +58,79 @@ def recovery_options(task, intent, *, owned):
         if intent == "OPEN_GUIDE":
             choices.append("retry")
     return choices
+
+
+def guide_recovery(task, obs, intent):
+    """Only offer navigation while the weekly branch has no debit to reconcile."""
+    if (
+        task.phase not in ("select_stage", "echo_list")
+        or task.day.weekday() != 0
+        or task.trial
+        or task.refresh_only
+        or task.closing_build
+        or task.defer_weekly
+        or pending(task, intent)
+        or task.echo_expected is not None
+        or task.echo_remaining == 0
+        or task.strategy.get("needs_echo") is None
+        or not task.strategy.get("stage")
+        or obs.scene not in ("BUILD_PLAN", "GUIDE_CATEGORIES", "ECHO_LIST")
+        or intent not in ("FIND_ECHO", "ECHO_LIST", "OPEN_BUILD")
+        or sum(e.get("id") == "category_list" for e in obs.elements) != 1
+    ):
+        return {}
+    targets = {"use_cavern": [obs.scene]}
+    if (
+        intent == "FIND_ECHO"
+        and obs.scene != "ECHO_LIST"
+        and not task.guide_extension
+        and not any(e.get("id") == "echo_tab" for e in obs.elements)
+    ):
+        targets["scroll_guide"] = [obs.scene]
+    return targets
+
+
+def reauth_dialog(obs):
+    return (
+        obs.scene == "NETWORK_ERROR"
+        and obs.status == "ok"
+        and not obs.issues
+        and obs.facts.get("network_verified") is True
+        and obs.facts.get("reauth_prompt") is True
+        and sum(e.get("id") == "network_ack" and e.get("label") == "确认" for e in obs.elements)
+        == 1
+    )
+
+
+def blocked_relogin(task, obs, intent):
+    """The legacy resume path proves that a blocked honor click was never sent."""
+    gate = getattr(task, "blocked_honor", None)
+    proof = task.snapshot.get("blocked_input_recheck", {})
+    return (
+        intent is None
+        and task.phase == "network_relogin"
+        and bool(gate)
+        and proof.get("code") == "POINT_BLOCKED"
+        and proof.get("state") == "awaiting_honor"
+        and bool(gate.get("sha256"))
+        and proof.get("source_sha256") == gate["sha256"]
+        and not task.pending
+        and not task.snapshot.get("pending_battle")
+        and task.snapshot.get("rewards", {}).get("pending") == "claim_battle_pass"
+        and reauth_dialog(obs)
+    )
+
+
+def can_reconnect(task, obs, intent):
+    """Allow one externally approved re-login after a previous local disconnect."""
+    return (
+        reauth_dialog(obs)
+        and not pending(task, intent)
+        and not task.snapshot.get("external_relogin")
+        and not task.closing_build
+        and not task.trial
+        and not task.refresh_only
+    )
 
 
 def world_evidence(obs):
@@ -143,6 +217,14 @@ def transition_hint(obs, phase):
     if obs.scene != "UNKNOWN":
         return False
     hint = obs.facts.get("transition_hint")
+    if phase in ("entry", "world") and hint in (
+        "loading_backdrop",
+        "startup_warning",
+        "welcome_banner",
+    ):
+        # A matching background buys no extra time and cannot authorize input.
+        # Only use it after the stronger dialog detectors found no other signal.
+        return obs.issues == ["insufficient_anchors"] and not obs.elements
     return (phase == "battle" and hint == "battle_hud") or (
         phase in ("entry", "world", "battle", "to_stage", "exited") and hint == "dark_frame"
     )
@@ -222,6 +304,23 @@ class RecoverySession:
     ):
         """Return False to stop, True to re-observe, or a constrained target scene."""
         options = recovery_options(task, intent, owned=owned)
+        guide = guide_recovery(task, obs, intent) if trigger in ("exhausted", "timeout") else {}
+        if guide:
+            options = [v for v in options if v != "restart"] + list(guide)
+        incident = incidents.record(
+            task,
+            obs,
+            incidents.category(task, obs, trigger),
+            trigger,
+            attempts=attempts,
+            action=intent,
+        )
+        if trigger == "network":
+            options = [v for v in options if v in ("wait", "abort", "hold", "escalate", "restart")]
+            if can_reconnect(task, obs, intent):
+                options.append("reconnect")
+        if obs.facts.get("resource_retry") and trigger == "exhausted":
+            options = [v for v in options if v in ("wait", "abort", "hold", "escalate")]
         # A navigation repair may not bounce forever between two nodes.
         key = (task.phase, intent)
         if key in self.recoveries:
@@ -239,12 +338,26 @@ class RecoverySession:
             checking_supply=inspecting and admission.started and not admission.passed,
             recent=list(self.recent),
             runtime="daily/full",
+            incident=incident["kind"],
+            relogin_verified="reconnect" in options,
+            local_relogin=bool(task.snapshot.get("local_relogin")),
+            resource_retries=task.snapshot.get("resource_retries", 0),
             day=task.snapshot.get("game_day"),
             target=task.strategy.get("target"),
-            remaining_runs=max(0, task.limit - task.runs),
+            remaining_runs=max(
+                0, task.limit - sum(b.get("runs", 1) for b in task.snapshot.get("battles", ()))
+            ),
             restarts=task.snapshot["restarts"],
             timeout_s=round(deadline - started, 2),
         )
+        if guide:
+            context.update(
+                weekly_search=True,
+                targets=guide,
+                guide=task.snapshot.get("guide_search"),
+                visible=[name for name, _ in obs.facts.get("categories", [])],
+            )
+        called = time.monotonic()
         retry = recheck.ask(
             obs.frame,
             task.phase,
@@ -260,6 +373,12 @@ class RecoverySession:
         if not result:
             return False
         choice = result["choice"]
+        incident.update(
+            external=choice,
+            reply_valid=recheck.accepted,
+            elapsed_s=round(time.monotonic() - called, 3),
+            reason=result.get("reason", ""),
+        )
         task.snapshot.setdefault("external_reviews", []).append(
             dict(result, trigger=trigger, phase=task.phase, attempts=attempts)
         )
@@ -275,6 +394,8 @@ class RecoverySession:
             task.snapshot["disposition"] = choice
         if not retry:
             return False
+        if choice in guide:
+            return result["scene"]
         if choice in ("retry", "advance", "recover", "relocate"):
             self.recoveries.add(key)
             return result["scene"]

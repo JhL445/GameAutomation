@@ -1,5 +1,7 @@
 # 原神与异环 · VP 和 IA 历史回放
 
+[原神手册](hsm/Genshin-01.svg)和[异环资源本结算](hsm/NTE-03.svg)的 7.3 与 1.6.8 回归范围见[五款游戏复盘](Five-Game-Review-2026-12-21.md)。下文的首次标定保留为基线。
+
 [状态机图集](IA-States.md#原神) · [节点表](IA-Nodes.md#原神) · [双帧检查](../apps/paired_control.py) · [保护测试](../tests/test_field_nodes.py)
 
 2026-12-18 在本地用旧版国服截图验证分级识别与状态转移。没有启动游戏、发送游戏输入、写入正式 Monitor 或请求外部 Agent。两款游戏继续使用各自已有的模板、OCR 和连招库。此次变动集中在观测、控制与复核。

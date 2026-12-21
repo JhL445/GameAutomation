@@ -185,7 +185,12 @@ class ChestTracker:
             if self.stalled >= 2:
                 self.action = "field_left" if marker[0] < 480 else "field_right"
         if self.stalled < 2 and self.action != chest_direction(marker):
+            # The first frame after a movement may still show the old
+            # bearing. Rebase the candidate within the same step. The
+            # route will require a new, matching pair before dispatch.
+            self.last, self.action = marker, chest_direction(marker)
             return None
+        self.last = marker
         return self.action
 
 

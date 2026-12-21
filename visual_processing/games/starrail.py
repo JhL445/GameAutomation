@@ -160,7 +160,18 @@ async def _phone(reader: Reader, brief: bool):
         if badge:
             item["badge_box_client"] = badge
         result.elements.append(item)
-    if len(found) < len(MENU):
+    missing = set(MENU) - found.keys()
+    if (
+        result.facts.get("menu_layout") == "feedback"
+        and missing == {"无名勋礼"}
+        and all(
+            abs(sum(found[name][::2]) / 2 - (1341 + i * 129.5)) < 48
+            and abs(found[name][1] - 645) < 32
+            for i, name in enumerate(("短信", "跃迁", "角色", "指南"))
+        )
+    ):
+        result.facts["honor_entry"] = "not_listed"
+    elif missing:
         result.issues.append("menu_labels_incomplete")
 
 
@@ -255,6 +266,35 @@ async def train_supply(reader):
     return True
 
 
+async def travel_log(reader):
+    """A title or notification dot alone never identifies a claimable day."""
+    lines = menu_lines(reader)
+    if not lines:
+        return False
+    heading = lines.line("travel.heading", (87, 23, 282, 67), ("light", 172), score=0.93)
+    if heading != "旅情事记":
+        return False
+    result = reader.result
+    names = list(lines.candidates("travel.entry", (40, 128, 505, 941), ("light", 184)))
+    matches = [
+        row
+        for key, row in lines.lines.items()
+        if key.startswith("travel.entry.") and row.get("accepted") and row.get("text") == "巡星之礼"
+    ]
+    detail = "巡星之礼" in lines.candidates("travel.gift", (535, 98, 1820, 416), ("light", 178))
+    result.scene = "TRAVEL_LOG"
+    result.facts.update(
+        activity="巡星之礼" if detail else None,
+        gift_listed=names.count("巡星之礼") == 1,
+        signin="unverified",
+    )
+    if not detail and result.facts["gift_listed"] and len(matches) == 1:
+        result.elements.append(
+            dict(id="gift_event", label="巡星之礼", box_client=tuple(matches[0]["box"]))
+        )
+    return True
+
+
 async def extract(reader: Reader, *, brief=False):
     result = reader.result
     if not brief and await interruption(reader):
@@ -272,7 +312,8 @@ async def extract(reader: Reader, *, brief=False):
     row = await reader.text("menu_bottom", ROW)
     assignments = await reader.text("assignments", ASSIGNMENTS)
     world = bool(area)
-    menu = row == "编队背包任务游戏工具" and assignments == "委托"
+    feedback = row == "背包任务游戏工具问题反馈"
+    menu = (row == "编队背包任务游戏工具" or feedback) and assignments == "委托"
     guide = await reader.text("guide", GUIDE) == "星际和平指南"
     daily = guide and await reader.text("guide_tab", DAILY) == "每日实训"
     prompt = await _login_line(reader, "entry", ENTRY, (879, 994, 1040, 1034), "点击进入")
@@ -287,6 +328,8 @@ async def extract(reader: Reader, *, brief=False):
         result.issues.append("conflicting_anchors")
     elif menu:
         result.scene = "PHONE"
+        if feedback:
+            result.facts["menu_layout"] = "feedback"
         await _phone(reader, brief)
     elif world:
         result.scene = "WORLD"
@@ -329,6 +372,8 @@ async def extract(reader: Reader, *, brief=False):
         or await additional_panel(reader, brief)
     ):
         if not guide and not brief and await train_supply(reader):
+            return
+        if not (brief or guide or entry or result.issues) and await travel_log(reader):
             return
         if not (brief or guide or entry or menu or result.issues) and await field_scene(
             reader, brief

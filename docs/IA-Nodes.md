@@ -60,14 +60,14 @@
 | A6.character | 角色面板 | 事件 | L3 / 2 | A6.equipped、A6.plan、B1.daily | 重读关键区域，3 次 / 14 秒 |
 | A6.equipped | 已装备遗器 | 事件 | L3 / 2 | A6.character | 重读关键区域，3 次 / 14 秒 |
 | B1.guide | 指南分类 | 事件 | L2 / 3 | B1.daily、A6.plan、B5.weekly、B6.cavern | 重读关键区域，3 次 / 14 秒 |
-| B1.events | 签到与活动 | 事件 | L2 / 3 | A2.world、B1.daily | 重读关键区域，3 次 / 14 秒 |
+| B1.events | 签到与活动 | 事件 | L2 / 3 | A2.world、B1.daily、B1.phone、A6.plan | 重读关键区域，3 次 / 14 秒 |
 | B1.daily | 实训与档位 | 事件 | L3 / 2 | B1.world、B1.phone、B1.gift、A6.plan、B7.stage、B1.guide | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | B1.gift | 领取结果 | 事件 | L2 / 3 | B1.daily、B1.honor、B1.missions | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | B1.world | 实训后返回世界 | 事件 | L2 / 3 | B1.phone、A6.plan、B1.daily | 重读关键区域，3 次 / 14 秒 |
-| B1.phone | 手机菜单 | 事件 | L2 / 3 | B1.honor、B1.missions、A6.plan、B1.daily、A2.world | 重读关键区域，3 次 / 14 秒 |
+| B1.phone | 手机菜单 | 事件 | L2 / 3 | B1.honor、B1.missions、B1.events、A6.plan、B1.daily、A2.world | 重读关键区域，3 次 / 14 秒 |
 | B1.honor | 勋礼奖励页 | 事件 | L3 / 2 | B1.missions、B1.gift、B1.back、B1.world | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | B1.missions | 勋礼任务页 | 事件 | L3 / 2 | B1.honor、B1.gift、B1.back、B1.world | 只复核结果，禁止重复提交，3 次 / 22 秒 |
-| B1.back | 勋礼后返回手机 | 事件 | L2 / 3 | A6.plan、B1.daily、B1.guide、A2.world | 重读关键区域，3 次 / 14 秒 |
+| B1.back | 勋礼后返回手机 | 事件 | L2 / 3 | A6.plan、B1.daily、B1.guide、B1.events、A2.world | 重读关键区域，3 次 / 14 秒 |
 | B5.weekly | 历战余响列表 | 事件 | L3 / 2 | B7.stage、A6.plan | 重读关键区域，3 次 / 14 秒 |
 | B6.cavern | 普通本列表 | 事件 | L3 / 2 | B7.stage、A6.plan | 重读关键区域，3 次 / 14 秒 |
 | B7.stage | 关卡和次数 | 事件 | L3 / 2 | C1.team、C1.support、B7.refill | 只复核结果，禁止重复提交，3 次 / 22 秒 |

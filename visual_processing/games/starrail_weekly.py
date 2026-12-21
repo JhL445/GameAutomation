@@ -39,6 +39,40 @@ async def guide_categories(reader):
         return True
     panel = await reader.lines("echo_rows", (691, 275, 1667, 919))
     rows = [(compact(l.text), l.box_client) for l in panel]
+    if (
+        any(t == "历战余响" for t, _ in categories)
+        and any(t.rstrip(":：") == "本周可领取奖励次数" and b[1] < 350 for t, b in rows)
+        and any(t == "历战余响合计次数上限" and 390 < b[1] < 440 for t, b in rows)
+    ):
+        # The limit sits above the list. Require the first row to be fully
+        # aligned with the banner, along with its own price and Enter button.
+        meter = await reader.text(
+            "echo_count", (886, 349, 1000, 403), scale=3, invert=True, threshold=214
+        )
+        if re.fullmatch(r"[0-3]/3", meter):
+            result.scene = "ECHO_LIST"
+            result.facts.update(remaining=int(meter[0]), at_top=False)
+            for i, top in enumerate((465, 663)):
+                names = [
+                    t
+                    for t, b in rows
+                    if 876 <= b[0] <= 912
+                    and abs(b[1] - top) <= 8
+                    and re.fullmatch(r"[\u4e00-\u9fff·]{2,18}", t)
+                ]
+                buttons = [
+                    b
+                    for t, b in rows
+                    if t == "进入" and b[0] >= 1520 and abs(b[1] - top - 100) <= 10
+                ]
+                prices = [t for t, b in rows if b[0] >= 1510 and abs(b[1] - top - 22) <= 10]
+                if len(names) != 1 or len(buttons) != 1 or prices != ["30"]:
+                    continue
+                stage = names[0] + "·历战余响"
+                _element(result, "echo:" + stage, stage, buttons[0])
+                if i == 0:
+                    result.facts.update(at_top=True, first_row=stage)
+            return True
     counts = [n for t, _ in rows if (n := remaining(t)) is not None]
     if len(counts) != 1 or not any(t == "历战余响" for t, _ in categories):
         if len(categories) >= 2:

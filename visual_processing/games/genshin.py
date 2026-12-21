@@ -1,7 +1,7 @@
 """Chinese PC 7.2.0. One reviewed party and one domain."""
 
 from .field import Templates
-from .genshin_menu import ENTRY, blessing, login, login_anchors
+from .genshin_menu import ENTRY, blessing, handbook, login, login_anchors
 from .menu_ocr import for_image
 
 
@@ -93,7 +93,31 @@ class Genshin(Templates):
                 if cv2.matchTemplate(search, ref, cv2.TM_CCOEFF_NORMED).max() < threshold:
                     return False
             return True
-        return super().match(image, key, threshold)
+        if super().match(image, key, threshold):
+            return True
+        if key == "PAGE" and threshold <= 0.90 and image.shape[:2] == (1080, 1920):
+            return self._unclaimed_page(image)
+        return False
+
+    def _unclaimed_page(self, image):
+        """Identify the page independently of the completed 4/4 reference."""
+        from types import SimpleNamespace
+        import cv2
+        from .field import patch
+
+        anchors = self.templates["PAGE"]
+        if len(anchors) != 3 or not all(
+            cv2.matchTemplate(patch(image, rect), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= minimum
+            for (rect, ref), minimum in zip(anchors, (0.94, 0.68, 0.90))
+        ):
+            return False
+        result = SimpleNamespace(facts={}, issues=[])
+        handbook(for_image(image), result)
+        return (
+            not result.issues
+            and "resin_counter" in result.facts
+            and result.facts.get("commission_counter") in ("0/4", "1/4", "2/4", "3/4")
+        )
 
     def party(self, im, *, hud=False):
         if hud:

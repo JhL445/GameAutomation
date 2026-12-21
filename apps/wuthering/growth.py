@@ -135,7 +135,22 @@ class WavePlanning:
 
 def record(report, planner="legacy", target=None, analysis=None):
     selection = report.get("selection") or {}
-    battles = [e for e in report["events"] if e.get("action") == "challenge" and e.get("verified")]
+    battles = [
+        e
+        for e in report["events"]
+        if e.get("action") == "challenge"
+        and (
+            e.get("verified")
+            or (
+                e.get("recovery_path")
+                and e.get("settled")
+                and e.get("batch")
+                and type(e.get("payment_balance")) is int
+                and type(e.get("balance_after")) is int
+                and e["payment_balance"] - e["balance_after"] == e.get("cost") in (40, 80)
+            )
+        )
+    ]
     final = report["stop"] != "running"
     node = (
         "A7"
@@ -168,6 +183,7 @@ def record(report, planner="legacy", target=None, analysis=None):
         "rules": "game_managed",
         "planner": "unused" if final and planner == "pending" else planner,
         "external_reviews": report.get("external_reviews", []),
+        "incidents": report.get("incidents", []),
         "disposition": report.get("disposition"),
         "restarts": report.get("restarts", 0),
         "analysis": analysis,

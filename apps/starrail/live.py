@@ -27,9 +27,12 @@ from .supervision import (
     RecoverySession,
     transition_hint,
     world_evidence,
+    blocked_relogin,
+    can_reconnect,
 )
 from .controller import animation_pending
-from .route import DailyRoute
+from .route import DailyRoute, RESOURCE_RETRY_LIMIT
+from . import incidents
 from .policy import game_day
 
 
@@ -195,6 +198,15 @@ async def run_task(
                 check_stop()
             note("SELF_CHECK", obs, reason=trigger, attempts=failed_reads, intent=last_intent)
             if not advisor or obs is None or not daily:
+                if daily:
+                    incidents.record(
+                        task,
+                        obs,
+                        incidents.category(task, obs, trigger),
+                        trigger,
+                        attempts=failed_reads,
+                        action=last_intent,
+                    )
                 return False
             outcome = recovery.consult(
                 task,
@@ -304,6 +316,16 @@ async def run_task(
                         note("ALTERNATE_HUD", original, verified="four_hud_icons")
                     proof = "four_hud_icons"
                 hint = transition_hint(obs, task.phase)
+                # A verified loading wait owns the remaining read-only window.
+                # Do not let the shorter UNKNOWN counter override its deadline.
+                if (
+                    obs.scene == "UNKNOWN"
+                    and task.phase in ("entry", "world")
+                    and recheck.result
+                    and recheck.result.get("choice") == "wait"
+                    and recheck.result.get("scene") == "LOADING"
+                ):
+                    hint = True
                 if (
                     (getattr(task, "resume_login", False) or task.snapshot.get("local_relogin"))
                     and last_intent in ("ENTER", "ACK_DISCONNECT")
@@ -333,6 +355,22 @@ async def run_task(
                 failure_kind = watch.check(frame, obs.scene, conflict=conflict, waiting=hint)
                 if failure_kind:
                     failed_reads = watch.attempts
+                    # A long boss animation can hide all HUD anchors. After
+                    # START_BATTLE no input is needed until the result. A
+                    # verified conflict or network dialog still has its own gate.
+                    if (
+                        failure_kind == "unknown"
+                        and task.phase == "battle"
+                        and task.snapshot.get("pending_battle")
+                        and obs.scene == "UNKNOWN"
+                        and expected == {"BATTLE_RESULT"}
+                        and not obs.elements
+                        and obs.issues == ["insufficient_anchors"]
+                    ):
+                        note("BATTLE_OBSERVE", obs, reason="waiting_for_result")
+                        watch.reset()
+                        previous = None
+                        continue
                     if escalate(failure_kind):
                         continue
                     break
@@ -425,6 +463,29 @@ async def run_task(
                 and interrupt
                 and time.perf_counter_ns() - receipt.completed_ns >= 2_000_000_000
             )
+            if daily and last_intent == "ACK_DISCONNECT" and obs.scene == "NETWORK_ERROR":
+                if (
+                    getattr(receipt, "state", None) != "SENT"
+                    or frame.captured_ns - receipt.completed_ns < 2_000_000_000
+                ):
+                    previous = None
+                    continue
+                persistent_error = True
+            resource_error = (
+                daily
+                and obs.scene == "LOGIN_NETWORK_ERROR"
+                and obs.facts.get("resource_retry") is True
+            )
+            if resource_error and last_intent == "ACK_NETWORK":
+                # Both source frames must be fresh after the last confirmation.
+                if (
+                    not receipt
+                    or receipt.state != "SENT"
+                    or frame.captured_ns - receipt.completed_ns < 2_000_000_000
+                ):
+                    previous = None
+                    continue
+                persistent_error = True
             # The card stays visible during its first animation. Both frames
             # used for confirmation must postdate the settled first click.
             if daily and last_intent == "CLAIM_SUPPLY" and obs.scene == "TRAIN_SUPPLY":
@@ -436,9 +497,18 @@ async def run_task(
                     previous = None
                     continue
                 persistent_error = True
+            scroll_feedback = (
+                daily
+                and last_intent == "FIND_ECHO"
+                and obs.scene in ("BUILD_PLAN", "GUIDE_CATEGORIES")
+                and receipt
+                and frame.captured_ns - receipt.completed_ns >= 800_000_000
+            )
             if (
                 obs.scene in ("LOADING", "UNKNOWN")
-                or (signature == old and not persistent_error and not target)
+                or (
+                    signature == old and not persistent_error and not target and not scroll_feedback
+                )
                 or expected
                 and obs.scene not in expected
                 and not interrupt
@@ -458,7 +528,76 @@ async def run_task(
                 if not recheck.agrees(obs.scene):
                     trigger_reason = "disagreement"
                     break
+                if daily and obs.scene in ("NETWORK_ERROR", "LOGIN_NETWORK_ERROR"):
+                    # A new confirmed dialog supersedes an earlier loading wait.
+                    # A wait for this network fault itself must stay bounded.
+                    if (
+                        trigger_reason not in ("network", "exhausted")
+                        and (recheck.result or {}).get("choice") == "wait"
+                        and obs.facts.get("network_verified") is True
+                    ):
+                        recheck = Recheck(advisor)
+                    # A re-login instruction cannot authorize old pixels, a second
+                    # payment, a stale menu action, or an unrelated confirm button.
+                    if (recheck.result or {}).get("choice") == "reconnect":
+                        if not can_reconnect(task, obs, last_intent):
+                            break
+                        task.snapshot["external_relogin"] = True
+                        task.phase = "network_relogin"
+                        task.entry_label = None
+                        task.claims.clear()
+                        confirmed = True
+                        break
+                    if blocked_relogin(task, obs, last_intent):
+                        confirmed = True
+                        break
+                    unsafe = pending(task, last_intent)
+                    local = not unsafe and task.local_network_action(obs)
+                    if not local and not resource_error and advisor:
+                        if not recheck.result:
+                            failed_reads = int(
+                                bool(task.snapshot.get("local_relogin") or task.network_retry)
+                            )
+                            if escalate("network"):
+                                continue
+                            break
+                        if recheck.result.get("choice") == "wait":
+                            previous = None
+                            continue
+                        break
+                    if unsafe:
+                        incidents.record(
+                            task,
+                            obs,
+                            incidents.category(task, obs, "network"),
+                            "pending",
+                            action=last_intent,
+                            unresolved=True,
+                        )
+                        return task.stop("断线前的操作未决，保留现场并禁止重发")
+                if (
+                    resource_error
+                    and task.snapshot.get("resource_retries", 0) >= RESOURCE_RETRY_LIMIT
+                ):
+                    failed_reads = RESOURCE_RETRY_LIMIT
+                    if (recheck.result or {}).get("choice") == "wait":
+                        previous = None
+                        continue
+                    if advisor and not recheck.result:
+                        if escalate("exhausted"):
+                            continue
+                        break
+                    # The route will report the exhausted limit, without another click.
+                    confirmed = True
+                    break
                 if target:
+                    if recheck.result["choice"] in ("scroll_guide", "use_cavern"):
+                        from .supervision import guide_recovery
+
+                        if recheck.result["choice"] not in guide_recovery(task, obs, last_intent):
+                            break
+                        confirmed = True
+                        break
                     if not (
                         obs.scene == target
                         and (world_evidence(obs) if target == "WORLD" else obs.status == "ok")
@@ -528,13 +667,24 @@ async def run_task(
             )
         if evidence:
             evidence.pair(previous_obs, obs)
+        source_phase = task.phase
         if target:
             # Only these pre-declared, reversible navigation actions exist.
             # Never reissue an old command or reinterpret a receipt as progress.
             if game_day(task.clock()) != task.day or pending(task, last_intent):
                 raise LaunchError("UNCONFIRMED", "恢复前的游戏日或未决动作发生变化")
             note("RECOVERY_VERIFIED", obs, destination=target, proof=proof or "local_pair")
-            if target == "PHONE":
+            if recheck.result["choice"] in ("scroll_guide", "use_cavern"):
+                if recheck.result["choice"] == "scroll_guide":
+                    task.guide_extension = 4
+                    task.guide_stalls = 0
+                    task.guide_positions = {}
+                else:
+                    task._reset_guide()
+                    task.defer_weekly = True
+                    task.event("ECHO_UNKNOWN", "外部复核后周本保留，按已冻结的普通本方案继续")
+                step = task.step(obs)
+            elif target == "PHONE":
                 step = task._key(obs, "entry", "RECOVER_WORLD")
                 admission.reset()
             else:
@@ -542,6 +692,26 @@ async def run_task(
                 step = task.step(obs)
         else:
             step = task.step(obs)
+        if daily and step.intent not in ("REVIEW", "NETWORK_FAILURE"):
+            incidents.resolve(task, obs)
+        if daily and step.intent in ("ACK_NETWORK", "ACK_DISCONNECT", "NETWORK_FAILURE"):
+            kind = (
+                "download"
+                if resource_error
+                else "login"
+                if source_phase in ("entry", "world")
+                else "connection"
+            )
+            if source_phase != "network_relogin" or not task.snapshot.get("external_relogin"):
+                item = incidents.record(
+                    task,
+                    obs,
+                    kind,
+                    "network",
+                    action=step.intent,
+                    attempts=task.snapshot.get("resource_retries", 1) if resource_error else 1,
+                )
+                item["phase"] = source_phase
         if report:
             report(obs, step)
         if step.command is None:

@@ -366,6 +366,18 @@ class Patrol:
                 return Proposal("DISC_LIST", "click_element", (1462, f["row_y"]))
             return None
         if scene in ("STAGE", "TEAM", "RESULT"):
+            if f.get("power_readback_only") and not (
+                scene == "STAGE"
+                and self.runs
+                and self.rounds
+                and self.power is not None
+                and len(self.rounds) == self.runs
+                and self.rounds[-1][1] == self.power
+                and self.item is None
+                and self.mark is None
+                and (self.slots is None or self.index == len(self.slots))
+            ):
+                return None
             if f.get("cost") != COST or type(f.get("power")) is not int:
                 return None
             if self.power is not None:

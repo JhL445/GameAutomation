@@ -194,6 +194,8 @@ def rescue(
                 trace.record(last[0])
                 trace.record(f)
                 trace.append("result", scene=scene)
+                if supervisor:
+                    supervisor.confirm(f, scene, "C4.fight")
                 if progress:
                     progress.segment(trace, scene)
                     progress.frame(last[0])
@@ -205,6 +207,19 @@ def rescue(
                 check_defeat = time.monotonic() + 2
                 proof = vision.retry_button(f.pixels)
                 if proof and allow_retry:
+                    if supervisor:
+                        from apps.incidents import begin
+
+                        begin(
+                            supervisor.incidents,
+                            "C4.fight",
+                            f,
+                            "DEFEAT",
+                            "retry",
+                            "challenge_failed",
+                            action="复核免费重新挑战",
+                        )
+                        supervisor.changed()
                     trace = Trace(
                         folder / "failure", profile.game, source="local", version=vision.version
                     )

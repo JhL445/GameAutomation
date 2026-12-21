@@ -59,6 +59,21 @@ def menu_pair(reader, steps, evidence, a, b, label, scope=None):
         extra = evidence.pair(a, b, "daily", facts.get("activity"))
     elif scope and facts["scene"] in ("unknown", "menu", "pass"):
         extra = evidence.pair(a, b, scope)
+        if (
+            extra
+            and extra.get("pass_off_air")
+            and (
+                scope != "radio"
+                or facts.get("game") != "wuthering"
+                or facts.get("pass_max")
+                or facts.get("claimable")
+                or any(
+                    facts.get(k) not in (None, "unavailable")
+                    for k in ("battle_pass", "pass_rewards")
+                )
+            )
+        ):
+            return None
     return {**facts, **extra} if extra else facts
 
 
@@ -180,7 +195,7 @@ class LivePort:
             from apps.paired_control import PairGate
 
             gate = PairGate("genshin")
-            phase = "daily.DAILY"
+            phase = owner.context.get("phase", "daily.DAILY")
         window = owner.window(phase)
         context["phase"] = phase
         if self.game == "wuthering":
@@ -222,7 +237,7 @@ class LivePort:
 
         while True:
             if time.monotonic() >= until:
-                if self.advisor and not window.attempted and escalate("timeout"):
+                if not window.attempted and escalate("timeout"):
                     until = time.monotonic() + window.duration
                     previous = None
                     continue
@@ -247,6 +262,23 @@ class LivePort:
                 progress.frame(frame)
             label = self.steps.identify(frame.pixels)
             name = self.reader.scene(frame.pixels)
+            from visual_processing.games.menu_ocr import interruption
+
+            signal = interruption(frame.pixels)
+            pause = window.interruption.observe(
+                frame,
+                signal,
+                expected=[expected or phase],
+                pending=bool(receipt) and not navigation,
+                trace=trace,
+            )
+            if pause:
+                previous = None
+                if pause == "stop":
+                    raise Review(signal)
+                if pause == "extend":
+                    until = time.monotonic() + window.duration
+                continue
             if (
                 self.game == "wuthering"
                 and expected in ("task_middle", "kill_gap")
@@ -282,7 +314,7 @@ class LivePort:
                     previous = None
                     continue
                 if trigger:
-                    if self.advisor and escalate(trigger):
+                    if escalate(trigger):
                         until = time.monotonic() + window.duration
                         previous = None
                         continue
@@ -296,7 +328,7 @@ class LivePort:
                     context["action_feedback"] = feedback.evidence()
                     trace.append("action_feedback", **context)
                     if state == "exhausted":
-                        if self.advisor and escalate("exhausted"):
+                        if escalate("exhausted"):
                             until = time.monotonic() + window.duration
                             previous = None
                             continue
@@ -365,7 +397,10 @@ class LivePort:
                         and not echo_found
                         and label != expected
                         and not (scope == "tier_popup" and facts.get("label") == "tier_popup")
-                        and not (scope == "radio" and facts.get("pass_max") is True)
+                        and not (
+                            scope == "radio"
+                            and (facts.get("pass_max") is True or facts.get("pass_off_air") is True)
+                        )
                     ):
                         previous = None
                         continue
@@ -426,6 +461,7 @@ class LivePort:
                                     window.unresolved()
                                     raise Review("unverified_activity")
                         owner.record(phase, facts["scene"].upper())
+                        owner.confirm(frame, facts["scene"].upper(), phase)
                         trace.append("observation", facts=facts, **context)
                         emit(
                             "field",
@@ -459,7 +495,9 @@ class LivePort:
             FrameCapture(self.profile, reference_1080=True, fps=4) as cam,
             InputController(self.profile, allow_elevation=True) as ctrl,
         ):
-            view, frame, trace = self._observe(cam, scope="radio" if last.get("pass_max") else None)
+            view, frame, trace = self._observe(
+                cam, scope="radio" if last.get("pass_max") or last.get("pass_off_air") else None
+            )
             if view != last:
                 raise Review("pass_changed_before_refresh")
             self._check(frame)
@@ -498,6 +536,18 @@ class LivePort:
 
     def perform(self, action, before, plan, balance, *, progress=None):
         self.guard()
+        if self.game == "genshin" and vars(self).get("supervisor"):
+            phase = (
+                "world.SIGNIN"
+                if "signin" in action
+                else "pass"
+                if "pass" in action
+                else "reward"
+                if action.startswith("claim")
+                else "daily.DAILY"
+            )
+            self.supervisor.context.update(phase=phase, intent=action)
+            self.supervisor.record(phase, before.get("scene"), action)
         if self.game == "wuthering":
             from apps.wuthering import menus
 
@@ -625,7 +675,7 @@ class LivePort:
                     view, f, trace = self._observe(
                         cam, receipt, f, expected, scope=scope, navigation=True
                     )
-                    if view.get("pass_max") is True:
+                    if view.get("pass_max") is True or view.get("pass_off_air") is True:
                         break
                 elif (
                     self.game == "wuthering"
@@ -643,5 +693,13 @@ class LivePort:
                     if view.get("label") == "echo_gap":
                         break
                 else:
-                    view, f, trace = self._observe(cam, receipt, f, expected)
+                    safe_navigation = action in (
+                        "open_signin",
+                        "return_world",
+                        "open_pass",
+                        "open_daily",
+                    )
+                    view, f, trace = self._observe(
+                        cam, receipt, f, expected, navigation=safe_navigation
+                    )
             return {"ack": action, "view": view}

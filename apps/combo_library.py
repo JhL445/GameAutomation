@@ -38,8 +38,15 @@ HIA_TEAM = ("仪玄", "橘福福", "卢西娅")
 
 # Ordered portrait references from the reviewed NTE demo, not character names.
 NTE_TEAM = tuple(f"houdini-v1-slot-{i}" for i in range(1, 5))
+NTE_COIN_168 = ("coin-v168-lead", *NTE_TEAM[1:])
 
 CATALOG = (
+    Combo(
+        "nte.houdini.vi.168",
+        Battle("nte", "1.6.8", "硬币记", "VI", NTE_COIN_168, 1),
+        moves.HOUDINI,
+        "reviewed-three-clears",
+    ),
     Combo(
         "nte.clock.vi.v1",
         Battle("nte", "1.5.14", "钟表把戏", "VI", NTE_TEAM, 1),

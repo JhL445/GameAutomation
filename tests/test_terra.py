@@ -272,8 +272,9 @@ class DailyGateTests(TestCase):
         self.assertTrue(analyst.review.call_args.kwargs["pending"])
         ctrl.perform.assert_not_called()
 
+    @patch("visual_processing.games.menu_ocr.interruption", return_value=None)
     @patch("visual_processing.demonstration.Trace")
-    def test_wave_only_fresh_matching_pair_can_continue(self, trace):
+    def test_wave_only_fresh_matching_pair_can_continue(self, trace, interruption):
         for scene in ("DAILY", "WORLD"):
             # Use the real observation wrapper and its failure recorder. Only
             # the environment, recognizers and reviewer are simulated.

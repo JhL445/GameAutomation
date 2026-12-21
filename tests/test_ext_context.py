@@ -23,6 +23,25 @@ PHASES = {
 
 
 class ContextTests(TestCase):
+    def test_live_responsibilities_do_not_authorize_replay_input(self):
+        for game, (phase, _, _) in PHASES.items():
+            with self.subTest(game=game):
+                req = dict(
+                    id=uuid4().hex,
+                    game=game,
+                    kind="review",
+                    phase=phase,
+                    context=context(game, "review", {"phase": phase}),
+                    control={"allowed": ["hold", "escalate"], "targets": {}},
+                )
+                live = prompt(dict(req, mode="live"))
+                replay = prompt(dict(req, mode="replay"))
+                self.assertIn("你负责执行和记录", live)
+                self.assertIn("Design Agent 复盘", live)
+                self.assertIn("hold|escalate", live)
+                self.assertNotIn("你负责执行和记录", replay)
+                self.assertIn("不操作游戏", replay)
+
     def test_all_profiles_resolve_real_nodes_and_files(self):
         self.assertEqual(set(GAMES), set(PHASES))
         for game in GAMES:
@@ -105,6 +124,41 @@ class ContextTests(TestCase):
                 agent._ask("starrail", "plan", {})
             self.assertEqual((len(sent), reads), (2, 3))
             self.assertEqual(agent.records[-1]["status"], "invalid")
+
+    @patch("apps.terra.preview", return_value=b"synthetic")
+    def test_four_network_prompts_are_isolated_and_can_wait(self, _):
+        with TemporaryDirectory() as tmp, ThreadPoolExecutor(max_workers=1) as pool:
+            root, session = Path(tmp), uuid4().hex
+            agent = Terra(
+                str(uuid4()),
+                "replay",
+                root=root,
+                timeout=5,
+                session=session,
+                send=lambda *_: self.fail("external dispatch is disabled"),
+            )
+            for game in ("genshin", "wuthering", "nte", "zzz"):
+                phase = PHASES[game][0]
+                scene = "RECONNECT" if game == "nte" else "NETWORK_ERROR"
+                control = {
+                    "state": phase,
+                    "episode": game,
+                    "allowed": ["hold", "wait"],
+                    "targets": {},
+                    "observed": scene,
+                }
+                future = pool.submit(
+                    agent.review, game, phase, "network", 3, 3, None, control=control
+                )
+                req = receive(session, "replay", root=root, timeout=3)
+                self.assertIsNotNone(req)
+                self.assertEqual(req["context"]["game_id"], game)
+                self.assertIn(req["context"]["guidance"], prompt(req))
+                self.assertIsNone(receive(session, "live", root=root, timeout=0))
+                with self.assertRaises(ValueError):
+                    submit(req["id"], "reconnect", "不允许跨游戏重登", scene, root=root)
+                submit(req["id"], "wait", "保留当前节点，等待重连", scene, root=root)
+                self.assertEqual(future.result(timeout=4)["choice"], "wait")
 
     def test_one_listener_five_games_uses_fresh_request_and_reply_binding(self):
         with TemporaryDirectory() as tmp, ThreadPoolExecutor(max_workers=1) as pool:

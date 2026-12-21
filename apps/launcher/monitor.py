@@ -218,6 +218,23 @@ def diagnostic_rows(run):
     return rows
 
 
+def incident_rows(row):
+    from apps.incidents import lines
+
+    return [("异常与恢复", note) for note in lines(row)]
+
+
+def incident_history(rows):
+    from apps.incidents import lines
+
+    days = {}
+    for row in rows:
+        if row.get("day"):
+            days.setdefault(row["day"], []).extend(lines(row))
+    facts = [(day, note) for day in sorted(days, reverse=True)[:8] for note in days[day]]
+    return section("异常历史", facts) if facts else ""
+
+
 def profile_html(game, state):
     currency, daily, season, gear = GAMES[game]
     run = state.get("current", {})
@@ -274,6 +291,7 @@ def profile_html(game, state):
         )
     if run.get("restarts"):
         progress.append(("启动重试", f"{run['restarts']} / 3"))
+    progress.extend(incident_rows(run))
     choices = {
         "observe": "仅复查新帧",
         "wait": "延长观察",
@@ -286,7 +304,7 @@ def profile_html(game, state):
         "escalate": "上报",
         "hold": "保留现场",
     }
-    for review in run.get("external_reviews", []):
+    for review in () if run.get("incidents") else run.get("external_reviews", []):
         choice = choices.get(review.get("choice"), "暂停")
         phase = review.get("phase") or ""
         if phase:
@@ -336,6 +354,7 @@ def profile_html(game, state):
             row.get("error"),
         ]
         history.append((row["day"], "  ·  ".join(str(s) for s in facts if s)))
+        history.extend(incident_rows(row))
     parts.append(
         section(
             "近七日与本日 · 每日末次记录",
@@ -353,6 +372,7 @@ def profile_html(game, state):
                         "已核实" if row.get("daily_verified") is True else "待核实",
                     ),
                     ("流程状态", row.get("state")),
+                    *incident_rows(row),
                     ("副本", row.get("stage")),
                     ("已消耗", row.get("spent")),
                 ],
@@ -448,12 +468,30 @@ def summary(root, game, alias):
                     ("通行证任务", last.get("battle_pass")),
                     ("通行证奖励", last.get("pass_rewards")),
                     ("未决操作", "需复核" if last.get("pending") else "无"),
+                    ("状态", last.get("stop")),
+                    *incident_rows(last),
                 ],
-            )
+            ) + incident_history(records[:-1])
     elif game == "nte":
+        daily = read(root / game / "latest.json")
+        result = ""
+        if daily.get("game") == game and daily.get("mode") == "production":
+            result = section(
+                "最近正式任务",
+                [
+                    ("游戏日", daily.get("day")),
+                    ("状态", daily.get("status")),
+                    ("节点", daily.get("node")),
+                    ("消耗", daily.get("spent")),
+                    ("启动重试", f"{daily.get('restarts', 0)} / 3"),
+                    ("签到", daily.get("signin")),
+                    ("未决操作", daily.get("pending") or "无"),
+                    *incident_rows(daily),
+                ],
+            ) + incident_history(daily.get("incident_history", []))
         record = read(root / game / "dove" / "latest.json")
         if record.get("game") == game:
-            return section(
+            return result + section(
                 "最近副本记录",
                 [
                     (key, record.get(k))
@@ -464,8 +502,11 @@ def summary(root, game, alias):
                         ("消耗", "spent"),
                         ("余额", "balance"),
                     )
-                ],
+                ]
+                + incident_rows(record),
             )
+        if result:
+            return result
     return section("任务记录", [("状态", "暂无可单独确认的本地任务档案")])
 
 

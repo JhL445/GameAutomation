@@ -47,7 +47,7 @@ class VisualProcessor:
 
     def prepare(self, game):
         """Preload the L1 adapter before the first time-sensitive frame."""
-        self._v2().prepare(game)
+        return self._v2().prepare(game)
 
     async def process(
         self,

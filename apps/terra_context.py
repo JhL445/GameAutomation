@@ -74,8 +74,15 @@ def context(game, kind, payload):
         guidance = config["plan"]
     else:
         view = resolve_view(config, graph, phase)
+        if game == "starrail" and (phase == "echo_list" or control.get("weekly_search")):
+            view = "B5.weekly"
         if game == "starrail" and control.get("checking_supply"):
             view = "A2.supply"
+        if game == "starrail" and control.get("observed") in (
+            "NETWORK_ERROR",
+            "LOGIN_NETWORK_ERROR",
+        ):
+            view = "D1.network"
         keys = ["D1", "D2", "D4", "D6"]
         if view:
             keys = [view.split(".")[0], view, *graph[view].edges.values(), *keys]
@@ -87,6 +94,8 @@ def context(game, kind, payload):
             default=None,
         )
         guidance = rules.get(key, "按当前画面和本次许可判断。节点不明确时保留现场，禁止猜测成功。")
+        if payload.get("local") == "network" and game != "starrail":
+            guidance = config["network"] + " " + guidance
     return {
         "schema": "ext-context/v1",
         "game_id": game,
@@ -120,6 +129,31 @@ def context(game, kind, payload):
         "limits": "仅使用本请求证据。账号、画面与私有信息不得外发。禁止购买、分解或强化。"
         "未决领取、标记、扣费或道具使用不得重发。节点图不授予操作权限。",
     }
+
+
+def preflight(game):
+    """Validate one game's live vocabulary, graph and evidence references before launch."""
+    config = load_profile(game)
+    plan = context(game, "plan", {})
+    phase = "entry" if game == "starrail" else "login"
+    entry = context(game, "review", {"phase": phase})
+    hsm = profile(game)
+    graph = set(hsm.tasks) | set(hsm.views)
+    if (
+        not plan["objective"]
+        or not plan["guidance"]
+        or not plan["terms"].get("体力")
+        or not config["planning_nodes"]
+        or set(config["planning_nodes"]) - plan["nodes"].keys()
+        or not entry["anchor"]
+        or set(config["aliases"].values()) - graph
+        or not config["recovery"]
+        or not all(
+            (Path(__file__).resolve().parents[1] / name).is_file() for name in plan["references"]
+        )
+    ):
+        raise ValueError(f"{game} 的独立上下文不完整，请检查术语、节点及关联文件")
+    return dict(game=game, entry=entry["anchor"], terms=plan["terms"], objective=plan["objective"])
 
 
 def main():

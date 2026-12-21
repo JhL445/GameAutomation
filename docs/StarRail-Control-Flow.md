@@ -1,5 +1,7 @@
 # 星铁每日任务的决策与恢复流程
 
+[选本与预算](hsm/StarRail-03.svg) · [结算](hsm/StarRail-05.svg) · [五款游戏复盘](Five-Game-Review-2026-12-21.md)　周一同一方案可先刷周本再用剩余开拓力。核实单次费用和领奖次数变化后，混合掉落记录为未筛选并返回。
+
 本页保留早期任务图与验收记录。当前的启动规划、首次选本与退出刷新见[星铁主状态机及子图](IA-States.md#星铁)和[统一监控](Growth-Monitor.md)。
 
 [HSM 主状态机与子图](IA-States.md#星铁) · [放大主图](hsm/StarRail-00.svg)

@@ -70,7 +70,7 @@ def parse_power(text):
     return int(match[2]) if match else None
 
 
-def power(image, page, ocr):
+def power(image, page, ocr, *, readback=None):
     import cv2
     import numpy as np
 
@@ -113,8 +113,14 @@ def power(image, page, ocr):
         readings = [v for v in readings if v is not None]
     if readings[0] is None or len(set(readings)) != 1:
         return None
-    if (short or red) and readings[0] >= 60:
+    if red and readings[0] >= 60:
         return None
+    if short and readings[0] >= 60:
+        # A shifted white two-digit counter may confirm a finished patrol.
+        # The legacy menu reader and the entry path cannot spend from it.
+        if readback is None or readings[0] > 99:
+            return None
+        readback["power_readback_only"] = True
     return readings[0]
 
 

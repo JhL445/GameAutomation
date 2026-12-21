@@ -17,6 +17,36 @@ from visual_processing.games.zzz_disc import PatrolMenus, power
 
 
 class PatrolResumeTest(TestCase):
+    def test_short_white_stage_counter_is_a_receipt_only(self):
+        im = np.zeros((1080, 1920, 4), np.uint8)
+        im[1014:1044, 1448:1458, 0] = 220
+        im[1014:1044, 1470:1534, :3] = 255
+
+        class Reader:
+            async def read(self, area, **kwargs):
+                return [SimpleNamespace(text="80/60" * 2)]
+
+        meter = {}
+        self.assertIsNone(power(im, "STAGE", Reader()))
+        self.assertEqual(power(im, "STAGE", Reader(), readback=meter), 80)
+        self.assertTrue(meter["power_readback_only"])
+        stage = obs("DISC_STAGE", power=80, cost=60, **meter)
+        c = Patrol(240)
+        c.phase = "STAGE"
+        self.assertIsNone(c.propose(stage))
+        self.assertFalse(c.done)
+        c.power, c.runs, c.rounds = 80, 1, [(140, 80)]
+        c.slots = [0]
+        self.assertIsNone(c.propose(stage))
+        self.assertFalse(c.done)
+        c.index = 1
+        c.mark = "lock"
+        self.assertIsNone(c.propose(stage))
+        self.assertFalse(c.done)
+        c.mark = None
+        self.assertIsNone(c.propose(stage))
+        self.assertTrue(c.done)
+
     def test_card_never_opens_event_or_acknowledges_twice(self):
         c = Patrol(60)
         card = obs("DISC_CARD")

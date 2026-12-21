@@ -61,7 +61,10 @@ class RailPlanning:
                 day,
                 self.prior,
                 game_day=day,
-                budget=task.limit,
+                budget=task.weekly_capacity,
+                weekly_allocation=task.day.weekday() == 0
+                and task.limit > 0
+                and not task.refresh_only,
                 rules="relic_rules",
                 unit="challenges",
             )
@@ -117,6 +120,14 @@ class RailPlanning:
                 ctx["planner"] = "invalid"
                 raise ValueError("invalid Star Rail stage, target or relic rules")
             task.strategy = deepcopy(strategy)
+            if (
+                proposal is not None
+                and answer.get("allocation") == "weekly_then_cavern"
+                and self.job.request.get("weekly_allocation")
+                and task.day.weekday() == 0
+            ):
+                task.snapshot["allocation"] = "weekly_then_cavern"
+                task.limit = task.weekly_capacity
             task.snapshot.update(
                 strategy=task.strategy,
                 selection=selection,
@@ -159,6 +170,9 @@ def record(data):
         "daily": complete(data["daily"]) if data.get("daily") else False,
         "activity": (data.get("daily") or {}).get("activity", {}).get("current"),
         "planned": data.get("planned_runs"),
+        "allocation": data.get("allocation"),
+        "power_allocation": data.get("power_allocation"),
+        "honor_unlisted": bool(data.get("honor_unlisted")),
         "rounds": completed_runs(battles),
         "spent": sum(b.get("cost", 0) for b in battles),
         "before": (battles[0].get("before") or {}).get("current") if battles else None,
@@ -173,6 +187,7 @@ def record(data):
         "rules": "relic_rules" if data.get("strategy", {}).get("relic_rules") else "review",
         "planner": ctx.get("planner", "legacy"),
         "external_reviews": data.get("external_reviews", []),
+        "incidents": data.get("incidents", []),
         "supply": data.get("supply"),
         "supply_check": data.get("supply_check"),
         "self_check": data.get("self_check"),

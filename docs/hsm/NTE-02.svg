@@ -117,7 +117,7 @@
   <polygon points="172.0,682.0 178.0,669.0 166.0,669.0" fill="#48647A" />
   <rect x="24" y="798" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="830" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">资源本</text>
-  <text x="1350" y="829" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">目标不可用时仍要核对关卡与费用。</text>
+  <text x="1350" y="829" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">门口双帧核对四人头像。首位变化必须命中版本、阵容与副本一致的已验证连招。</text>
   <g id="plan.MATERIALS">
     <rect x="47" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">资源列表</text>

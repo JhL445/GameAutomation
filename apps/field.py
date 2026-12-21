@@ -159,7 +159,8 @@ def play(
                     next(i for i, step in enumerate(plan) if step[:2] == ("FIGHT", resume_slot)) :
                 ]
             i = 0
-            watch = supervisor.window("C4.fight") if supervisor else None
+            fight_node = "C4.fight" if profile.game == "wuthering" else "combat.FIGHT"
+            watch = supervisor.window(fight_node) if supervisor else None
             f = None
             extra_tail = False
             while plan:
@@ -374,7 +375,8 @@ def play(
                                     if progress:
                                         progress.pair("CLEAR")
                                     report["verified"] = True
-                                    supervisor.record("C4.fight", "CLEAR", "verified")
+                                    supervisor.record(fight_node, "CLEAR", "verified")
+                                    supervisor.confirm(f, "CLEAR", fight_node)
                                     return report
                                 previous = cutoff
                             else:

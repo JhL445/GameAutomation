@@ -110,6 +110,71 @@ class DailyTests(TestCase):
             ["claim_80", "claim_80", "claim_40", "claim_pass"],
         )
 
+    def test_trial_does_not_authorize_second_entry(self):
+        p = self.port()
+        p.trial_active = True
+        p.review_trial.side_effect = LaunchError("TRIAL_REVIEW", "hold")
+        data = {}
+        with self.assertRaises(LaunchError):
+            Routine(p, data.update).run()
+        p.review_trial.assert_called_once_with("DOUBLE", 251, 120)
+        self.assertEqual(data["spent"], 80)
+        self.assertEqual(p.battle.call_count, 1)
+        self.assertIsNone(data["pending"])
+
+    def test_finished_budget_cannot_reenter_initial_task_path(self):
+        for scene in ("TASKS_OPEN", "TASKS_READY"):
+            p = self.port()
+            p.perform.side_effect = ["PASS", scene]
+            with self.assertRaisesRegex(LaunchError, "CHECK_PROGRESS"):
+                Routine(p, Mock()).run(start="WORLD", confirmed_spend=200)
+            self.assertEqual(
+                [x.args[0].name for x in p.perform.call_args_list], ["open_pass", "tasks"]
+            )
+            p.battle.assert_not_called()
+
+    def test_new_lead_is_not_a_generic_version_or_party_override(self):
+        from apps.nte.lineup import coin_lineup
+
+        model = Mock(coin_trial=None, portraits=[None] * 4)
+        model.team.return_value = False
+        with TemporaryDirectory() as tmp:
+            for version, stage in (("1.6.8", STAGE), ("1.5.14", STAGE), ("1.6.8", ("其他", "VI"))):
+                self.assertIsNone(coin_lineup(model, Path(tmp), [1, 2], version, stage))
+
+    def test_confirmed_trial_starts_at_repeat_and_preserves_spend(self):
+        from types import SimpleNamespace
+
+        p = self.port()
+        p.trial_active = True
+        p.balance.side_effect = (78, 38)
+        p.perform.side_effect = ["FIGHT", "DOUBLE", "FIGHT", "SINGLE", "WORLD"]
+        data = {}
+        routine = Routine(p, data.update, plan=SimpleNamespace(key=STAGE))
+        routine.flow.current = "pay"
+        self.assertEqual(routine.challenge(first_receipt=158, confirmed_spend=80), "WORLD")
+        self.assertEqual(
+            [c.args[0].name for c in p.perform.call_args_list],
+            ["repeat", "claim_80", "repeat", "claim_40", "leave"],
+        )
+        self.assertEqual(data["spent"], 200)
+        p.review_trial.assert_not_called()
+
+    def test_unknown_battle_cannot_skip_a_stage(self):
+        p = self.port()
+        for scene in ("FIGHT", "DOUBLE"):
+            with self.assertRaises(LaunchError):
+                Routine(p, lambda **_: None).run(start=scene)
+        p.perform.assert_not_called()
+        p.battle.assert_not_called()
+
+    def test_untrusted_trial_commands_never_reach_input(self):
+        from scripts.nte_daily import coin_trial
+
+        for proposal in ({"choice": "stop"}, {"choice": "trial", "steps": [["escape", 0]]}):
+            with self.assertRaises(LaunchError):
+                coin_trial(None, None, None, None, proposal)
+
     def test_no_second_debit(self):
         for uncertain in (None, 331, 211, 253):
             data = {}

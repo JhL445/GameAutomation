@@ -31,6 +31,21 @@ async def _build(reader, brief):
     count = re.fullmatch(r"\(?([0-9]{1,2})", effective)
     if count:
         f["effective_substats"] = int(count[1])
+    lines = menu(reader)
+    if lines:
+        # Cross-check the guide's badge against the entire labelled row.
+        row = lines.read("build.effective_row", (914, 418, 1144, 456), pad=0, min_score=0.93)
+        badge = lines.read("build.badge", (1100, 421, 1136, 451), pad=0, min_score=0.96)
+        if re.fullmatch(r"[0-9]{1,2}", badge) and row == "有效副属性数" + badge:
+            if count and int(count[1]) != int(badge):
+                result.issues.append("conflicting_effective_count")
+                f.pop("effective_substats", None)
+            else:
+                f["effective_substats"] = int(badge)
+        if f["target"] == "星神女阿哈":
+            clean = lines.read("build.target", (289, 334, 586, 397), pad=0, min_score=0.95)
+            if clean.replace("*", "★") == "星神★阿哈":
+                f["target"] = "星神★阿哈"
     reserve = await reader.text("reserve", (1328, 33, 1429, 97))
     if not reserve.isdecimal():
         reserve = await reader.text("reserve_large", (1332, 40, 1422, 93), scale=3, invert=True)

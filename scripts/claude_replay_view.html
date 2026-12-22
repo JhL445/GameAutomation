@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameAutomation · Ext Agent</title>
+<style>
+:root{color-scheme:light dark;--ink:light-dark(#272822,#eeeae3);--soft:light-dark(#6c6a62,#beb9ac);
+--line:light-dark(#dedbd1,#4b4944);--paper:light-dark(#fbfaf6,#262624);--accent:light-dark(#14695a,#85d7bf)}
+body{margin:0 auto;padding:22px 5%;max-width:790px;background:var(--paper);color:var(--ink);
+font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+header,section{border-bottom:1px solid var(--line);padding:0 0 15px;margin:0 0 18px}
+h1{font-size:21px;letter-spacing:.01em;margin:3px 0}h2{font-size:16px;margin:4px 0}
+small,summary,footer{color:var(--soft);font-size:13px}
+small{display:block;font-variant-numeric:tabular-nums}
+b{font-size:14px;color:var(--accent)}p{margin:6px 0;overflow-wrap:anywhere}
+img{display:block;max-width:100%;height:auto;margin:10px 0;border-radius:8px}
+summary{cursor:pointer;padding:3px 0}pre{font:13px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#status{float:right;color:var(--accent)}#notice{color:var(--soft);font-size:13px}
+</style>
+<header><b id="status">连接中</b><h1>GameAutomation · Ext Agent</h1>
+<small id="model">离线历史回放</small><div id="notice"></div></header>
+<main></main>
+<footer>本机只读 · 显示最近两项请求 · 外部判断不代表执行成功</footer>
+<script>
+const $=id=>document.getElementById(id);
+let rev='', done=false;
+function add(root,tag,txt){
+  const item=document.createElement(tag);
+  item.textContent=txt;
+  root.append(item);
+  return item;
+}
+function show(data){
+  const live=data.mode==='live';
+  const labels={ended:'监督已结束',ready:live?'等待本地请求':'等待回放',pending:'等待 Claude 回复',received:'已接收',complete:'回放通过',failed:'复核未通过',stopped:'未通过校验'};
+  $('status').textContent=labels[data.status];
+  $('model').textContent=(live?'实机监督':'离线历史回放 · 游戏输入 0')+'  ·  '+data.model+'  /  '+data.effort;
+  const main=document.querySelector('main');
+  for(const node of main.querySelectorAll('section')){
+    if(!data.entries.some(e=>e.ref===node.id))node.remove();
+  }
+  data.entries.forEach((e,i)=>{
+    let s=$(e.ref);
+    if(!s){
+      s=document.createElement('section');s.id=e.ref;main.append(s);
+      add(s,'small',e.time+'   /   '+e.game+'   ·   '+e.ref);
+      add(s,'h2',e.phase+(e.last?'  ·  '+e.last:''));
+      add(s,'p',e.kind==='plan'?'养成规划 · 仅限已校准方案':e.pending?'有未决操作，禁止重发。':'异常复核 · 判断场景与允许的恢复动作');
+      const d=add(s,'details','');
+      add(d,'summary',e.png?'查看请求原文和画面':'查看请求原文');
+      if(e.png){const img=add(d,'img','');img.alt='本次裁剪预览';img.src='data:image/png;base64,'+e.png;}
+      add(d,'pre',e.prompt);
+      add(s,'aside','');
+    }
+    const box=s.querySelector('aside');
+    if(!e.answer){
+      box.textContent=(e.rejected || data.status==='stopped' || data.status==='ended')?'未收到有效回复':'等待判断…';
+    }else if(!box.querySelector('b')){
+      const a=e.answer;box.replaceChildren();
+      add(box,'b','Claude  ·  '+(a.scene||'养成规划')+'  →  '+a.choice+'   /   '+e.elapsed.toFixed(2)+' s');
+      add(box,'p',a.reason);
+      const raw=add(box,'details','');
+      add(raw,'summary','查看回复 JSON');
+      add(raw,'pre',JSON.stringify(a,null,2));
+    }
+  });
+  done=['ended','complete','failed','stopped'].includes(data.status);
+}
+async function poll(){
+  let delay=350;
+  try{
+    const response=await fetch('state',{headers:rev?{'If-None-Match':rev}:{},cache:'no-store',signal:AbortSignal.timeout(2500)});
+    if(response.status!==304){
+      if(!response.ok)throw Error();
+      show(await response.json());
+      rev=response.headers.get('ETag');
+    }
+    $('notice').textContent='';
+  }catch{
+    $('notice').textContent=done?'本轮服务已关闭，保留最后结果。':'等待本机连接，当前内容可能已过期。';
+    delay=3000;
+  }
+  setTimeout(poll,delay);
+}
+poll();
+</script></html>

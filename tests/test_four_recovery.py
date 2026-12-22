@@ -226,7 +226,9 @@ class Recovery(TestCase):
 
 class Monitor(TestCase):
     def test_all_four_detail_views_escape_and_show_incidents(self):
+        from apps.growth import DEFAULTS
         from apps.launcher.monitor import profile_html, summary
+        from scripts.field_daily import Journal
 
         with TemporaryDirectory() as d:
             root = Path(d)
@@ -242,14 +244,16 @@ class Monitor(TestCase):
                     path = (
                         root / "nte/latest.json"
                         if game == "nte"
-                        else root / "field/genshin/one/daily.json"
+                        else Journal(root / "field", game, DEFAULTS[game]).file
                     )
-                    path.parent.mkdir(parents=True)
+                    path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text(
                         json.dumps(row if game == "nte" else {"x": row}),
                         encoding="utf8",
                     )
                     html = summary(root, game, "default")
+                    if game == "genshin":
+                        self.assertNotIn("run/1", summary(root, game, "other"))
                 self.assertIn("已恢复", html)
                 self.assertIn("run/1", html)
                 self.assertIn("run/5", html)

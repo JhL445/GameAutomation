@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from math import isfinite
 from threading import Condition, Thread
 
-from ext_intf.frame_capture import FrameCapture
+from ext_intf.frame_buffer import FrameBuffer
+from ext_intf.frame_capture import Frame, FrameCapture
 from ext_intf.launch import LaunchError
 
 from .observation import Observation
@@ -58,6 +59,7 @@ class ObservationStream:
             profile, fps=policy.limit, realtime=policy.limit > 5, reference_1080=True
         )
         self.offline = False
+        self._history = FrameBuffer(self.game)
         self.cv = Condition()
         self.pending = None
         self.error = None
@@ -74,8 +76,14 @@ class ObservationStream:
 
         result = cls(SimpleNamespace(game=policy.game), policy, processor=processor)
         result.offline = True
+        result._history = FrameBuffer(result.game, origin="REPLAY")
         result.source = source
         return result
+
+    @property
+    def frames(self):
+        """Non-consuming frame and VP history, independent of take()."""
+        return self._history.reader
 
     def __enter__(self):
         self.thread.start()
@@ -87,6 +95,7 @@ class ObservationStream:
             self.pending = None
             self.cv.notify_all()
         self.thread.join()
+        self._history.close()
 
     def request(self, request: VisionRequest | None, *, follow_upgrades=False):
         """Pin a request, allow IA retries for this task, or resume defaults with None."""
@@ -106,6 +115,7 @@ class ObservationStream:
         try:
             asyncio.run(self._produce())
         except Exception as exc:  # noqa: BLE001 - forward worker errors to take()
+            self._history.close()
             with self.cv:
                 self.error = exc
                 self.pending = None
@@ -159,6 +169,8 @@ class ObservationStream:
                     "REPLAY" if self.offline else "WGC"
                 ):
                     raise LaunchError("STREAM_SOURCE", "Unexpected frame source")
+                if isinstance(frame, Frame):
+                    frame = self._history.share(frame)
                 result = await self.processor.process(
                     frame, level=req.level, requested=req.fields, temporal=True
                 )
@@ -188,6 +200,14 @@ class ObservationStream:
                         result
                     )
                     self.produced += 1
+                    if isinstance(frame, Frame):
+                        self._history.observe(
+                            frame,
+                            scene=result.scene,
+                            level=req.level,
+                            facts=result.facts,
+                            issues=getattr(result, "issues", ()),
+                        )
                     self.replaced += int(self.pending is not None)
                     self.pending = StreamItem(result, req, start, ready, decision)
                     self.cv.notify_all()

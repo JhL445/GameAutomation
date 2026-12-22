@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from apps.growth import atomic, read
+
 from .terra_context import GAMES, context
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -240,13 +241,12 @@ def prompt(req):
     mode = (
         "离线历史回放，不操作游戏、不读答案或其他实验标签"
         if req["mode"] == "replay"
-        else "实机联测。你负责执行和记录，通过协议指挥本地执行器，避免并发输入。"
-        "本次答复只写裁决与依据，框架记录节点、帧和回执。整轮结束或阻塞停机时汇总交给 Design Agent 复盘"
+        else "实机联测。本地 IA 负责调度和输入。用本次答复记录裁决与一句依据，不另发消息"
     )
     finish = (
         "处理完继续监听本轮事件，遵循本轮停止条件。"
         if req.get("session")
-        else "提交完成后报告结果。"
+        else "提交后结束本次请求。"
     )
     return (
         f"GameAutomation {mode}。当前是{brief['game']}（{req['game']}）的 {req['kind']} 请求。"
@@ -262,22 +262,60 @@ def prompt(req):
     )
 
 
-def preview(pixels):
+def preview(pixels, *, max_width=1600):
     """Keep the game UI while removing the bottom identifier strip."""
     import cv2
 
     height, width = pixels.shape[:2]
     img = pixels[: int(height * 0.962), :, :3]
-    if width > 1600:
+    if width > max_width:
         img = cv2.resize(
             img,
-            (1600, round(img.shape[0] * 1600 / width)),
+            (max_width, round(img.shape[0] * max_width / width)),
             interpolation=cv2.INTER_AREA,
         )
     ok, buf = cv2.imencode(".png", img)
     if not ok:
         raise ValueError("invalid review frame")
     return buf.tobytes()
+
+
+def planning_preview(game, mode, frame):
+    """The IA may attach one target screen. Never acquire a window or accept a path."""
+    from ext_intf.frame_capture import Frame
+
+    if frame is None:
+        return None
+    if not isinstance(frame, Frame) or frame.window.game != game:
+        raise ValueError("Wrong planning frame")
+    if mode == "replay" and frame.origin == "REPLAY" and not frame.input_ready:
+        return preview(frame.pixels)
+    if (
+        mode == "live"
+        and frame.origin == "WGC"
+        and frame.input_ready
+        and 0 <= time.perf_counter_ns() - frame.captured_ns <= 5_000_000_000
+    ):
+        return preview(frame.pixels)
+    raise ValueError("Unverified or stale planning frame")
+
+
+def decision_window(frame, frames=None):
+    """Pin the frames for a synchronous decision, without reading the camera again."""
+    from ext_intf.frame_buffer import FrameReader, FrameWindow
+
+    if frames is None:
+        frames = frame.frames
+    if isinstance(frames, FrameWindow):
+        return frames
+    if isinstance(frames, FrameReader):
+        try:
+            return frames.window_at(frame)
+        except LookupError as exc:
+            raise ValueError("VI trigger unavailable") from exc
+    if frames is not None:
+        raise ValueError("Unbound VI evidence")
+    return FrameWindow(FrameReader._snapshot(frame))
 
 
 class Terra:
@@ -327,7 +365,7 @@ class Terra:
         else:
             self.send(self.thread, prompt(req))
 
-    def _ask(self, game, kind, payload, image=None):
+    def _ask(self, game, kind, payload, image=None, *, recapture=None):
         if game not in GAMES or self.bound_game not in (None, game):
             raise ValueError("unsupported game")
         token = uuid4().hex
@@ -355,6 +393,10 @@ class Terra:
             "status": "unavailable",
         }
         self.records.append(record)
+        # Local-only details never enter the exported run metrics.
+        details = {}
+        if kind == "review":
+            details.update(phase=req.get("phase"), trigger=req.get("local"))
         try:
             if image is not None:
                 req["preview_sha256"] = sha256(image).hexdigest()
@@ -363,7 +405,11 @@ class Terra:
             if self.cancel and self.cancel.is_set():
                 record["status"] = "cancelled"
                 return None
-            self._dispatch(req, image, record)
+            if recapture is None:
+                self._dispatch(req, image, record)
+            else:
+                # The reader stays in this process, outside the serializable request.
+                self._dispatch(req, image, record, recapture=recapture)
             record["status"] = "timeout"
             while time.monotonic() - start < timeout and time.time() < req["expires"]:
                 if self.cancel and self.cancel.is_set():
@@ -388,6 +434,7 @@ class Terra:
                         != req["preview_sha256"]
                     ):
                         raise ValueError("evidence changed")
+                    details.update(reason=answer["reason"], scene=answer["scene"])
                     record.update(status="received", choice=answer["choice"])
                     return answer
                 time.sleep(0.10)
@@ -396,13 +443,32 @@ class Terra:
         finally:
             record["elapsed_s"] = round(time.monotonic() - start, 3)
             try:
-                atomic(folder / "closed.json", record)
+                atomic(folder / "closed.json", {**record, **details})
             finally:
                 (folder / "evidence.png").unlink(missing_ok=True)
         return None
 
-    def __call__(self, req):
+    def __call__(self, req, *, frame=None, read_next=None, frames=None):
         """Supply a normal planning answer. Raw aliases and arbitrary strategies stay local."""
+        if (
+            frame is not None
+            and frames is None
+            and read_next is None
+            and self.provider_name == "Claude"
+            and getattr(frame, "frames", None) is not None
+        ):
+            frames = decision_window(frame)
+        if frames is not None:
+            from ext_intf.frame_buffer import FrameReader, FrameWindow
+
+            if read_next is not None or not isinstance(frames, (FrameReader, FrameWindow)):
+                raise ValueError("Provide only one bound VI reader")
+        if (read_next is not None or frames is not None) and (
+            self.provider_name != "Claude"
+            or frame is None
+            or (read_next is not None and not callable(read_next))
+        ):
+            raise ValueError("A Claude planning frame and bound reader are required")
         ident = {key: req[key] for key in IDENTITY}
         game, snapshot = req["game"], req["snapshot"]
         if not req["target"] or snapshot.get("target") != req["target"]:
@@ -415,10 +481,15 @@ class Terra:
                 return None
             option = {"strategy": plan}
             if req.get("weekly_allocation") and plan.get("needs_echo") is not None:
-                option["weekly_allocation"] = dict(weekly_cost=30, weekly_limit=3, cavern_cost=40)
+                option["weekly_allocation"] = {
+                    "weekly_cost": 30,
+                    "weekly_limit": 3,
+                    "cavern_cost": 40,
+                }
             fields = ("target", "character", "build", "equipped")
         elif game == "zzz":
             from dataclasses import asdict
+
             from apps.zzz.campaign import RULES
             from apps.zzz.strategy import APPROVED
             from visual_processing.levels.zzz import VERSION
@@ -449,16 +520,23 @@ class Terra:
         else:
             raise ValueError("no adapter")
         try:
-            answer = self._ask(
-                game,
-                "plan",
-                {
-                    "identity": ident,
-                    "budget": req["budget"],
-                    "snapshot": {k: snapshot[k] for k in fields if k in snapshot},
-                    "candidate": option,
-                },
-            )
+            payload = {
+                "identity": ident,
+                "budget": req["budget"],
+                "snapshot": {k: snapshot[k] for k in fields if k in snapshot},
+                "candidate": option,
+            }
+            if frame is None:
+                answer = self._ask(game, "plan", payload)
+            else:
+                source = frames if frames is not None else read_next
+                answer = self._ask(
+                    game,
+                    "plan",
+                    payload,
+                    planning_preview(game, self.mode, frame),
+                    recapture=(frame, source) if source is not None else None,
+                )
         except ValueError:
             return {}  # PlanningJob rejects malformed replies instead of paying a fallback.
         if not answer or answer["choice"] == "defer":
@@ -475,8 +553,22 @@ class Terra:
             option = {"stage": chosen["stage"], "rules": chosen["rules"]}
         return {**ident, **option, "analysis": answer["reason"]}
 
+    def _review_width(self, phase, pending, issues, control):
+        return 1600
+
     def review(
-        self, game, phase, local, attempts, limit, pixels, *, pending=False, issues=(), control=None
+        self,
+        game,
+        phase,
+        local,
+        attempts,
+        limit,
+        pixels,
+        *,
+        pending=False,
+        issues=(),
+        control=None,
+        frames=None,
     ):
         """One terminal escalation per observed failure. Never returns a controller command."""
         if (
@@ -507,7 +599,35 @@ class Terra:
         ):
             return None
         try:
-            image = preview(pixels)
+            from ext_intf.frame_capture import Frame
+
+            evidence = None
+            if isinstance(pixels, Frame):
+                trigger, pixels = pixels, pixels.pixels
+                if self.provider_name == "Claude":
+                    if (
+                        trigger.window.game != game
+                        or (
+                            self.mode == "live"
+                            and (
+                                trigger.origin != "WGC"
+                                or not trigger.input_ready
+                                or not trigger.window.is_foreground
+                                or trigger.window.is_minimized
+                            )
+                        )
+                        or (
+                            self.mode == "replay"
+                            and (trigger.origin != "REPLAY" or trigger.input_ready)
+                        )
+                    ):
+                        raise ValueError("Unverified trigger frame")
+                    if frames is not None or trigger.frames is not None:
+                        evidence = (trigger, decision_window(trigger, frames))
+            elif frames is not None:
+                raise ValueError("A frame window requires an identified trigger")
+            width = self._review_width(phase, pending, issues, control or {})
+            image = preview(pixels, max_width=width)
             key = game, phase, sha256(image).hexdigest(), (control or {}).get("episode")
             if key in self.seen:
                 return None
@@ -525,10 +645,11 @@ class Terra:
                     **({"control": control} if control is not None else {}),
                 },
                 image,
+                **({"recapture": evidence} if evidence else {}),
             )
             if result:
                 return {k: result[k] for k in ("id", "choice", "scene", "reason")}
-        except (OSError, ValueError):
+        except (OSError, ValueError, LookupError):
             pass
         return {
             "choice": "hold",
@@ -575,7 +696,7 @@ class Recheck:
             trigger,
             attempts,
             3,
-            frame.pixels,
+            frame if getattr(self.advisor, "provider_name", None) == "Claude" else frame.pixels,
             pending=pending,
             issues=issues,
             **({"control": control} if control is not None else {}),
@@ -592,7 +713,7 @@ class Recheck:
         choice = self.result.get("choice")
         if not allowed_review(scope, choice, self.result.get("scene")):
             self.accepted = False
-            self.result = dict(choice="hold", scene="UNKNOWN", reason="unsupported recovery")
+            self.result = {"choice": "hold", "scene": "UNKNOWN", "reason": "unsupported recovery"}
             return False
         if choice in ("hold", "escalate", "abort", "restart"):
             return False

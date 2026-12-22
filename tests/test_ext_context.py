@@ -36,12 +36,14 @@ class ContextTests(TestCase):
                 )
                 live = prompt(dict(req, mode="live"))
                 replay = prompt(dict(req, mode="replay"))
-                self.assertIn("你负责执行和记录", live)
-                self.assertIn("Design Agent 复盘", live)
+                self.assertIn("本地 IA 负责调度和输入", live)
+                self.assertIn("不另发消息", live)
+                self.assertNotIn("Design Agent", live)
                 self.assertIn("hold|escalate", live)
                 self.assertIn("context.limits", live)
                 self.assertIn("先核未决", req["context"]["limits"])
-                self.assertNotIn("你负责执行和记录", replay)
+                self.assertIn("取舍时优先完成每日并核实领奖", req["context"]["limits"])
+                self.assertNotIn("实机联测", replay)
                 self.assertIn("不操作游戏", replay)
 
     def test_all_profiles_resolve_real_nodes_and_files(self):
@@ -58,6 +60,8 @@ class ContextTests(TestCase):
                 self.assertEqual(set(plan["nodes"]), set(cfg["planning_nodes"]))
                 self.assertEqual(plan["guidance"], cfg["plan"])
                 self.assertIn("本轮预算", plan["limits"])
+                self.assertIn("无需等待每日完成", plan["limits"])
+                self.assertIn("取舍时优先完成每日并核实领奖", plan["limits"])
                 self.assertIn("docs/Ext-Agent-Handbook.md", plan["references"])
                 self.assertTrue(all(Path(ref).is_file() for ref in plan["references"]))
                 for key in graph:

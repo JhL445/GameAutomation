@@ -27,7 +27,12 @@ def claim_release_task(port, *, waveplate=False):
     from visual_processing.visual import WindowsOCR
 
     with (
-        FrameCapture(port.profile, reference_1080=True, fps=4) as cam,
+        FrameCapture(
+            port.profile,
+            reference_1080=True,
+            shared=getattr(port, "advisor", None) is not None,
+            fps=4,
+        ) as cam,
         InputController(port.profile, allow_elevation=True) as ctrl,
     ):
         trace = Trace(
@@ -86,7 +91,12 @@ def return_events_unknown(port):
     from visual_processing.visual import WindowsOCR
 
     with (
-        FrameCapture(port.profile, reference_1080=True, fps=4) as cam,
+        FrameCapture(
+            port.profile,
+            reference_1080=True,
+            shared=getattr(port, "advisor", None) is not None,
+            fps=4,
+        ) as cam,
         InputController(port.profile, allow_elevation=True) as ctrl,
     ):
         trace = Trace(
@@ -141,7 +151,12 @@ def dynamic_claim(port, action, before):
         x = CENTERS[due[0] - 1]
         rect = (x - 23, 942, x + 23, 978)
     with (
-        FrameCapture(port.profile, reference_1080=True, fps=4) as cam,
+        FrameCapture(
+            port.profile,
+            reference_1080=True,
+            shared=getattr(port, "advisor", None) is not None,
+            fps=4,
+        ) as cam,
         InputController(port.profile, allow_elevation=True) as ctrl,
     ):
         view, frame, trace = port._observe(cam)
@@ -172,7 +187,12 @@ def check_events(port, before):
         return {"ack": "open_signin", "view": before, "unavailable": True}
 
     with (
-        FrameCapture(port.profile, reference_1080=True, fps=4) as cam,
+        FrameCapture(
+            port.profile,
+            reference_1080=True,
+            shared=getattr(port, "advisor", None) is not None,
+            fps=4,
+        ) as cam,
         InputController(port.profile, allow_elevation=True) as ctrl,
     ):
         view, frame, trace = port._observe(cam)

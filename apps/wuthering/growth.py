@@ -34,7 +34,7 @@ def training_snapshot(target):
 
 
 class WavePlanning:
-    def __init__(self, root, account, day, budget, provider=None, *, local_only=False):
+    def __init__(self, root, account, day, budget, provider=None, *, local_only=False, frame=None):
         self.store = ProfileMonitor(root, "wuthering", account, strategy.VERSION)
         self.day = day
         self.prior = self.store.view()["snapshot"]
@@ -54,7 +54,7 @@ class WavePlanning:
                 options=[{"stage": strategy.DEFAULT, "cost": 40, "rules": RULES}],
                 screening="game_managed",
             )
-            self.job = PlanningJob(self.store.folder, data, provider)
+            self.job = PlanningJob(self.store.folder, data, provider, frame=frame)
 
     @contextmanager
     def starting(self):

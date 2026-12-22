@@ -40,7 +40,7 @@ def traverse(
     folder.mkdir(parents=True, exist_ok=False)
     receipt = before = None
     with (
-        FrameCapture(p, reference_1080=True, fps=5) as cam,
+        FrameCapture(p, reference_1080=True, shared=supervisor is not None, fps=5) as cam,
         InputController(p, allow_elevation=True) as ctrl,
     ):
         for i, (scene, action) in enumerate(route):

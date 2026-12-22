@@ -282,6 +282,37 @@ def live(
         guard()
         journal = Journal(ROOT / "state" / "field", game, args.account)
         budget, history = journal.prepare(day, args.budget)
+        if (
+            game == "genshin"
+            and ready is None
+            and not proposal
+            and not getattr(args, "demo_default", False)
+        ):
+            from ext_intf import WindowManager, load_profile
+            from scripts.daily_sweep import training_only
+
+            profile = load_profile(game)
+            if training_only(profile):
+                from scripts.probe_genshin_training import run as refresh_training
+
+                record = refresh_training(
+                    account=args.account,
+                    advisor=getattr(args, "advisor", None),
+                    existing=WindowManager(profile).get_info(),
+                    check=guard,
+                )
+                # The guide is verified separately. Do not mark commissions complete.
+                return {
+                    "game": game,
+                    "mode": "production",
+                    "stop": "training_only_version",
+                    "daily": False,
+                    "spent": 0,
+                    "pending": None,
+                    "target": record["name"],
+                    "recommendation": record["suggestion"],
+                    "handoff": "daily_calibration",
+                }
         p = GAMES[game]
         ctx = {
             "game": game,
@@ -397,7 +428,7 @@ def main(argv=None):
     )
     cli.add_argument("--terra-session", help="常驻 Terra 会话 ID")
     cli.add_argument("--terra", action="store_true", help="鸣潮规划和复核，原神仅复核异常")
-    cli.add_argument("--claude", action="store_true", help="由 Claude 复核异常及规划鸣潮养成")
+    cli.add_argument("--claude", action="store_true", help="由 Claude 复核异常和规划鸣潮、原神养成")
     cli.add_argument("--local-only", action="store_true", help="鸣潮只使用本地历史和默认策略")
     cli.add_argument("--account", help="本机账号别名")
     cli.add_argument("--day", help="服务器游戏日 YYYY-MM-DD")

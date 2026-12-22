@@ -199,6 +199,7 @@ def publish(snapshot, status, message, root=ROOT, *, run_only=False):
             "disposition",
             "trace_point",
             "trace_error",
+            "login_retries",
             "resource_retries",
             "incidents",
             "guide_search",

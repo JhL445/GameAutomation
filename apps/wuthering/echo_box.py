@@ -167,7 +167,12 @@ def decide(port, im, state, memory):
 def route(port, memory, save):
     """Each edge is enabled by fresh matching frames and has its own input trace."""
     with (
-        FrameCapture(port.profile, reference_1080=True, fps=4) as cam,
+        FrameCapture(
+            port.profile,
+            reference_1080=True,
+            shared=getattr(port, "advisor", None) is not None,
+            fps=4,
+        ) as cam,
         InputController(port.profile, allow_elevation=True) as ctrl,
     ):
         receipt = before = None

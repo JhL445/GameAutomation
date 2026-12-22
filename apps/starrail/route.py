@@ -130,7 +130,8 @@ def reconcile_name(guide, panel):
         return guide
 
 
-RESOURCE_RETRY_LIMIT = 3
+# Independent per-run budgets for login and resource download confirmations.
+LOGIN_RETRY_LIMIT = 3
 
 
 class DailyRoute(Task):
@@ -196,7 +197,6 @@ class DailyRoute(Task):
         )
         self.friend = self.drops = None
         self.member_check = None
-        self.network_retry = False
 
     def event(self, code, message):
         self.snapshot["events"].append(
@@ -227,7 +227,6 @@ class DailyRoute(Task):
         """Recovery never replays a click. Re-read the reward pages with the existing budget."""
         self.phase, self.pending = "entry", None
         self.expected_count = None
-        self.network_retry = True
         self.entry_label = None
         self.claims.clear()
         self.friend = self.drops = self.member_check = None
@@ -1028,7 +1027,35 @@ class DailyRoute(Task):
         self.snapshot["battles"].append(self.snapshot.pop("pending_battle"))
         return self._click(obs, "exited", "EXIT_STAGE", "exit_stage")
 
+    def login_retry_field(self, obs):
+        """Only a known login dialog can spend a confirmation. Never retry a reward."""
+        if (
+            obs.scene != "LOGIN_NETWORK_ERROR"
+            or self.phase not in ("entry", "world")
+            or self.pending
+            or self.snapshot.get("pending_battle")
+            or self.snapshot.get("resume_only")
+            or self.snapshot.get("rewards", {}).get("pending")
+            or self.closing_build
+            or self.trial
+            or self.refresh_only
+            or obs.status != "ok"
+            or obs.issues
+            or obs.facts.get("network_verified") is not True
+            or [e.get("label") for e in obs.elements if e.get("id") == "network_ack"] != ["确认"]
+        ):
+            return None
+        if obs.facts.get("resource_retry") is True:
+            return "resource_retries" if not obs.facts.get("error_code") else None
+        if obs.facts.get("error_code") == "1001_0":
+            return "login_retries"
+        return None
+
     def local_network_action(self, obs):
+        if obs.scene == "LOGIN_NETWORK_ERROR":
+            field = self.login_retry_field(obs)
+            count = self.snapshot.get(field, 0)
+            return bool(field) and type(count) is int and 0 <= count < LOGIN_RETRY_LIMIT
         if (
             self.pending
             or self.snapshot.get("pending_battle")
@@ -1040,12 +1067,6 @@ class DailyRoute(Task):
             or obs.status != "ok"
         ):
             return False
-        if obs.scene == "LOGIN_NETWORK_ERROR":
-            return (
-                self.phase in ("entry", "world")
-                and not self.network_retry
-                and obs.facts.get("error_code") == "1001_0"
-            )
         return (
             obs.scene == "NETWORK_ERROR"
             and self.phase
@@ -1107,45 +1128,25 @@ class DailyRoute(Task):
             if obs.status == "ok" and obs.facts.get("network_verified") is True:
                 return Step("NETWORK_FAILURE", reason="游戏报告网络中断")
             return self.stop("网络提示未核实")
-        if obs.scene == "LOGIN_NETWORK_ERROR" and obs.facts.get("resource_retry") is True:
-            if (
-                self.phase not in ("entry", "world")
-                or self.pending
-                or self.trial
-                or self.refresh_only
-                or self.snapshot.get("pending_battle")
-                or self.snapshot.get("rewards", {}).get("pending")
-                or self.snapshot.get("resume_only")
-                or self.closing_build
-                or obs.status != "ok"
-                or obs.issues
-                or obs.facts.get("network_verified") is not True
-                or sum(
-                    e.get("id") == "network_ack" and e.get("label") == "确认" for e in obs.elements
-                )
-                != 1
-            ):
-                return self.stop("资源重试条件不完整")
-            attempts = self.snapshot.get("resource_retries", 0)
-            if type(attempts) is not int or not 0 <= attempts < RESOURCE_RETRY_LIMIT:
-                return self.stop("资源下载重试已达上限，保留错误现场")
-            self.snapshot["resource_retries"] = attempts + 1
+        if obs.scene == "LOGIN_NETWORK_ERROR":
+            field = self.login_retry_field(obs)
+            if not field:
+                return self.stop("登录或下载重试条件不完整")
+            attempts = self.snapshot.get(field, 0)
+            login = field == "login_retries"
+            if type(attempts) is not int or not 0 <= attempts <= LOGIN_RETRY_LIMIT:
+                return self.stop("登录或下载重试计数异常")
+            if attempts == LOGIN_RETRY_LIMIT:
+                if login and self.build_first:
+                    return Step("NETWORK_FAILURE", reason="登录异常 1001_0 确认三次后仍未恢复")
+                return self.stop("登录或下载重试已达上限，保留错误现场")
+            self.snapshot[field] = attempts + 1
+            if login:
+                self.snapshot["network_retry"] = "1001_0"
             self.event(
-                "RESOURCE_RETRY", f"资源下载失败，确认重试 {attempts + 1}/{RESOURCE_RETRY_LIMIT}"
+                "LOGIN_RETRY" if login else "RESOURCE_RETRY",
+                f"{'登录异常 1001_0' if login else '资源下载失败'}，确认重试 {attempts + 1}/{LOGIN_RETRY_LIMIT}",
             )
-            return self._click(obs, "entry", "ACK_NETWORK", "network_ack")
-        if (
-            obs.scene == "LOGIN_NETWORK_ERROR"
-            and self.phase in ("entry", "world")
-            and obs.status == "ok"
-            and obs.facts.get("error_code") == "1001_0"
-        ):
-            if self.network_retry:
-                if self.build_first:
-                    return Step("NETWORK_FAILURE", reason="网络错误 1001_0 再次出现")
-                return self.stop("网络错误 1001_0 再次出现，停止重试")
-            self.network_retry = True
-            self.snapshot["network_retry"] = "1001_0"
             return self._click(obs, "entry", "ACK_NETWORK", "network_ack")
         if self.phase in ("entry", "world") and obs.scene == "TRAIN_SUPPLY":
             days = obs.facts.get("supply_days")

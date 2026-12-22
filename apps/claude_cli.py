@@ -37,11 +37,11 @@ def decode(raw, session, ref):
     usage = result.get("usage") or {}
     # The resumed CLI's duration_api_ms can exceed this process's wall time.
     # Only the mailbox clock measures the deadline the controller is waiting on.
-    stats = dict(
-        models=list(result.get("modelUsage", {})),
-        session_verified=True,
-        cli_reported_ms=result.get("duration_ms"),
-        tokens={
+    stats = {
+        "models": list(result.get("modelUsage", {})),
+        "session_verified": True,
+        "cli_reported_ms": result.get("duration_ms"),
+        "tokens": {
             k: usage.get(k)
             for k in (
                 "input_tokens",
@@ -50,7 +50,7 @@ def decode(raw, session, ref):
                 "cache_creation_input_tokens",
             )
         },
-    )
+    }
     return answer, stats
 
 
@@ -77,8 +77,6 @@ def invoke(args, req, payload):
         "-p",
         "--resume",
         args.resume,
-        "--model",
-        args.model,
         "--effort",
         args.effort,
         "--restricted",
@@ -106,6 +104,7 @@ def invoke(args, req, payload):
             input=payload,
             capture_output=True,
             timeout=remaining,
+            check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     elapsed = round(1000 * (time.perf_counter() - start))

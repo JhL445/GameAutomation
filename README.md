@@ -6,7 +6,11 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 ## 开发进度
 
-**本轮更新**　五款游戏的系统界面从首帧使用 L3，目标每秒 2 帧。战斗或追踪需要快速响应时使用 L1，丢失目标再升档。[观测策略与移动对照](docs/Visual-Stream.md#tracking) · [各游戏的实测范围](docs/Development.md)
+**五款游戏的接手指南**　[星铁](skills/starrail/SKILL.md) · [绝区零](skills/zzz/SKILL.md) · [鸣潮](skills/wuthering/SKILL.md) · [原神](skills/genshin/SKILL.md) · [异环](skills/nte/SKILL.md)
+
+**本轮更新**　[Channels](docs/Claude-Channels.md) 支持复用同一 Claude Code 会话。各游戏的本地 IA 选择何时请求养成建议和异常复核。外部 Agent 可按请求读取[共享帧缓存](docs/Frame-Capture.md)中的预览。星铁登录错误增加限次重试，原神 7.3.0 接入[只读培养检查](docs/Growth-Monitor.md#原神培养计划)，尚未放行新版委托和树脂消耗。
+
+**视觉处理**　五款游戏的系统界面从首帧使用 L3，目标每秒 2 帧。战斗或追踪需要快速响应时使用 L1，丢失目标再升档。[观测策略与移动对照](docs/Visual-Stream.md#tracking) · [各游戏的实测范围](docs/Development.md)
 
 **外部协助**　[Ext Agent 实机手册](docs/Ext-Agent-Handbook.md)说明何时等待、何时恢复、哪些操作必须先核账。每轮只选一个会话，可使用 [Claude Code](docs/Claude-Control.md) 或 [Terra](docs/Terra.md)。默认由本地 IA 执行。
 

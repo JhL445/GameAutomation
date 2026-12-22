@@ -4,6 +4,8 @@
 
 [开发状态](../../docs/Development.md#genshin) · [任务控制](../../docs/Local-Control.md)
 
+7.3.0 可用[培养检查](../../scripts/probe_genshin_training.py)核实提升指南的首位目标，按武器、天赋、圣遗物排序。需要为本机补齐登录锚点。只读路径不会执行委托领取或花费树脂。详见[培养档案](../../docs/Growth-Monitor.md#原神培养计划)和[接手指南](../../skills/genshin/SKILL.md)。
+
 已验证特定队伍的两档秘境难度。每日状态机使用合成观测，圣遗物筛选只给建议。
 
 [路线与战斗](agent.py) · [策略](strategy.py) · [秘境识别](../../visual_processing/games/genshin.py) · [培养页](../../visual_processing/games/training.py)

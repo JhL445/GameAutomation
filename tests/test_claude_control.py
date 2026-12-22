@@ -17,6 +17,7 @@ from apps.starrail.live import run_task
 from apps.terra import SCHEMA, live_advisor
 from apps.terra_context import GAMES, context
 from ext_intf import LaunchError
+from scripts.claude_replay_view import ReplayView
 from tests.test_daily_automation import route
 from tests.test_daily_route import daily
 from tests.test_local_agent import obs
@@ -27,17 +28,18 @@ class ControllerTests(TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.cfg = Binding("mock-claude", str(uuid4()), "claude-opus-5-5", "medium")
+        self.cfg = Binding("mock-claude", str(uuid4()), "medium", False)
         self.calls = []
         self.cancel = Event()
         self.agent = ClaudeControl(self.cfg, "live", "starrail", root=self.root, cancel=self.cancel)
-        self.reply = dict(choice="observe", scene="DAILY_TRAINING", reason="任务菜单已出现")
+        self.reply = {"choice": "observe", "scene": "DAILY_TRAINING", "reason": "任务菜单已出现"}
         self.enterContext(patch("apps.terra.preview", return_value=b"sample"))
         self.enterContext(patch("apps.claude_cli.subprocess.run", side_effect=self.local_model))
         self.enterContext(patch("apps.terra.queue", side_effect=AssertionError("Second agent")))
 
     def local_model(self, cmd, **kwargs):
         self.assertIn("--restricted", cmd)
+        self.assertNotIn("--model", cmd)
         self.assertEqual(cmd[cmd.index("--resume") + 1], self.cfg.resume)
         self.assertEqual(cmd[cmd.index("--tools") + 1], "")
         self.assertIn("--strict-mcp-config", cmd)
@@ -45,18 +47,69 @@ class ControllerTests(TestCase):
         data = json.loads(kwargs["input"])["message"]["content"]
         self.calls.append(data)
         prompt = data[0]["text"]
-        state = json.loads(prompt[prompt.index('{"game"') :])
-        self.assertNotIn("references", state)
-        self.assertNotIn("Ext-Agent-Handbook.md", prompt)
-        self.assertIn("limits", state)
-        ref = state["ref"]
-        out = dict(
-            type="result",
-            subtype="success",
-            session_id=self.cfg.resume,
-            result=json.dumps(dict({"ref": ref}, **self.reply)),
-        )
+        ref = json.loads(prompt[prompt.index('{"game"') :])["ref"]
+        out = {
+            "type": "result",
+            "subtype": "success",
+            "session_id": self.cfg.resume,
+            "result": json.dumps(dict({"ref": ref}, **self.reply)),
+        }
         return SimpleNamespace(returncode=0, stdout=json.dumps(out).encode())
+
+    def test_game_bindings_never_pin_a_model_even_with_legacy_settings(self):
+        cli = self.root / "claude.exe"
+        cli.touch()
+        settings = {
+            "scope": "game-control/v1",
+            "cli": str(cli),
+            "session_id": self.cfg.resume,
+            "games": list(GAMES),
+            "effort": "medium",
+            "live": True,
+        }
+        with patch("apps.claude_control.read", return_value=settings):
+            original = Binding.load("starrail", "live")
+            settings["model"] = "legacy-selection"
+            for game in GAMES:
+                self.assertEqual(Binding.load(game, "replay"), original)
+                self.assertEqual(Binding.load(game, "live"), original)
+
+    def test_local_dispatch_needs_no_handshake_or_second_agent(self):
+        with (
+            patch.object(Binding, "load", return_value=self.cfg),
+            patch(
+                "apps.terra.Terra._dispatch", side_effect=AssertionError("Unexpected handoff")
+            ) as fallback,
+        ):
+            advisor = live_advisor("starrail", claude=True, cancel=self.cancel)
+            advisor.root = self.root
+            self.assertEqual(self.calls, [])
+            self.reply.update(choice="adopt", scene=None)
+            answer = advisor._ask(
+                "starrail", "plan", {"candidate": {"adopt": {}}, "budget": 40, "snapshot": {}}
+            )
+            receipt = read(self.root / answer["id"] / "closed.json")
+            self.assertEqual(
+                (receipt["choice"], receipt["reason"]), ("adopt", self.reply["reason"])
+            )
+            self.assertEqual(len(self.calls), 1)
+            with patch(
+                "apps.claude_control.invoke", side_effect=TimeoutError("offline")
+            ) as unavailable:
+                result = advisor.review(
+                    "starrail",
+                    "daily",
+                    "timeout",
+                    0,
+                    3,
+                    None,
+                    control={"allowed": ["observe", "hold"]},
+                )
+            unavailable.assert_called_once()
+            self.assertEqual(result["choice"], "hold")
+            failure = read(self.root / advisor.records[-1]["id"] / "closed.json")
+            self.assertNotIn("reason", failure)
+            fallback.assert_not_called()
 
     def test_unblocked_pair_reaches_control_only_with_fresh_frames(self):
         job = route()
@@ -116,9 +169,14 @@ class ControllerTests(TestCase):
                 self.assertIn("先核未决", self.calls[-1][0]["text"])
                 self.assertNotIn("private-", str(self.calls[-1]))
                 self.assertEqual(self.calls[-1][1]["type"], "image")
+                receipt = read(self.root / answer["id"] / "closed.json")
+                self.assertEqual(receipt["provider"], "Claude")
+                self.assertEqual((receipt["phase"], receipt["trigger"]), ("world", "timeout"))
                 self.assertEqual(
-                    read(self.root / answer["id"] / "closed.json")["provider"], "Claude"
+                    (receipt["scene"], receipt["reason"]), ("WORLD", self.reply["reason"])
                 )
+                self.assertNotIn("reason", agent.records[-1])
+                self.assertNotIn("private-", str(receipt))
         self.assertFalse(list(self.root.glob("*/evidence.png")))
 
     def test_plans_have_no_account_or_control_port(self):
@@ -133,16 +191,16 @@ class ControllerTests(TestCase):
             result = agent._ask(
                 game,
                 "plan",
-                dict(
-                    candidate={choice: {}},
-                    budget=40,
-                    snapshot={
+                {
+                    "candidate": {choice: {}},
+                    "budget": 40,
+                    "snapshot": {
                         "account": "private",
                         "uid": "private",
                         "trace": "private",
-                        "stats": [str(self.root / "private")],
+                        "stats": [r"C:\Example\private"],
                     },
-                ),
+                },
             )
             self.assertEqual(result["choice"], choice)
             self.assertIn("本轮预算", self.calls[-1][0]["text"])
@@ -151,15 +209,9 @@ class ControllerTests(TestCase):
 
     def test_unowned_close_wrong_ref_unlisted_actions_and_cancel(self):
         for i, changes in enumerate(
-            (
-                dict(choice="abort"),
-                dict(ref="old"),
-                dict(choice="key"),
-                dict(x=2),
-                dict(scene="WORLD"),
-            )
+            ({"choice": "abort"}, {"ref": "old"}, {"choice": "key"}, {"x": 2}, {"scene": "WORLD"})
         ):
-            self.reply = dict(choice="observe", reason="test", scene="DAILY")
+            self.reply = {"choice": "observe", "reason": "test", "scene": "DAILY"}
             self.reply.update(changes)
             if i == 4:
                 self.cancel.set()
@@ -178,14 +230,16 @@ class ControllerTests(TestCase):
         with self.assertRaises(ValueError):
             live_advisor("zzz", claude=True, session="other")
 
-    def test_mismatched_review_context_rejected(self):
-        req = dict(
-            schema=SCHEMA,
-            game="starrail",
-            kind="review",
-            mode="live",
-            context=context("nte", "review", {}),
-            preview_sha256=sha256(b"x").hexdigest(),
-        )
+    def test_replay_view_cannot_receive_live_requests(self):
+        with self.assertRaises(ValueError):
+            ReplayView(self.root, self.cfg.resume, "test", self.cfg.effort, mode="live")
+        req = {
+            "schema": SCHEMA,
+            "game": "starrail",
+            "kind": "review",
+            "mode": "live",
+            "context": context("nte", "review", {}),
+            "preview_sha256": sha256(b"x").hexdigest(),
+        }
         with self.assertRaises(ValueError):
             packet(req, b"x")

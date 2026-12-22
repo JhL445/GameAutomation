@@ -76,7 +76,9 @@ def choose(account, day, snapshot, *, external=None, history=(), bag_full=False)
     return plan(STAGE, "daily_only")
 
 
-def supervised_plan(advisor, account, day, snapshot, local, *, bag_full=False):
+def supervised_plan(
+    advisor, account, day, snapshot, local, *, bag_full=False, frame=None, frames=None
+):
     """Terra can select a validated stage, never supply prices or inputs."""
     from ext_intf import LaunchError
 
@@ -88,19 +90,28 @@ def supervised_plan(advisor, account, day, snapshot, local, *, bag_full=False):
         except LaunchError as exc:
             if exc.code != "PLAN_MISMATCH":
                 raise
-    answer = advisor._ask(
-        "nte",
-        "plan",
-        {
-            "day": day,
-            "version": VERSION,
-            "snapshot": snapshot,
-            "candidate": {
-                k: {field: value for field, value in asdict(v).items() if field != "account"}
-                for k, v in options.items()
-            },
+    payload = {
+        "day": day,
+        "version": VERSION,
+        "snapshot": snapshot,
+        "candidate": {
+            k: {field: value for field, value in asdict(v).items() if field != "account"}
+            for k, v in options.items()
         },
-    )
+    }
+    if frames is not None and frame is None:
+        raise ValueError("No target frame for the supplied evidence")
+    if frame is None:
+        answer = advisor._ask("nte", "plan", payload)
+    else:
+        from apps.terra import decision_window, planning_preview
+
+        evidence = {}
+        if getattr(advisor, "provider_name", None) == "Claude":
+            evidence["recapture"] = (frame, decision_window(frame, frames))
+        answer = advisor._ask(
+            "nte", "plan", payload, planning_preview("nte", advisor.mode, frame), **evidence
+        )
     if not answer or answer["choice"] == "defer":
         return local
     require(answer["choice"] in options, "PLAN_STOPPED")

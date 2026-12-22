@@ -121,7 +121,7 @@ class AttemptBudget:
             local,
             self.attempts,
             self.plan.failures,
-            frame.pixels,
+            frame if getattr(advisor, "provider_name", None) == "Claude" else frame.pixels,
             issues=issues,
         )
 

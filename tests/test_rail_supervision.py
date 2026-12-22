@@ -791,19 +791,79 @@ class Admission(TestCase):
             )
         self.ctrl.perform.assert_not_called()
 
-    def test_second_login_failure_can_request_bounded_restart(self):
+    @staticmethod
+    def login_error():
         error = obs(
             "LOGIN_NETWORK_ERROR", dict(error_code="1001_0", network_verified=True), "network_ack"
         )
+        error.elements[0]["label"] = "确认"
+        return error
+
+    @staticmethod
+    def sent_ack(frame, command):
+        return SimpleNamespace(
+            state="SENT", completed_ns=frame.captured_ns, action="reviewed_click"
+        )
+
+    def test_three_confirmations_before_login_restart_or_escalation(self):
         step = self.drive(
-            [error, error],
+            [self.login_error() for _ in range(17)],
+            4,
             owned=True,
-            setup=lambda task: setattr(task, "network_retry", True),
+            perform=self.sent_ack,
             reply=("restart", "LOGIN_NETWORK_ERROR"),
         )
         self.assertEqual(step.intent, "RESTART_REQUESTED")
-        self.assertEqual(self.task.snapshot["incidents"][0]["kind"], "login")
-        self.ctrl.perform.assert_not_called()
+        self.assertEqual([c.args[0].frame_id for c in self.ctrl.perform.call_args_list], [2, 7, 12])
+        self.assertEqual([i["attempts"] for i in self.task.snapshot["incidents"]], [1, 2, 3, 3])
+        self.advisor.review.assert_called_once()
+        request = self.advisor.review.call_args
+        self.assertEqual(request.args[2:5], ("network", 3, 3))
+        self.assertEqual(request.kwargs["control"]["login_retries"], 3)
+        self.assertNotIn("reconnect", request.kwargs["control"]["allowed"])
+
+    def test_login_recovered_after_second_confirmation_resumes_without_agent(self):
+        self.drive(
+            [self.login_error() for _ in range(7)] + ["ENTRY"] * 2 + ["WORLD"] * 12,
+            4,
+            perform=self.sent_ack,
+            reply=("hold", "UNKNOWN"),
+        )
+        self.advisor.review.assert_not_called()
+        self.assertEqual(self.task.snapshot["login_retries"], 2)
+        self.assertEqual([i["status"] for i in self.task.snapshot["incidents"]], ["recovered"] * 2)
+        self.assertEqual(self.ctrl.perform.call_args.args[1].operation, "f4")
+
+    def test_return_to_entry_does_not_bypass_grace_or_reset_attempts(self):
+        # At 2 FPS the popup on frame 5 is still within the first click's grace.
+        self.drive(
+            [self.login_error(), self.login_error(), "ENTRY", "ENTRY"]
+            + [self.login_error() for _ in range(13)],
+            5,
+            perform=self.sent_ack,
+            reply=("escalate", "LOGIN_NETWORK_ERROR"),
+        )
+        self.assertEqual(
+            [c.args[0].frame_id for c in self.ctrl.perform.call_args_list], [2, 4, 7, 12]
+        )
+        self.advisor.review.assert_called_once()
+        self.assertEqual(self.advisor.review.call_args.kwargs["control"]["login_retries"], 3)
+
+    def test_unowned_login_exhaustion_preserves_instance(self):
+        step = self.drive(
+            [self.login_error() for _ in range(17)],
+            4,
+            owned=False,
+            perform=self.sent_ack,
+            reply=("escalate", "LOGIN_NETWORK_ERROR"),
+        )
+        self.assertEqual(step.intent, "REVIEW")
+        self.assertEqual(self.ctrl.perform.call_count, 3)
+        self.advisor.review.assert_called_once()
+        self.assertEqual(
+            set(self.advisor.review.call_args.kwargs["control"]["allowed"]),
+            {"wait", "hold", "escalate"},
+        )
 
     def test_retry_requires_fresh_pairs_after_grace_and_then_escalates(self):
         def popup():
@@ -860,12 +920,12 @@ class Admission(TestCase):
         self.assertEqual(self.task.phase, "entry")
 
     def test_ack_network_is_not_a_login_conflict(self):
-        error = [
-            obs("LOGIN_NETWORK_ERROR", {"error_code": "1001_0"}, "network_ack", n=i)
-            for i in range(1, 3)
-        ]
+        error = [self.login_error(), self.login_error()]
         self.drive(
-            ["ENTRY"] * 2 + error + ["ENTRY"] * 2 + ["WORLD"] * 12, 4, reply=("hold", "UNKNOWN")
+            ["ENTRY"] * 2 + error + ["ENTRY"] * 2 + ["WORLD"] * 12,
+            4,
+            reply=("hold", "UNKNOWN"),
+            perform=self.sent_ack,
         )
         self.advisor.review.assert_not_called()
         self.assertEqual(self.task.snapshot["network_retry"], "1001_0")

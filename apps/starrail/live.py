@@ -31,7 +31,7 @@ from .supervision import (
     can_reconnect,
 )
 from .controller import animation_pending
-from .route import DailyRoute, RESOURCE_RETRY_LIMIT
+from .route import DailyRoute, LOGIN_RETRY_LIMIT
 from . import incidents
 from .policy import game_day
 
@@ -45,6 +45,8 @@ def _signature(obs):
     }
     if obs.scene == "WORLD":
         return obs.scene, bool(world_evidence(obs))
+    if obs.scene == "LOGIN_NETWORK_ERROR":
+        return obs.scene, obs.status, facts, obs.issues, obs.elements
     if obs.facts.get("message") == "队伍角色已满":
         facts["blocked"] = True
     return (obs.scene, facts, obs.issues, obs.elements)
@@ -131,6 +133,7 @@ async def run_task(
 
     receipt = before = old = None
     last_intent = None
+    login_not_before = 0
     refocused = set()
     daily = isinstance(task, DailyRoute)
     admission = SupplyCheck()
@@ -458,11 +461,7 @@ async def run_task(
                     after_action = last_intent
                     continue
                 retry_obs = obs if unchanged else None
-            persistent_error = (
-                last_intent == "ACK_NETWORK"
-                and interrupt
-                and time.perf_counter_ns() - receipt.completed_ns >= 2_000_000_000
-            )
+            persistent_error = False
             if daily and last_intent == "ACK_DISCONNECT" and obs.scene == "NETWORK_ERROR":
                 if (
                     getattr(receipt, "state", None) != "SENT"
@@ -476,16 +475,13 @@ async def run_task(
                 and obs.scene == "LOGIN_NETWORK_ERROR"
                 and obs.facts.get("resource_retry") is True
             )
-            if resource_error and last_intent == "ACK_NETWORK":
-                # Both source frames must be fresh after the last confirmation.
-                if (
-                    not receipt
-                    or receipt.state != "SENT"
-                    or frame.captured_ns - receipt.completed_ns < 2_000_000_000
-                ):
+            if daily and obs.scene == "LOGIN_NETWORK_ERROR":
+                # Ignore lingering pixels, even when ENTRY appeared between attempts.
+                # New non-error scenes can be handled immediately.
+                if frame.captured_ns < login_not_before:
                     previous = None
                     continue
-                persistent_error = True
+                persistent_error = last_intent == "ACK_NETWORK"
             # The card stays visible during its first animation. Both frames
             # used for confirmation must postdate the settled first click.
             if daily and last_intent == "CLAIM_SUPPLY" and obs.scene == "TRAIN_SUPPLY":
@@ -555,8 +551,10 @@ async def run_task(
                     local = not unsafe and task.local_network_action(obs)
                     if not local and not resource_error and advisor:
                         if not recheck.result:
-                            failed_reads = int(
-                                bool(task.snapshot.get("local_relogin") or task.network_retry)
+                            failed_reads = (
+                                task.snapshot.get("login_retries", 0)
+                                if task.login_retry_field(obs) == "login_retries"
+                                else int(bool(task.snapshot.get("local_relogin")))
                             )
                             if escalate("network"):
                                 continue
@@ -575,11 +573,8 @@ async def run_task(
                             unresolved=True,
                         )
                         return task.stop("断线前的操作未决，保留现场并禁止重发")
-                if (
-                    resource_error
-                    and task.snapshot.get("resource_retries", 0) >= RESOURCE_RETRY_LIMIT
-                ):
-                    failed_reads = RESOURCE_RETRY_LIMIT
+                if resource_error and task.snapshot.get("resource_retries", 0) == LOGIN_RETRY_LIMIT:
+                    failed_reads = LOGIN_RETRY_LIMIT
                     if (recheck.result or {}).get("choice") == "wait":
                         previous = None
                         continue
@@ -706,13 +701,14 @@ async def run_task(
                 else "connection"
             )
             if source_phase != "network_relogin" or not task.snapshot.get("external_relogin"):
+                field = task.login_retry_field(obs)
                 item = incidents.record(
                     task,
                     obs,
                     kind,
                     "network",
                     action=step.intent,
-                    attempts=task.snapshot.get("resource_retries", 1) if resource_error else 1,
+                    attempts=task.snapshot.get(field, 1) if field else 1,
                 )
                 item["phase"] = source_phase
         if report:
@@ -748,6 +744,10 @@ async def run_task(
                 check_stop()
             receipt = control.perform(frame, step.command)
         last_intent = step.intent
+        if daily and last_intent == "ACK_NETWORK":
+            if getattr(receipt, "state", None) != "SENT":
+                raise LaunchError("UNCONFIRMED", "未收到登录确认回执，禁止重发")
+            login_not_before = receipt.completed_ns + 2_000_000_000
         if daily and last_intent == "CLAIM_SUPPLY" and getattr(receipt, "state", None) == "SENT":
             task.supply_first_ns = receipt.completed_ns
         if daily:

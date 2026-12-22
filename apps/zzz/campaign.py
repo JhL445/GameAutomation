@@ -42,7 +42,7 @@ class Campaign:
         self.run["node"] = self.workflow.signal(event)
         self.monitor.update(self.run)
 
-    def start(self, provider=None, *, saved_plan=None):
+    def start(self, provider=None, *, saved_plan=None, frame=None):
         if self.workflow.current != "A1":
             raise ValueError("planning already started")
         self.advisor = provider if callable(getattr(provider, "review", None)) else None
@@ -80,7 +80,7 @@ class Campaign:
                 self.job.future.result(timeout=2)
                 self.future = self.job.future
                 return
-        self.job = PlanningJob(m.folder, self.request, provider)
+        self.job = PlanningJob(m.folder, self.request, provider, frame=frame)
         self.future = self.job.future
 
     def _answer(self):

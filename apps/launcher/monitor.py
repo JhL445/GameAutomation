@@ -1,6 +1,7 @@
 """Read-only game details. Loading a profile never launches or changes a game."""
 
 import re
+from datetime import UTC
 from hashlib import sha256
 from html import escape
 from pathlib import Path
@@ -420,6 +421,141 @@ def legacy(root, game, alias):
     return state if len(state) > 1 else {}
 
 
+def genshin_training(root, alias):
+    from datetime import datetime
+
+    from apps.genshin.growth import POLICY, VERSION, day_of
+
+    state = read(root / "genshin" / "monitor" / ("profile-" + alias) / "summary.json")
+    if not state:
+        return section("培养计划", [("首位目标", "暂无记录")])
+    if state.get("schema") != "genshin-monitor/v1" or state.get("game") != "genshin":
+        raise ValueError("invalid training monitor")
+    update = state.get("refresh") or {}
+    facts = state.get("snapshot")
+    if not facts:
+        return section("培养计划", [("首位目标", "待核实"), ("上次检查", update.get("reason"))])
+
+    def ratio(pair):
+        return f"{pair[0]}/{pair[1]}" if pair else "未核实"
+
+    def when(stamp):
+        return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+    fresh = (
+        update.get("status") == "verified"
+        and state.get("version") == VERSION
+        and facts.get("policy") == POLICY
+        and facts.get("origin") != "replay"
+        and facts["day"] == day_of(datetime.now(UTC).isoformat())
+    )
+    plan = facts["suggestion"]
+    talents = facts["talent"]
+    weapon = facts.get("weapon") or {}
+    weapon_label = weapon.get("name") or "未核实"
+    if weapon.get("level"):
+        weapon_label += " · " + weapon["level"]
+    if weapon.get("goal"):
+        weapon_label += f" → Lv.{weapon['goal']}"
+
+    def rotation(kind):
+        if kind == "weapon" and not weapon.get("verified"):
+            return "武器页未核实"
+        domains = plan.get(kind) or []
+        if not domains:
+            return "暂无已核实的秘境材料缺口"
+        return "，".join(
+            stage + (" · 已确认开放" if stage in plan.get("open_" + kind, []) else " · 未确认可刷")
+            for stage in domains
+        )
+
+    source = {
+        "history": "复用历史方案",
+        "Claude": "Claude 选本",
+        "local": "本地规则",
+        "replay": "历史帧离线复算",
+    }.get(facts.get("origin"), "待核实")
+    levels = facts.get("ascension", {})
+    mat = facts.get("material", {}).get("item", "突破材料")
+    gear = facts["artifact"]
+    domain = plan["stage"] or "待核实"
+    status = "本轮已核实" if fresh else "仅显示上次记录，待重新核实"
+    if facts.get("policy") != POLICY:
+        status += " · 旧策略"
+    if update.get("reason"):
+        status += " · " + update["reason"]
+    details = section(
+        "提升指南 · 培养计划",
+        [
+            (
+                "首位目标",
+                f"{facts['name']}  {facts['level']} · 列表共 {facts['count']} 人",
+            ),
+            ("采集时间", when(facts["observed"]) + " · " + state["version"]),
+            ("核实状态", status),
+            (
+                "等级突破",
+                mat + " " + ratio(levels.get("amount"))
+                if levels.get("missing")
+                else "未见明确缺口",
+            ),
+            ("武器", weapon_label),
+            *[
+                ("武器材料", f"{ratio(r['amount'])} · {r['stage']} · {r['status']}")
+                for r in weapon.get("rows", ())
+            ],
+            *[
+                (
+                    r["skill"] or "天赋",
+                    f"{ratio(r['amount'])} · {r['stage']} · {r['status']}",
+                )
+                for r in talents["rows"]
+            ],
+            ("突破条件", talents.get("gate")),
+            ("圣遗物", "已达可观水准" if gear.get("sufficient") else "待核实"),
+        ],
+    )
+    details += section(
+        "副本建议 · 仅供规划",
+        [
+            ("本次建议" if fresh else "上次建议", domain + " · " + source),
+            ("① 武器", rotation("weapon")),
+            ("② 天赋", rotation("talent")),
+            (
+                "③ 圣遗物",
+                "，".join(s["stage"] + " · " + s["set"] + " ×4" for s in gear["sets"]) or "待核实",
+            ),
+            (
+                "选本依据",
+                {
+                    "weapon": "武器材料不足，炼武秘境已确认开放",
+                    "talent": "武器本不满足条件，天赋材料不足且精通秘境已确认开放",
+                    "artifact": "武器、天赋均未同时确认材料缺口与当日开放",
+                }.get(plan["kind"], "没有已核实的可用秘境")
+                if facts.get("policy") == POLICY
+                else "上次记录尚未按新优先级核实",
+            ),
+            (
+                "外部选本",
+                "本次未取得有效回复，使用本地规则" if update.get("advice_error") else source,
+            ),
+        ],
+    )
+    history = state.get("training_history", [])
+    if history:
+        details += section(
+            "近期培养记录",
+            [
+                (
+                    when(r["observed"])[:16],
+                    f"{r['name']} · {r['level']} · {r.get('stage') or '待核实'}",
+                )
+                for r in history
+            ],
+        )
+    return details
+
+
 def summary(root, game, alias):
     if not re.fullmatch("[a-z0-9_-]{1,32}", alias):
         raise ValueError("invalid profile")
@@ -449,7 +585,11 @@ def summary(root, game, alias):
             state["standalone"] = other
         return zzz_html(state)
     if game == "genshin":
-        files = list((root / "field" / game).glob("*/daily.json"))
+        training = genshin_training(root, alias)
+        journal_id = (
+            sha256(DEFAULTS[game].encode()).hexdigest()[:24] if alias == "default" else alias
+        )
+        files = [root / "field" / game / journal_id / "daily.json"]
         records = [
             row
             for file in files
@@ -458,20 +598,25 @@ def summary(root, game, alias):
         ]
         if records and len(files) == 1:
             last = records[-1]
-            return section(
-                "最近正式任务",
-                [
-                    ("游戏日", last.get("day")),
-                    ("日常", "已核实" if last.get("daily") is True else "待核实"),
-                    ("已消耗", last.get("spent")),
-                    ("签到", last.get("signin")),
-                    ("通行证任务", last.get("battle_pass")),
-                    ("通行证奖励", last.get("pass_rewards")),
-                    ("未决操作", "需复核" if last.get("pending") else "无"),
-                    ("状态", last.get("stop")),
-                    *incident_rows(last),
-                ],
-            ) + incident_history(records[:-1])
+            return (
+                training
+                + section(
+                    "最近正式任务",
+                    [
+                        ("游戏日", last.get("day")),
+                        ("日常", "已核实" if last.get("daily") is True else "待核实"),
+                        ("已消耗", last.get("spent")),
+                        ("签到", last.get("signin")),
+                        ("通行证任务", last.get("battle_pass")),
+                        ("通行证奖励", last.get("pass_rewards")),
+                        ("未决操作", "需复核" if last.get("pending") else "无"),
+                        ("状态", last.get("stop")),
+                        *incident_rows(last),
+                    ],
+                )
+                + incident_history(records[:-1])
+            )
+        return training + section("最近正式任务", [("日常", "暂无已核实记录")])
     elif game == "nte":
         daily = read(root / game / "latest.json")
         result = ""
@@ -534,8 +679,28 @@ class GameMonitor(W.QDialog):
             controls = W.QPushButton("星铁任务控制")
             controls.clicked.connect(owner.starrail_details)
             header.addWidget(controls)
-        header.addWidget(label("本地只读  ·  3 秒刷新", "muted"))
+        if game == "genshin":
+            self.training_job = None
+            self.update_button = W.QPushButton("启动原神并更新培养")
+            self.update_button.setToolTip(
+                "仅刷新默认培养档案，不进本或花树脂。再次点击可请求停止。"
+            )
+            self.update_button.clicked.connect(self.update_training)
+            self.alias.currentIndexChanged.connect(self.training_controls)
+            header.addWidget(self.update_button)
+        header.addWidget(label("本地记录  ·  3 秒刷新", "muted"))
         layout.addLayout(header)
+        if game == "genshin":
+            toolbar = W.QHBoxLayout()
+            self.training_claude = W.QCheckBox("需要选本或处理登录异常时使用 Claude")
+            self.training_claude.setToolTip(
+                "启用后会向已绑定的 Claude 会话发送培养读数或异常预览，可能产生调用费用。"
+            )
+            self.training_message = label("", "muted")
+            toolbar.addWidget(self.training_claude)
+            toolbar.addStretch()
+            toolbar.addWidget(self.training_message)
+            layout.addLayout(toolbar)
         self.content = W.QTextBrowser()
         self.content.setStyleSheet("QTextBrowser{background:#0e111b; border:none; color:#e3e9ff;}")
         self.content.setOpenLinks(False)
@@ -543,6 +708,58 @@ class GameMonitor(W.QDialog):
         self.timer = C.QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.previous = None
+
+    def training_controls(self):
+        active = self.training_job is not None
+        self.alias.setEnabled(not active)
+        self.training_claude.setEnabled(not active and self.alias.currentData() == "default")
+        self.update_button.setEnabled(self.alias.currentData() == "default")
+        self.update_button.setText("停止培养检查" if active else "启动原神并更新培养")
+
+    def update_training(self):
+        if self.training_job:
+            self.training_job.closeWriteChannel()
+            self.training_message.setText("正在停止")
+            return
+        if self.alias.currentData() != "default":
+            return
+        python = self.root.parent / ".venv-capture" / "Scripts" / "python.exe"
+        if not python.is_file():
+            self.training_message.setText("缺少本地采集环境")
+            return
+        args = [
+            "-B",
+            "-X",
+            "utf8",
+            "-m",
+            "scripts.probe_genshin_training",
+            "--execute",
+            "--launcher",
+        ]
+        if self.training_claude.isChecked():
+            args.append("--claude")
+        job = C.QProcess(self)
+        self.training_job = job
+        job.setWorkingDirectory(str(self.root.parent))
+
+        def finish(code):
+            if self.training_job is not job:
+                return
+            self.training_job = None
+            self.training_controls()
+            self.training_message.setText(
+                "已更新" if code == 0 else "未完成，请检查游戏窗口及档案状态"
+            )
+            self.refresh()
+            job.deleteLater()
+
+        job.finished.connect(finish)
+        job.errorOccurred.connect(
+            lambda error: finish(-1) if error == C.QProcess.FailedToStart else None
+        )
+        self.training_controls()
+        self.training_message.setText("正在检查培养目标")
+        job.start(str(python), args)
 
     def showEvent(self, event):
         super().showEvent(event)

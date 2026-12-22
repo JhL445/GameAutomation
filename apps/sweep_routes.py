@@ -90,7 +90,7 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
 
         update_gate = UpdateGate(entry)
     with (
-        FrameCapture(profile, reference_1080=True, fps=4) as cam,
+        FrameCapture(profile, reference_1080=True, shared=entry is not None, fps=4) as cam,
         InputController(profile, allow_elevation=True) as ctrl,
     ):
         while True:

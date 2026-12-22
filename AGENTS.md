@@ -2,6 +2,22 @@
 
 先读[项目目标](README.md)、[组件台账](docs/Components.md)和[接口契约](docs/Ext-Intf.md)。目录名称和历史编号都不能单独决定模块归属。阶段完成后仍可根据下游需要调整接口，改动时同步调用方、测试与文档。
 
+## 按游戏接手与复盘
+
+**首次接手和每次切换游戏时，先读目标游戏的 `SKILL.md`。** 开发、排错、实验准备和复盘都按这条执行。按任务选读，跨游戏改动逐款核对。
+
+| 游戏 | 接手指南 | 最容易混淆的验收条件 |
+|---|---|---|
+| 星铁 | [starrail](skills/starrail/SKILL.md) | 实训任务、活跃宝箱和无名勋礼分别核实 |
+| 绝区零 | [zzz](skills/zzz/SKILL.md) | 免费日常完成后仍需清电量，再查丽都城募 |
+| 鸣潮 | [wuthering](skills/wuthering/SKILL.md) | 波片与行迹合并规划，通关后还需寻箱核账 |
+| 原神 | [genshin](skills/genshin/SKILL.md) | 培养读取与树脂消耗各有版本限制 |
+| 异环 | [nte](skills/nte/SKILL.md) | 区分首登重连、入场后断线和纪念品领取未决 |
+
+- **切换时**从指南进入本游戏的状态机、代码与开发记录，确认版本、当前目标、授权范围和下一项验收。多游戏联测在启动前逐款准备，运行中由本地 IA 调度，设计者在结束后复盘。本地执行器按游戏加载 `ext_context.json`，不把整份开发指南附加到每次请求，也不因切换额外调用 Ext Agent。
+- **每次开发或复盘收尾时**对照证据检查涉及的指南。流程、判断条件、常见误判、恢复办法、验证范围或下一步有变化，就在同一轮更新对应 `SKILL.md`，替换过时结论。分别写清离线回放、分段实测与完整实测。公开验收范围写入[开发状态](docs/Development.md)，逐次日志、原始帧和账号数据只留本地。没有新结论时不追加流水账。
+- **更新后**运行指南列出的相关离线回归和 `python -B -m scripts.lint_agents`。节点或运行规则变化时同步核对状态机图与本游戏的外部上下文。新增游戏时一并补指南和上表入口。
+
 ## Agent First, Gradually Localize
 
 - 外部代理先读[Ext Agent 实机手册](docs/Ext-Agent-Handbook.md)。调整优先级时同步检查 [PRIORITIES](apps/terra_context.py) 与请求测试。外部复核按[五款游戏的独立上下文](docs/Ext-Agent-Context.md)执行。修改节点或术语后同步本游戏的 `ext_context.json` 并运行 `test_ext_context.py`。禁止继承其他请求的预算、目标、画面和授权。默认由本地执行器记录证据，外部 Agent 按事件处理策略和异常，设计者结束后统一复盘。Skydive 默认关闭，不用模型轮询等待。

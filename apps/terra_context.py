@@ -9,8 +9,8 @@ GAMES = ("starrail", "wuthering", "zzz", "genshin", "nte")
 # CLI responders cannot open repository files. Keep the priority order from
 # the handbook in the existing compact limits field, without adding actions.
 PRIORITIES = {
-    "plan": "优先完成每日并核实领奖。仅按本轮预算和候选选本，筛选不超出方案。新目标留待下轮。",
-    "review": "先核未决，再恢复每日。进度在增长就等，维护按服务器时区核时。优先可逆操作，用新帧核实。"
+    "plan": "收到请求即按本轮预算和候选选本，筛选不超出方案。无需等待每日完成。取舍时优先完成每日并核实领奖。新目标留待下轮。",
+    "review": "先核未决，再恢复每日。取舍时优先完成每日并核实领奖。进度在增长就等，维护按服务器时区核时。优先可逆操作，用新帧核实。"
     "非关键疑点留记，不阻塞已核账的流程。无安全选项时保留或上报缺口。",
 }
 MODULES = {

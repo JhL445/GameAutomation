@@ -58,7 +58,7 @@ WAITS = {
     "CLAIM_SUPPLY": (30, {"TRAIN_SUPPLY", "REWARDS", "WORLD"}),
     "CONFIRM_SUPPLY": (30, {"REWARDS", "WORLD"}),
     "CLOSE_SUPPLY": (30, {"WORLD"}),
-    "ACK_NETWORK": (120, {"ENTRY", "WORLD", "TRAIN_SUPPLY"}),
+    "ACK_NETWORK": (120, {"ENTRY", "WORLD", "TRAIN_SUPPLY", "LOGIN_NETWORK_ERROR"}),
     "ACK_DISCONNECT": (120, {"ENTRY", "WORLD", "TRAIN_SUPPLY", "LOGIN_NETWORK_ERROR"}),
     "OPEN_GUIDE": (60, None),
     "OPEN_EVENTS": (15, {"TRAVEL_LOG", "WORLD", "PHONE"}),
@@ -833,6 +833,7 @@ def resume_unmarked(task, saved, log, instance):
         "rewards",
         "pending_action",
         "last_receipt",
+        "login_retries",
         "resource_retries",
         "external_reviews",
         "restarts",
@@ -955,7 +956,10 @@ async def execute(profile, task, processor, instance, args, check_stop):
     with (
         evidence,
         VisualInterface(
-            profile, fps=5 if inspection.enabled() else 2, reference_1080=True
+            profile,
+            fps=5 if inspection.enabled() else 2,
+            reference_1080=True,
+            shared=getattr(args, "advisor", None) is not None,
         ) as camera,
         InputController(profile, allow_elevation=args.allow_elevation) as control,
     ):

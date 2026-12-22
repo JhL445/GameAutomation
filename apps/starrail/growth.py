@@ -41,7 +41,9 @@ def snapshot_of(data):
 
 
 class RailPlanning:
-    def __init__(self, root, account, version, task, provider, *, local_only=False, override=None):
+    def __init__(
+        self, root, account, version, task, provider, *, local_only=False, override=None, frame=None
+    ):
         self.store = ProfileMonitor(root, "starrail", account, version)
         self.prior = previous(self.store)
         day = task.day.isoformat()
@@ -73,8 +75,8 @@ class RailPlanning:
                 req["account"] = account
                 original = provider
 
-                def adapted(payload):
-                    answer = original(payload)
+                def adapted(payload, **evidence):
+                    answer = original(payload, **evidence)
                     if (
                         isinstance(answer, dict)
                         and "request_id" not in answer
@@ -84,7 +86,7 @@ class RailPlanning:
                     return answer
 
                 provider = adapted
-            self.job = PlanningJob(self.store.folder, req, provider)
+            self.job = PlanningJob(self.store.folder, req, provider, frame=frame)
             task.snapshot["growth"]["planner"] = "pending"
 
     def freeze(self, task):

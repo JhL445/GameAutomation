@@ -12,6 +12,7 @@ from apps.starrail import daily as worker, monitor, planning
 from apps.starrail.agent import FriendSupport, Step
 from apps.starrail.live import run_task
 from apps.starrail.policy import game_day
+from ext_intf import LaunchError
 from apps.starrail.route import DailyRoute, check_stage, verified_cost
 from tests.test_daily_route import STRATEGY, NOW, daily, honor
 from tests.test_local_agent import obs
@@ -411,18 +412,25 @@ class Interruptions(TestCase):
         task.step.assert_called_once_with(frames[-1])
         control.perform.assert_not_called()
 
-    def test_persistent_error_after_ack_is_not_clicked_twice(self):
+    def test_unconfirmed_network_ack_is_not_clicked_twice(self):
         frames = [
-            obs("LOGIN_NETWORK_ERROR", dict(error_code="1001_0"), "network_ack", n=i)
+            obs(
+                "LOGIN_NETWORK_ERROR",
+                dict(error_code="1001_0", network_verified=True),
+                "network_ack",
+                n=i,
+            )
             for i in range(1, 5)
         ]
+        for item in frames:
+            item.elements[0]["label"] = "确认"
         camera, processor, control = Mock(), Mock(), Mock()
         camera.capture.side_effect = [o.frame for o in frames]
         processor.process = AsyncMock(side_effect=frames)
         control.perform.return_value = SimpleNamespace(completed_ns=0)
-        with patch("apps.starrail.live.validate_after"):
-            step = asyncio.run(run_task(route(), camera, processor, control, waits=worker.WAITS))
-        self.assertEqual(step.intent, "NETWORK_FAILURE")
+        with self.assertRaises(LaunchError) as error:
+            asyncio.run(run_task(route(), camera, processor, control, waits=worker.WAITS))
+        self.assertEqual(error.exception.code, "UNCONFIRMED")
         control.perform.assert_called_once()
 
     def simulate(self, task, intents, *, owned=True):

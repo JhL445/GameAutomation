@@ -285,7 +285,7 @@ class Locator:
                     trigger,
                     self.attempts,
                     rule.limit,
-                    f.pixels,
+                    f if getattr(self.advisor, "provider_name", None) == "Claude" else f.pixels,
                     pending=self.after > self.last_verified,
                     issues=obs.issues,
                 )

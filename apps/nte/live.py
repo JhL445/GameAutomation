@@ -207,7 +207,7 @@ class Live:
             "unknown",
             1,
             1,
-            frame.pixels,
+            frame,
             control={
                 "episode": frame.session_id,
                 "state": "pay.DOUBLE",
@@ -334,6 +334,13 @@ class Live:
     def snapshot(self):
         self.go("guide", "nte_guide", "INDEX", "DAILY_DONE", "LOGIN_TASK", "DAILY20")
         result = self.read_target()
+        from apps.terra import decision_window
+
+        self.plan_evidence = {}
+        advisor = getattr(getattr(self.s, "supervisor", None), "advisor", None)
+        if result and getattr(advisor, "provider_name", None) == "Claude" and self.s.pair:
+            frame = self.s.pair[-1]
+            self.plan_evidence = {"frame": frame, "frames": decision_window(frame)}
         self.go("close_target", "escape", "WORLD", "DOOR")
         return result
 

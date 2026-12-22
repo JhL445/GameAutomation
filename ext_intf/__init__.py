@@ -1,9 +1,10 @@
 """Window lifecycle, raw frames and input. Legacy perception exports load on demand."""
 
-from .launch import LaunchError, Manager, Profile, load_profile, save_profile
-from .window_manager import WindowInfo, WindowManager
+from .frame_buffer import FrameBuffer, FrameReader, FrameWindow
 from .frame_capture import Frame, FrameCapture
+from .launch import LaunchError, Manager, Profile, load_profile, save_profile
 from .visual_interface import VisualInterface
+from .window_manager import WindowInfo, WindowManager
 
 _LEGACY = ("Region", "TextLine", "WindowsOCR", "Observation", "observe")
 __all__ = [
@@ -16,9 +17,11 @@ __all__ = [
     "WindowManager",
     "Frame",
     "FrameCapture",
+    "FrameBuffer",
+    "FrameReader",
+    "FrameWindow",
     "VisualInterface",
-    *_LEGACY,
-]
+] + list(_LEGACY)
 
 
 def __getattr__(name):

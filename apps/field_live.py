@@ -488,7 +488,10 @@ class LivePort:
         from ext_intf import FrameCapture
 
         with FrameCapture(
-            self.profile, reference_1080=True, fps=3 if self.game == "genshin" else 4
+            self.profile,
+            reference_1080=True,
+            shared=getattr(self, "advisor", None) is not None,
+            fps=3 if self.game == "genshin" else 4,
         ) as cam:
             return self._observe(cam, progress=progress)[0]
 
@@ -501,7 +504,12 @@ class LivePort:
         if self.game != "wuthering" or last.get("scene") != "pass":
             raise Review("wrong_refresh_origin")
         with (
-            FrameCapture(self.profile, reference_1080=True, fps=4) as cam,
+            FrameCapture(
+                self.profile,
+                reference_1080=True,
+                shared=getattr(self, "advisor", None) is not None,
+                fps=4,
+            ) as cam,
             InputController(self.profile, allow_elevation=True) as ctrl,
         ):
             view, frame, trace = self._observe(
@@ -661,7 +669,12 @@ class LivePort:
         from ext_intf.control import Command, InputController
 
         with (
-            FrameCapture(self.profile, reference_1080=True, fps=4) as cam,
+            FrameCapture(
+                self.profile,
+                reference_1080=True,
+                shared=getattr(self, "advisor", None) is not None,
+                fps=4,
+            ) as cam,
             InputController(self.profile, allow_elevation=True) as ctrl,
         ):
             view, f, trace = self._observe(cam, expected=keys[0])

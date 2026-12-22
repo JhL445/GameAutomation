@@ -29,6 +29,17 @@ OFFSET = 8
 ACCOUNT = "local"
 
 
+def training_only(profile):
+    """A reviewed read-only flow can ship ahead of the daily spending gates."""
+    from apps.genshin.growth import VERSION
+    from apps.genshin.strategy import VERSION as payable_version
+    from scripts.run_field import installed
+
+    return (
+        profile.game == "genshin" and installed(profile) == VERSION and VERSION != payable_version
+    )
+
+
 def inspect(game, *, disc_demo=False):
     """No launch, capture, network, or state writes."""
     p = load_profile(game)
@@ -36,7 +47,8 @@ def inspect(game, *, disc_demo=False):
         from scripts.check_daily import check_genshin
         from scripts.run_field import installed
 
-        check_genshin(installed(p))
+        if disc_demo or not training_only(p):
+            check_genshin(installed(p))
     target = Manager(p).launch(dry_run=True)["target"]
     left, top, right, bottom = target["bounds"]
     if (right - left, bottom - top) not in ((1920, 1080), (3840, 2160)):
@@ -243,6 +255,19 @@ class Live:
 
             args.advisor = live_advisor(
                 game, claude=self.claude, cancel=self.cancel, session=self.terra_session
+            )
+        if game == "genshin" and not self.demo and training_only(p):
+            from scripts.probe_genshin_training import run as refresh_training
+
+            result = refresh_training(
+                account=args.account,
+                worker=self,
+                advisor=getattr(args, "advisor", None),
+                update=update,
+            )
+            return "review", (
+                f"培养已更新 · {result['name']} · 建议 {result['suggestion']['stage'] or '待核实'}"
+                " · 当前版本委托和消耗尚未标定，未执行每日"
             )
         if game == "wuthering" and not self.demo and not self.proposal:
             from apps.wuthering.growth import WavePlanning

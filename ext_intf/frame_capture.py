@@ -34,6 +34,12 @@ class Frame:
     # Physical geometry always stays on WindowInfo. Only adapted frames set this.
     reference_size: tuple[int, int] | None = None
     resize_ns: int = 0
+    # A weak link to the producing VI. Holding a trace must not retain its ring.
+    _reader: object = field(default=None, repr=False, compare=False)
+
+    @property
+    def frames(self):
+        return self._reader() if self._reader else None
 
     def metadata(self) -> dict:
         return dict(
@@ -108,7 +114,13 @@ class FrameCapture:
         source_factory=None,
         realtime=False,
         reference_1080=False,
+        shared=False,
     ):
+        self._history = None
+        if shared:
+            from .frame_buffer import FrameBuffer
+
+            self._history = FrameBuffer(profile.game)
         self._model_monitor = profile.monitor if reference_1080 else None
         limit = 30 if realtime is True else 5
         if type(fps) is not int or not 1 <= fps <= limit:
@@ -135,6 +147,8 @@ class FrameCapture:
         self.close()
 
     def _reset(self):
+        if self._history is not None:
+            self._history.clear()
         source, self._source = self._source, None
         if source is not None:
             source.close()
@@ -142,6 +156,8 @@ class FrameCapture:
     def close(self):
         self._closed = True
         self._reset()
+        if self._history is not None:
+            self._history.close()
 
     def _snapshot(self):
         info = self._wm.get_info()
@@ -196,8 +212,8 @@ class FrameCapture:
             if self._model_monitor is not None:
                 from .reference import model_frame
 
-                return model_frame(frame, self._model_monitor)
-            return frame
+                frame = model_frame(frame, self._model_monitor)
+            return self._history.share(frame) if self._history is not None else frame
         except Exception as exc:
             code = getattr(exc, "code", "CAPTURE_FAILED")
             if code != "DISPLAY_RECOVERING" and self._target is not None:

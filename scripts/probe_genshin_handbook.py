@@ -118,7 +118,7 @@ def retained(worker, profile, previous, probe, supervisor):
         or not welkin_receipt(for_image(load_image(tail, final)))
     ):
         raise ValueError("receipt not archived")
-    with FrameCapture(profile, reference_1080=True, fps=3) as camera:
+    with FrameCapture(profile, reference_1080=True, shared=True, fps=3) as camera:
         a, b = camera.read(), camera.read()
         if not (
             a.session_id == b.session_id
@@ -139,7 +139,7 @@ def retained(worker, profile, previous, probe, supervisor):
             "timeout",
             1,
             1,
-            b.pixels,
+            b,
             control={
                 "episode": b.session_id,
                 "state": "world.WELKIN_RECEIPT",

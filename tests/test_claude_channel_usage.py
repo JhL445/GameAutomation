@@ -1,0 +1,98 @@
+"""Accounting must stay offline and separate other turns from channel traffic."""
+
+import json
+from unittest import TestCase
+
+from scripts.claude_channel_usage import FIELDS, measure
+
+
+class UsageTests(TestCase):
+    def setUp(self):
+        self.ref = "GA-CH-0123456789AB"
+        self.reply = {
+            "ref": self.ref,
+            "choice": "wait",
+            "scene": "ENTRY",
+            "reason": "等待",
+        }
+        self.receipts = {self.ref: {"session": "bound", "response": self.reply}}
+        event = json.dumps({"ref": self.ref, "game": "nte", "kind": "review", "mode": "replay"})
+        self.request = self.entry("user", '<channel source="ga_control">' + event + "</channel>")
+        self.call = self.entry(
+            "assistant",
+            [
+                {
+                    "type": "tool_use",
+                    "name": "mcp__ga_control__current_frame",
+                    "input": {"ref": self.ref},
+                }
+            ],
+        )
+        self.answer = self.entry(
+            "assistant", [{"type": "text", "text": json.dumps(self.reply)}], "final"
+        )
+
+    @staticmethod
+    def entry(role, content, key="req", **extra):
+        return json.dumps(
+            {
+                "sessionId": "bound",
+                "type": role,
+                "requestId": key,
+                "message": {
+                    "content": content,
+                    "id": key,
+                    "stop_reason": "end_turn",
+                    "model": "sample",
+                    "usage": dict(zip(FIELDS, (1, 2, 3, 4), strict=True)),
+                },
+                **extra,
+            }
+        )
+
+    def test_counts_model_calls_not_content_blocks(self):
+        lines = [
+            self.request,
+            self.entry("assistant", [{"type": "thinking"}]),
+            self.call,
+            self.entry("user", [{"type": "tool_result", "is_error": True}]),
+            self.entry("assistant", [], "side", isSidechain=True),
+            self.answer,
+        ]
+        result = measure(lines, "bound", self.receipts)[self.ref]
+        self.assertEqual([result[k] for k in FIELDS], [2, 4, 6, 8])
+        self.assertEqual(result["new_input"], 6)
+        self.assertEqual((result["calls"], result["reads"], result["errors"]), (2, 1, 1))
+        self.assertNotIn("reason", str(result))
+
+    def test_pair_is_one_tool_call(self):
+        data = {"frame_source": {"frame_id": 2, "captured_ns": 1}}
+        event = {
+            "ref": self.ref,
+            "game": "zzz",
+            "kind": "plan",
+            "mode": "replay",
+            "data": data,
+        }
+        prompt = self.entry(
+            "user", '<channel source="ga_control">' + json.dumps(event) + "</channel>"
+        )
+        packet = json.loads(self.call)
+        args = packet["message"]["content"][0]["input"]
+        args.update(view="pair", frame_id=2)
+        stats = measure([prompt, json.dumps(packet), self.answer], "bound", self.receipts)
+        self.assertEqual(stats[self.ref]["reads"], 1)
+        args["frame_id"] = 1
+        with self.assertRaises(ValueError):
+            measure([prompt, json.dumps(packet), self.answer], "bound", self.receipts)
+
+    def test_partial_or_unrelated_turn_is_not_a_success(self):
+        for lines in (
+            [self.request],
+            [self.request, self.entry("user", "other"), self.answer],
+            [self.request, self.answer.replace("wait", "hold")],
+        ):
+            with self.assertRaises(ValueError):
+                measure(lines, "bound", self.receipts)
+        with self.assertRaises(ValueError):
+            measure([self.request, self.answer], "another", self.receipts)

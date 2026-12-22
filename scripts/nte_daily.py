@@ -134,7 +134,7 @@ def resume_gift(manager, vision, advisor, journal):
         and check_version(manager.p) == row["package"],
         "GIFT_OWNER",
     )
-    with FrameCapture(manager.p, reference_1080=True, fps=3) as camera:
+    with FrameCapture(manager.p, reference_1080=True, shared=advisor is not None, fps=3) as camera:
         probe = Session(camera, None, vision, None)
         a, b = camera.read(), camera.read()
         require(
@@ -166,7 +166,7 @@ def resume_gift(manager, vision, advisor, journal):
             "exhausted",
             1,
             1,
-            b.pixels,
+            b,
             control={
                 "episode": b.session_id,
                 "allowed": ["relocate", "hold", "escalate", "abort"],
@@ -245,7 +245,7 @@ def resume_entry(manager, vision, advisor, journal):
         and psutil.Process(live["pid"]).create_time() == prev.get("owned_started"),
         "ENTRY_OWNER",
     )
-    with FrameCapture(manager.p, reference_1080=True, fps=3) as camera:
+    with FrameCapture(manager.p, reference_1080=True, shared=advisor is not None, fps=3) as camera:
 
         def pair(scene=None):
             a, b = camera.read(), camera.read()
@@ -279,7 +279,7 @@ def resume_entry(manager, vision, advisor, journal):
             "timeout",
             1,
             1,
-            f.pixels,
+            f,
             control={
                 "episode": f.session_id,
                 "allowed": ["relocate", "hold", "escalate", "abort"],
@@ -567,7 +567,7 @@ def resume_free_tasks(manager, vision, advisor, previous, account, team_plan=Non
         live["coin_trial"] = coin_trial(
             vision, source, sent[0]["session_id"], live["pid"], team_plan
         )
-    with FrameCapture(manager.p, reference_1080=True, fps=3) as camera:
+    with FrameCapture(manager.p, reference_1080=True, shared=advisor is not None, fps=3) as camera:
         a, b = camera.read(), camera.read()
         require(
             a.session_id == b.session_id
@@ -609,7 +609,7 @@ def resume_free_tasks(manager, vision, advisor, previous, account, team_plan=Non
             "timeout",
             1,
             1,
-            b.pixels,
+            b,
             control={
                 "episode": b.session_id,
                 "state": phase + "." + target,
@@ -669,7 +669,9 @@ def attempt(
         owner = (pid, w.hwnd, born, w.monitor, w.display_key)
         with (
             InputController(p, allow_elevation=True) as ctrl,
-            FrameCapture(p, reference_1080=True, fps=20, realtime=True) as camera,
+            FrameCapture(
+                p, reference_1080=True, shared=advisor is not None, fps=20, realtime=True
+            ) as camera,
         ):
             from visual_processing.processor import VisualProcessor
 
@@ -793,14 +795,18 @@ def attempt(
             if advisor:
                 from apps.nte.strategy import supervised_plan
 
-                plan = supervised_plan(
-                    advisor,
-                    account,
-                    day,
-                    target,
-                    plan,
-                    bag_full=journal.previous.get("reason") == "BAG_FULL",
-                )
+                try:
+                    plan = supervised_plan(
+                        advisor,
+                        account,
+                        day,
+                        target,
+                        plan,
+                        bag_full=journal.previous.get("reason") == "BAG_FULL",
+                        **port.plan_evidence,
+                    )
+                finally:
+                    port.plan_evidence.clear()
                 journal(planning=advisor.records[-1])
             journal(
                 day=day,
@@ -836,7 +842,7 @@ def attempt(
                 "exhausted",
                 1,
                 1,
-                f.pixels,
+                f,
                 pending=pending,
                 issues=[getattr(exc, "code", type(exc).__name__)],
                 control={

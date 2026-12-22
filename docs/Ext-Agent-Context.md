@@ -46,6 +46,12 @@ python -m apps.terra_context nte --phase victory
 python -m unittest discover -s tests -p "test_ext_context.py" -v
 ```
 
-[隔离测试](../tests/test_ext_context.py)遍历五款游戏的节点和引用，使用临时邮箱连续切换游戏，检查错配身份、跨请求回复、未决动作和未知节点。五份配置均可生成规划与复核说明。各游戏的正式执行入口仍按各自的接入范围工作，原神尚未启用正式启动规划适配器。离线结果不代表真实模型的判断质量或响应时间。
+[隔离测试](../tests/test_ext_context.py)遍历五款游戏的节点和引用，使用临时邮箱连续切换游戏，检查错配身份、跨请求回复、未决动作和未知节点。五份配置均可生成规划与复核说明。原神通过提升指南完成独立的培养选本，7.3.0 不开放树脂消耗。离线结果不代表真实模型的判断质量或响应时间。
 
 另见[会话通信](Terra.md)、[分级视觉处理](Visual-Levels.md)、[状态自检与恢复](IA-Recovery.md)和[节点表](IA-Nodes.md)。
+
+## 开发与运行时如何切换
+
+开发者按 [AGENTS.md](../AGENTS.md) 先读当前游戏的指南。运行时 [IA](../apps/terra_context.py) 按游戏和节点生成说明，[Claude 请求](../apps/claude_brief.py)只取本次决策需要的字段。不会逐次发送完整指南、状态机或其他游戏的策略。复用会话仍可能产生历史上下文用量。
+
+[Channels](Claude-Channels.md) 复用已确认的会话，工具只读本次证据。原神在登录后核对首位培养目标，缺少可复用意见时再请求各类秘境偏好。是否开放由本地重新判断，详见[培养档案](Growth-Monitor.md#原神培养计划)。

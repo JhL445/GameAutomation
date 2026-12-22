@@ -1,8 +1,10 @@
-"""Offline consistency checks for the developer guide and component register."""
+"""Offline consistency checks for project guides, game skills and the register."""
 
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
+
+from apps.terra_context import GAMES, preflight
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = "AGENTS.md"
@@ -42,11 +44,12 @@ def local_links(text):
     return [link for link in LINK.findall(text) if not re.match(r"\w+:", link)]
 
 
-def lint(root=ROOT):
+def lint(root=ROOT, *, games=GAMES):
     errors = []
     docs = {}
     # Include public entry points, game guides and model cards as they are added.
-    names = {GUIDE, REGISTER, DESIGN}
+    skills = {f"skills/{game}/SKILL.md": game for game in games}
+    names = {GUIDE, REGISTER, DESIGN, *skills}
     for pattern in ("*.md", "docs/*.md", "apps/*/README.md", "models/README.md"):
         names.update(p.relative_to(root).as_posix() for p in root.glob(pattern))
     for name in sorted(names):
@@ -57,6 +60,23 @@ def lint(root=ROOT):
         docs[name] = path.read_text(encoding="utf-8-sig")
         if not docs[name].strip():
             errors.append(f"{name} 文档为空")
+        if name in skills:
+            game = skills[name]
+            if name not in local_links(docs.get(GUIDE, "")):
+                errors.append(f"{GUIDE} 缺少游戏指南入口 {name}")
+            header, sep, _ = docs[name].removeprefix("---\n").partition("\n---\n")
+            if (
+                not docs[name].startswith("---\n")
+                or not sep
+                or not re.search(rf"^name: *{re.escape(game)} *$", header, re.MULTILINE)
+            ):
+                errors.append(f"{name} 文件头的 name 应为 {game}")
+            context = (root / "apps" / game / "ext_context.json").resolve()
+            if not any(
+                (path.parent / link.partition("#")[0]).resolve() == context
+                for link in local_links(docs[name])
+            ):
+                errors.append(f"{name} 缺少对应的 apps/{game}/ext_context.json 链接")
         for number, line in enumerate(docs[name].splitlines(), 1):
             for link in local_links(line):
                 filename, _, anchor = link.partition("#")
@@ -116,7 +136,13 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     problems = lint()
+    for game in GAMES:
+        try:
+            info = preflight(game)
+            print(game, info["entry"], info["terms"]["体力"], info["objective"])
+        except (KeyError, TypeError, OSError, ValueError) as exc:
+            problems.append(f"{game} 上下文检查失败 {exc}")
     if problems:
         print("\n".join(problems), file=sys.stderr)
         sys.exit(1)
-    print("开发检查通过。组件编号、阶段、使用方、验收字段和本地链接一致。")
+    print("开发检查通过。游戏指南、上下文、组件台账和本地链接一致。")

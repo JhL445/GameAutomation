@@ -4,6 +4,12 @@
 
 [流程图](StarRail-Control-Flow.md) · [养成策略](StarRail-Policy.md) · [画面字段](StarRail-Observations.md)
 
+## 登录确认与恢复
+
+已知登录错误 `1001_0` 与资源下载失败分别计数。仅登录阶段、没有未决动作、提示与唯一确认按钮均核实时，允许本地确认。每类每轮最多三次，回到登录入口不会重置次数。确认后再次处理同类弹窗须等至少两秒并重新取得双帧。未收到输入回执时停止，不能把识别失败算作点击。无法覆盖或耗尽后再按许可复核，不追加第四次。游戏内掉线需单独核对重登与既有进度。
+
+[本地判断](../apps/starrail/route.py) · [动作与回读](../apps/starrail/live.py) · [回归测试](../tests/test_rail_supervision.py)
+
 ## 首次运行
 
 使用[快速开始](../README.md#quickstart)创建采集环境。运行 `python -m apps.launcher` 并编辑星铁配置。请先核对账号、目标副本、当前队伍和[示例规则](../strategies/starrail.json)。如需使用自己的方案，将模板复制到 `.local/strategies/starrail.json` 并填写实际目标、关卡和筛选规则。启动时优先读取本机文件。模板没有预设周本需求。游戏界面需使用简体中文和默认快捷键。

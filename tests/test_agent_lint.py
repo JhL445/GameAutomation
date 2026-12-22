@@ -36,7 +36,32 @@ class AgentLintTest(TestCase):
 
     def check_rows(self, rows):
         (self.root / "docs/Components.md").write_text(self.header + rows, encoding="utf-8")
-        return "\n".join(lint(self.root))
+        return "\n".join(lint(self.root, games=()))
+
+    def test_game_switch_requires_index_and_matching_context(self):
+        self.check_rows(self.row)
+        guide = self.root / "AGENTS.md"
+        skill = self.root / "skills/zzz/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        for game in ("zzz", "nte"):
+            context = self.root / "apps" / game / "ext_context.json"
+            context.parent.mkdir(parents=True)
+            context.write_text("{}", encoding="utf-8")
+
+        def problems():
+            return "\n".join(lint(self.root, games=("zzz",)))
+
+        self.assertIn("skills/zzz/SKILL.md 文件不存在", problems())
+        text = "---\nname: zzz\ndescription: 绝区零\n---\n[上下文](../../apps/zzz/ext_context.json)"
+        skill.write_text(text, encoding="utf-8")
+        self.assertIn("缺少游戏指南入口", problems())
+        guide.write_text("[绝区零](skills/zzz/SKILL.md)", encoding="utf-8")
+        self.assertEqual(problems(), "")
+        skill.write_text(text.replace("zzz", "nte"), encoding="utf-8")
+        self.assertIn("name 应为 zzz", problems())
+        self.assertIn("缺少对应的 apps/zzz/ext_context.json", problems())
+        skill.write_text(text + "\n[失效](missing.py)", encoding="utf-8")
+        self.assertIn("本地链接失效 missing.py", problems())
 
     def test_can_reopen_an_accepted_component(self):
         self.assertEqual(self.check_rows(self.row), "")

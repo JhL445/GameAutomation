@@ -457,19 +457,57 @@ class DailyTest(TestCase):
         self.task.phase = "rewards"
         self.assertEqual(self.task.step(obs("REWARDS", {}, "dismiss")).intent, "REVIEW")
 
-    def test_only_observed_network_failure_allows_one_new_entry(self):
-        popup = obs("LOGIN_NETWORK_ERROR", {"error_code": "1001_0"}, "network_ack")
-        self.assertEqual(self.task.step(popup).intent, "ACK_NETWORK")
-        self.assertEqual(self.task.step(obs("ENTRY", {}, "enter")).intent, "ENTER")
+    def test_verified_login_failure_keeps_one_budget_across_entry_returns(self):
+        popup = obs(
+            "LOGIN_NETWORK_ERROR", {"error_code": "1001_0", "network_verified": True}, "network_ack"
+        )
+        popup.elements[0]["label"] = "确认"
+        for attempt in range(1, 4):
+            self.assertEqual(self.task.step(popup).intent, "ACK_NETWORK")
+            self.assertEqual(self.task.snapshot["login_retries"], attempt)
+            self.assertEqual(self.task.step(obs("ENTRY", {}, "enter")).intent, "ENTER")
+        self.task.reenter()
         self.assertEqual(self.task.step(popup).intent, "REVIEW")
         for other in ("", "1001_1", "1002_0"):
             task = DailyRoute(STRATEGY)
-            self.assertIsNone(
-                task.step(obs("LOGIN_NETWORK_ERROR", dict(error_code=other), "network_ack")).command
-            )
+            invalid = replace(popup, facts=dict(network_verified=True, error_code=other))
+            self.assertIsNone(task.step(invalid).command)
         task = DailyRoute(STRATEGY)
         task.phase = "missions"
         self.assertIsNone(task.step(popup).command)
+
+    def test_login_ack_is_specific_and_never_repeats_a_transaction(self):
+        item = obs(
+            "LOGIN_NETWORK_ERROR", dict(error_code="1001_0", network_verified=True), "network_ack"
+        )
+        item.elements[0]["label"] = "确认"
+        for invalid in (
+            replace(item, elements=item.elements * 2),
+            replace(item, elements=[dict(item.elements[0], label="取消")]),
+            replace(item, issues=["unhandled_modal"]),
+            replace(item, facts={"error_code": "1001_0"}),
+            replace(item, facts=dict(item.facts, resource_retry=True)),
+        ):
+            self.assertIsNone(DailyRoute(STRATEGY).step(invalid).command)
+        task = DailyRoute(STRATEGY)
+        task.pending = ("supply", 30)
+        self.assertIsNone(task.step(item).command)
+        self.assertNotIn("login_retries", task.snapshot)
+
+    def test_login_and_download_confirmations_have_separate_budgets(self):
+        login = obs(
+            "LOGIN_NETWORK_ERROR", dict(error_code="1001_0", network_verified=True), "network_ack"
+        )
+        login.elements[0]["label"] = "确认"
+        download = replace(login, facts=dict(resource_retry=True, network_verified=True))
+        for _ in range(3):
+            for popup in (login, download):
+                self.assertTrue(self.task.local_network_action(popup))
+                self.assertEqual(self.task.step(popup).intent, "ACK_NETWORK")
+        for popup in (login, download):
+            self.assertFalse(self.task.local_network_action(popup))
+        self.assertEqual(self.task.snapshot["login_retries"], 3)
+        self.assertEqual(self.task.snapshot["resource_retries"], 3)
 
     def test_equipment_cannot_be_marked_or_used_as_new_drops(self):
         self.task.phase = "equip"

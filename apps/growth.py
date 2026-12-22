@@ -39,7 +39,7 @@ def read(path):
         return {}
 
 
-DEFAULTS = {"starrail": "starrail", "wuthering": "local", "zzz": "default"}
+DEFAULTS = {"starrail": "starrail", "wuthering": "local", "zzz": "default", "genshin": "local"}
 
 
 def profile_id(game, account):
@@ -103,7 +103,7 @@ class ProfileMonitor:
 class PlanningJob:
     """Freeze once at the first decision boundary. Late replies never change the plan."""
 
-    def __init__(self, folder, request, provider=None):
+    def __init__(self, folder, request, provider=None, *, frame=None):
         self.request = deepcopy(request)
         self.folder = folder
         self.future = None
@@ -117,7 +117,9 @@ class PlanningJob:
 
         def call():
             try:
-                future.set_result(deepcopy(provider(payload)))
+                # Keep VI out of the serializable request, profile and cache key.
+                result = provider(payload, frame=frame) if frame is not None else provider(payload)
+                future.set_result(deepcopy(result))
             except Exception as exc:  # noqa: BLE001 - isolate optional provider
                 future.set_exception(exc)
 

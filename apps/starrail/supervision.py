@@ -341,6 +341,7 @@ class RecoverySession:
             incident=incident["kind"],
             relogin_verified="reconnect" in options,
             local_relogin=bool(task.snapshot.get("local_relogin")),
+            login_retries=task.snapshot.get("login_retries", 0),
             resource_retries=task.snapshot.get("resource_retries", 0),
             day=task.snapshot.get("game_day"),
             target=task.strategy.get("target"),

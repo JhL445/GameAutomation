@@ -46,6 +46,22 @@ class GrowthTests(TestCase):
         self.assertIsNone(job.freeze())
         self.assertEqual(job.request["snapshot"]["target"], "目标甲")
 
+    def test_startup_frame_is_not_part_of_saved_identity(self):
+        frame = object()
+        seen = []
+
+        def provider(payload, **evidence):
+            seen.append(evidence)
+            return payload
+
+        req = request(self.rail, self.day, self.rail.view()["snapshot"])
+        for trigger in (None, frame):
+            job = PlanningJob(self.rail.folder, req, provider, frame=trigger)
+            job.future.result(timeout=2)
+            self.assertEqual(job.request, req)
+            self.assertEqual(job.freeze(), req)
+        self.assertEqual(seen, [{}, {"frame": frame}])
+
     def test_file_protocol_ignores_stale_ids_and_rejects_bad_current_reply(self):
         folder = self.rail.folder
         req = request(self.rail, self.day, {"target": "目标甲"})

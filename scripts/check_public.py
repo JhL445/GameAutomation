@@ -22,9 +22,12 @@ PRIVATE = {
     ".venv",
     ".venv-capture",
 }
-IMAGES = {"docs/Framework.png"} | {
-    f"docs/{name}-Control-Flow.png" for name in ("Genshin", "Wuthering", "StarRail", "ZZZ")
-}
+IMAGES = {
+    "docs/Framework.png",
+    "docs/Framework-Layers.png",
+    "docs/Framework-Games.png",
+    "docs/Framework-Training.png",
+} | {f"docs/{name}-Control-Flow.png" for name in ("Genshin", "Wuthering", "StarRail", "ZZZ")}
 IMAGES.update(
     {
         f"docs/{name}.png"

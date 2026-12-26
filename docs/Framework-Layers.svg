@@ -1,0 +1,146 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="810" viewBox="0 0 1440 810" role="img" aria-labelledby="title desc">
+  <title id="title">从画面到动作，再回到画面</title>
+  <desc id="desc">以鸣潮寻箱为例。左侧从游戏画面到视觉识别与决策，右侧从决策到受控输入。新画面用于核实结果。</desc>
+  <rect x="0" y="0" width="1440" height="810" rx="0" fill="#FFFFFF" stroke="none" stroke-width="2" />
+  <g id="heading">
+    <rect x="44" y="30" width="70" height="58" rx="10" fill="#142E45" stroke="none" stroke-width="2" />
+    <text x="79" y="72.5" font-family="Segoe UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="32" fill="#FFFFFF" text-anchor="middle" font-weight="bold">02</text>
+    <text x="136" y="74.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="41" fill="#142E45" text-anchor="start" font-weight="bold">从画面到动作，再回到画面</text>
+    <polyline points="44,111 1396,111" fill="none" stroke="#C8D6E0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <polygon points="1084,39 1092.25,54 1075.75,54" fill="#155CA8" />
+    <polyline points="1084,77 1084,51.9" fill="none" stroke="#155CA8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="1106" y="69.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="29" fill="#155CA8" text-anchor="start" font-weight="bold">观测</text>
+    <polygon points="1259,77 1250.75,62 1267.25,62" fill="#006C62" />
+    <polyline points="1259,39 1259,64.1" fill="none" stroke="#006C62" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="1281" y="69.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="29" fill="#006C62" text-anchor="start" font-weight="bold">执行</text>
+  </g>
+  <g id="level-0">
+    <text x="44" y="181.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="28" fill="#465E73" text-anchor="start" font-weight="bold">管理层</text>
+    <polyline points="180,170 198,170" fill="none" stroke="#C8D6E0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="level-1">
+    <text x="44" y="303.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="28" fill="#465E73" text-anchor="start" font-weight="bold">决策层</text>
+    <polyline points="180,292 198,292" fill="none" stroke="#C8D6E0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="level-2">
+    <text x="44" y="450.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="28" fill="#465E73" text-anchor="start" font-weight="bold">处理层</text>
+    <polyline points="180,439 198,439" fill="none" stroke="#C8D6E0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="level-3">
+    <text x="44" y="607.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="28" fill="#465E73" text-anchor="start" font-weight="bold">接口层</text>
+    <polyline points="180,596 198,596" fill="none" stroke="#C8D6E0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="level-4">
+    <text x="44" y="751.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="28" fill="#465E73" text-anchor="start" font-weight="bold">游戏本体</text>
+    <polyline points="180,740 198,740" fill="none" stroke="#C8D6E0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="runtime">
+    <rect x="218" y="135" width="1178" height="70" rx="14" fill="#F3F6FA" stroke="#C8D6E0" stroke-width="2" />
+    <rect x="251.0" y="155.55" width="34.0" height="28.9" rx="3.4" fill="none" stroke="#465E73" stroke-width="2.55" />
+    <polyline points="251,164.05 285,164.05" fill="none" stroke="#465E73" stroke-width="2.55" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="258.65,159.8 259.5,159.8" fill="none" stroke="#465E73" stroke-width="2.55" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="264.6,159.8 265.45,159.8" fill="none" stroke="#465E73" stroke-width="2.55" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="258.65,174.25 264.6,174.25 268,169.15 271.4,179.35 275.65,174.25 278.2,174.25" fill="none" stroke="#465E73" stroke-width="2.55" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="312" y="181.5" font-family="Segoe UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="27" fill="#142E45" text-anchor="start" font-weight="bold">Launcher</text>
+    <text x="525" y="180.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="26" fill="#142E45" text-anchor="start" font-weight="bold">检查版本</text>
+    <polygon points="724,170 711,177.15 711,162.85" fill="#465E73" />
+    <polyline points="662,170 712.82,170" fill="none" stroke="#465E73" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="752" y="180.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="26" fill="#142E45" text-anchor="start" font-weight="bold">启动游戏</text>
+    <polyline points="913,150 913,190" fill="none" stroke="#C8D6E0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="1144" y="180.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="26" fill="#142E45" text-anchor="middle" font-weight="bold">状态监控  ·  保存任务进度</text>
+  </g>
+  <polygon points="433,247 425.85,234 440.15,234" fill="#465E73" />
+  <polyline points="433,207 433,235.82" fill="none" stroke="#465E73" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="459" y="235.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="23" fill="#465E73" text-anchor="start" font-weight="bold">发起任务</text>
+  <polygon points="975,207 982.15,220 967.85,220" fill="#465E73" />
+  <polyline points="975,247 975,218.18" fill="none" stroke="#465E73" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="1001" y="235.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="23" fill="#465E73" text-anchor="start" font-weight="bold">上报进度</text>
+  <g id="decision">
+    <rect x="218" y="249" width="822" height="86" rx="16" fill="#E5F6F0" stroke="#80BEAE" stroke-width="2" />
+    <rect x="251" y="286" width="12" height="12" rx="3" fill="none" stroke="#006C62" stroke-width="3" />
+    <rect x="278" y="273" width="12" height="12" rx="3" fill="none" stroke="#006C62" stroke-width="3" />
+    <rect x="278" y="299" width="12" height="12" rx="3" fill="none" stroke="#006C62" stroke-width="3" />
+    <polyline points="263,292 270,292" fill="none" stroke="#006C62" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="278,279 270,279 270,305 278,305" fill="none" stroke="#006C62" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="319" y="304.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="31" fill="#006C62" text-anchor="start" font-weight="bold">本地智能体 LA</text>
+    <polyline points="573,267 573,317" fill="none" stroke="#80BEAE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="607" y="303.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="28" fill="#142E45" text-anchor="start" font-weight="normal">从「寻找宝箱」切换到「交互」</text>
+  </g>
+  <g id="exception">
+    <rect x="1115" y="249" width="281" height="86" rx="16" fill="#FFF5E6" stroke="#C76925" stroke-width="2.5" stroke-dasharray="10.0 7.5" />
+    <text x="1255" y="284.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="29" fill="#A44A14" text-anchor="middle" font-weight="bold">外部 AI</text>
+    <text x="1255" y="320.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="24" fill="#A44A14" text-anchor="middle" font-weight="normal">按需复核陌生场景</text>
+  </g>
+  <polygon points="1111,292 1099,298.6 1099,285.4" fill="#C76925" />
+  <polygon points="1044,292 1056,285.4 1056,298.6" fill="#C76925" />
+  <polyline points="1054.32,292 1100.68,292" fill="none" stroke="#C76925" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 8" />
+  <g id="processing-in">
+    <rect x="218" y="389" width="556" height="100" rx="16" fill="#EAF4FF" stroke="#94BDE5" stroke-width="2" />
+    <polyline points="260.9,419.2 251,419.2 251,428" fill="none" stroke="#155CA8" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="260.9,458.8 251,458.8 251,450" fill="none" stroke="#155CA8" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="285.1,419.2 295,419.2 295,428" fill="none" stroke="#155CA8" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="285.1,458.8 295,458.8 295,450" fill="none" stroke="#155CA8" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <ellipse cx="273.0" cy="439.0" rx="9.9" ry="9.9" fill="none" stroke="#155CA8" stroke-width="3.3000000000000003" />
+    <ellipse cx="273.0" cy="439.0" rx="2.2" ry="2.2" fill="#155CA8" stroke="#155CA8" stroke-width="3.3000000000000003" />
+    <text x="324" y="431.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="30" fill="#155CA8" text-anchor="start" font-weight="bold">视觉处理 VP</text>
+    <text x="324" y="470.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="26" fill="#142E45" text-anchor="start" font-weight="normal">识别宝箱图标与交互提示</text>
+  </g>
+  <g id="processing-out">
+    <rect x="840" y="389" width="556" height="100" rx="16" fill="#E5F6F0" stroke="#80BEAE" stroke-width="2" />
+    <polyline points="895,417 913.7,423.6 911.5,444.5 906,453.3 895,461 884,453.3 878.5,444.5 876.3,423.6 895,417" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="887.3,437.9 892.8,444.5 903.8,432.4" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="946" y="431.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="30" fill="#006C62" text-anchor="start" font-weight="bold">窗口管理与安全检查</text>
+    <text x="946" y="470.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="26" fill="#142E45" text-anchor="start" font-weight="normal">核对窗口、焦点和画面时效</text>
+  </g>
+  <g id="interface-in">
+    <rect x="218" y="546" width="556" height="100" rx="16" fill="#EAF4FF" stroke="#94BDE5" stroke-width="2" />
+    <rect x="251.0" y="578.4" width="44.0" height="35.2" rx="3.3000000000000003" fill="none" stroke="#155CA8" stroke-width="3.3000000000000003" />
+    <ellipse cx="264.2" cy="589.4" rx="3.3000000000000003" ry="3.3000000000000003" fill="none" stroke="#155CA8" stroke-width="3.3000000000000003" />
+    <polyline points="252.1,605.9 263.1,598.2 270.8,605.9 281.8,591.6 293.9,604.8" fill="none" stroke="#155CA8" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="324" y="588.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="30" fill="#155CA8" text-anchor="start" font-weight="bold">视觉接口 VI</text>
+    <text x="324" y="627.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="26" fill="#142E45" text-anchor="start" font-weight="normal">截取游戏客户区，附上时间戳</text>
+  </g>
+  <g id="interface-out">
+    <rect x="840" y="546" width="556" height="100" rx="16" fill="#E5F6F0" stroke="#80BEAE" stroke-width="2" />
+    <rect x="871.9" y="580.6" width="46.2" height="30.800000000000004" rx="3.3000000000000003" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" />
+    <polyline points="880.7,589.4 882.9,589.4" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="889.5,589.4 891.7,589.4" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="898.3,589.4 900.5,589.4" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="907.1,589.4 909.3,589.4" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="880.7,597.1 882.9,597.1" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="889.5,597.1 891.7,597.1" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="898.3,597.1 900.5,597.1" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="907.1,597.1 909.3,597.1" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="884,604.8 906,604.8" fill="none" stroke="#006C62" stroke-width="3.3000000000000003" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="946" y="588.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="30" fill="#006C62" text-anchor="start" font-weight="bold">控制接口 CI</text>
+    <text x="946" y="627.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="26" fill="#142E45" text-anchor="start" font-weight="normal">发送按键并返回输入回执</text>
+  </g>
+  <g id="client">
+    <rect x="218" y="703" width="1178" height="74" rx="14" fill="#142E45" stroke="none" stroke-width="2" />
+    <rect x="652" y="726" width="46" height="28" rx="9" fill="none" stroke="#FFFFFF" stroke-width="3" />
+    <polyline points="660,740 670,740" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="665,735 665,745" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <ellipse cx="683.0" cy="743.0" rx="1.6" ry="1.6" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="3" />
+    <ellipse cx="690.0" cy="737.0" rx="1.6" ry="1.6" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="3" />
+    <text x="727" y="752.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="30" fill="#FFFFFF" text-anchor="start" font-weight="bold">鸣潮游戏窗口</text>
+  </g>
+  <polygon points="433,337 441.25,352 424.75,352" fill="#155CA8" />
+  <polyline points="433,387 433,349.9" fill="none" stroke="#155CA8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="459" y="371.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="24" fill="#155CA8" text-anchor="start" font-weight="bold">出现交互提示</text>
+  <polygon points="975,387 966.75,372 983.25,372" fill="#006C62" />
+  <polyline points="975,337 975,374.1" fill="none" stroke="#006C62" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="1001" y="371.5" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="24" fill="#006C62" text-anchor="start" font-weight="bold">请求交互</text>
+  <polygon points="433,491 441.25,506 424.75,506" fill="#155CA8" />
+  <polyline points="433,544 433,503.9" fill="none" stroke="#155CA8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="459" y="527.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="24" fill="#155CA8" text-anchor="start" font-weight="bold">带帧号的画面</text>
+  <polygon points="975,544 966.75,529 983.25,529" fill="#006C62" />
+  <polyline points="975,491 975,531.1" fill="none" stroke="#006C62" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="1001" y="527.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="24" fill="#006C62" text-anchor="start" font-weight="bold">通过检查</text>
+  <polygon points="433,648 441.25,663 424.75,663" fill="#155CA8" />
+  <polyline points="433,701 433,660.9" fill="none" stroke="#155CA8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="459" y="684.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="24" fill="#155CA8" text-anchor="start" font-weight="bold">交互前后的画面</text>
+  <polygon points="975,701 966.75,686 983.25,686" fill="#006C62" />
+  <polyline points="975,648 975,688.1" fill="none" stroke="#006C62" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="1001" y="684.0" font-family="Microsoft YaHei UI, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="24" fill="#006C62" text-anchor="start" font-weight="bold">按下交互键</text>
+</svg>

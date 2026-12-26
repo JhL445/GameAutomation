@@ -28,6 +28,7 @@ RISK = frozenset(
         "CLAIM_TASK",
         "CLAIM_MILESTONES",
         "CLAIM_HONOR",
+        "CLAIM_SIGNIN",
     )
 )
 
@@ -41,6 +42,33 @@ def pending(task, intent):
         or intent in RISK
         or task.phase in ("battle", "drops", "supply_result", "after_supply")
         or s.get("resume_only")
+    )
+
+
+def selected_support(task, obs):
+    """A matched swap has no outstanding debit. Never offer another swap."""
+    friend = getattr(task, "friend", None)
+    s, f = task.snapshot, obs.facts
+    slot = f.get("support_slot")
+    return bool(
+        task.phase == "friend"
+        and friend
+        and friend.phase == "confirm"
+        and friend.verified_swap_row
+        and not friend.fallback
+        and s.get("pending_action") == "SWAP_FRIEND"
+        and (s.get("last_receipt") or {}).get("state") == "SENT"
+        and not task.pending
+        and not s.get("rewards", {}).get("pending")
+        and obs.scene == "SUPPORT"
+        and f.get("support") is True
+        and f.get("members") == friend.members
+        and type(slot) is int
+        and 1 <= slot <= 4
+        and friend.selected_slot in (None, slot)
+        and f.get("support_name") == friend.members[slot - 1]
+        and f.get("selected_row") in (None, friend.verified_swap_row)
+        and f.get("message") != "队伍角色已满"
     )
 
 
@@ -145,7 +173,7 @@ def alternate_world(obs, advice):
     """Require fresh HUD geometry even when the chat OCR failed on the original path."""
     if (
         advice
-        and advice.get("choice") in ("advance", "relocate")
+        and advice.get("choice") in ("advance", "relocate", "rejoin")
         and advice.get("scene") == "WORLD"
         and obs.scene == "UNKNOWN"
         and obs.facts.get("world_hint") == "four_hud_icons"
@@ -179,6 +207,10 @@ class SupplyCheck:
         first = not self.started
         outcome = self.check(obs)
         entering = first and self.started
+        if task.phase == "entry" and outcome in ("checking", "ready"):
+            # The map is loaded. The independent supply check can still
+            # intercept a delayed card, but must never send another login.
+            task.phase = "world"
         if entering:
             note("CHECK_SUPPLY", obs, branch=outcome)
         if outcome == "ready" and "supply_check" not in task.snapshot:
@@ -304,6 +336,10 @@ class RecoverySession:
     ):
         """Return False to stop, True to re-observe, or a constrained target scene."""
         options = recovery_options(task, intent, owned=owned)
+        support = trigger in ("timeout", "exhausted") and selected_support(task, obs)
+        if support:
+            expected = {"SUPPORT", "TEAM"}
+            options.extend(("wait", "observe"))
         guide = guide_recovery(task, obs, intent) if trigger in ("exhausted", "timeout") else {}
         if guide:
             options = [v for v in options if v != "restart"] + list(guide)
@@ -315,6 +351,15 @@ class RecoverySession:
             attempts=attempts,
             action=intent,
         )
+        if (
+            not expected
+            and task.phase == "select_stage"
+            and intent == "FIND_ECHO"
+            and not pending(task, intent)
+            and trigger in ("timeout", "exhausted")
+        ):
+            # Scrolling is reversible. Only the original guide views may resume this search.
+            expected = {"BUILD_PLAN", "GUIDE_CATEGORIES", "ECHO_LIST"}
         if trigger == "network":
             options = [v for v in options if v in ("wait", "abort", "hold", "escalate", "restart")]
             if can_reconnect(task, obs, intent):
@@ -358,13 +403,18 @@ class RecoverySession:
                 guide=task.snapshot.get("guide_search"),
                 visible=[name for name, _ in obs.facts.get("categories", [])],
             )
+        if support:
+            context.update(
+                detail=f"已发出第{task.friend.row}行好友互换，原四人及同名支援已核实。"
+                "若仍在支援页且选择正确，可 control 点击确认一次，交回 TEAM。不要重选或开战。"
+            )
         called = time.monotonic()
         retry = recheck.ask(
             obs.frame,
             task.phase,
             trigger,
             attempts,
-            pending=pending(task, intent),
+            pending=pending(task, intent) and not support,
             issues=obs.issues,
             control=context,
         )
@@ -374,20 +424,35 @@ class RecoverySession:
         if not result:
             return False
         choice = result["choice"]
+        if support and retry and choice == "control":
+            # A proposal alone proves nothing. Only a fresh TEAM pair with
+            # the same team, members and support slot may authorize battle.
+            task.friend.slot = obs.facts["support_slot"]
+            task.friend.phase = "verify"
+        trial = recheck.adaptation
+        local = bool(trial and trial.hit)
+        if trial:
+            incident.update(rule_id=trial.pattern.key, rule_source=trial.audit["source"])
         incident.update(
-            external=choice,
             reply_valid=recheck.accepted,
             elapsed_s=round(time.monotonic() - called, 3),
             reason=result.get("reason", ""),
         )
-        task.snapshot.setdefault("external_reviews", []).append(
-            dict(result, trigger=trigger, phase=task.phase, attempts=attempts)
-        )
+        if recheck.delegation and recheck.delegation.audit:
+            incident["delegation"] = recheck.delegation.audit
+        if not local:
+            decision = trial.audit["proposal"] if trial else result
+            incident["external"] = decision["choice"]
+            task.snapshot.setdefault("external_reviews", []).append(
+                dict(decision, trigger=trigger, phase=task.phase, attempts=attempts)
+            )
         tag = (
             "CLAUDE_DECISION"
             if getattr(recheck.advisor, "provider_name", None) == "Claude"
             else "TERRA_DECISION"
         )
+        if local:
+            tag = "LOCAL_RULE"
         note(
             tag,
             obs,
@@ -396,7 +461,7 @@ class RecoverySession:
             reason=result.get("reason", ""),
             trigger=trigger,
         )
-        if choice in ("abort", "restart", "hold", "escalate"):
+        if choice in ("abort", "restart", "hold", "escalate") and not retry:
             task.snapshot["disposition"] = choice
         if not retry:
             return False

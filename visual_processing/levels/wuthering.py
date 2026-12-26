@@ -10,6 +10,7 @@ from ext_intf.launch import LaunchError
 from ..games.field import patch
 from ..games.field_steps import Steps
 from ..games.field_tasks import FieldTasks, _ConflictingReadings
+from ..games.human_cues import matches
 from ..games.menu_ocr import menu
 from ..games.waveplate_ocr import prompt, read_currency
 from ..games.wuthering import REWARD_PROMPT, Wuthering
@@ -398,6 +399,7 @@ class Adapter:
         if names and not names.intersection({"elements", "reward_options"}):
             return
         options = []
+        paired_labels = matches("wuthering", "offer", im)
         for key, mult, box, roi in (
             ("SINGLE", 1, (235, 324, 412, 353), (260, 326, 294, 351)),
             ("DOUBLE", 2, (542, 324, 718, 353), (570, 326, 604, 351)),
@@ -406,18 +408,26 @@ class Adapter:
             present = self.model.match(im, key, 0.90)
             if not present:
                 rect, icon = self.model.templates[key][-1]
-                present = (
-                    cv2.matchTemplate(patch(im, rect), icon, cv2.TM_CCOEFF_NORMED)[0, 0] >= 0.95
+                present = cv2.matchTemplate(patch(im, rect), icon, cv2.TM_CCOEFF_NORMED)[0, 0] >= (
+                    0.90 if paired_labels else 0.95
                 )
             if not present:
                 out.issues.append(key.lower() + "_unconfirmed")
                 continue
             cost = await number(reader, key.lower(), roi, r"([0-9]{1,3})")
-            if cost is not None and cost != 40 * mult:
+            if cost is not None and cost not in (40 * mult, 60 * mult):
                 out.issues.append("unexpected_cost")
                 cost = None
             options.append({"id": key.lower(), "multiplier": mult, "cost": cost})
             out.elements.append({"id": key.lower(), "box_client": [2 * x for x in box]})
+        if (
+            len(options) == 2
+            and all(o["cost"] is not None for o in options)
+            and options[0]["cost"] * 2 != options[1]["cost"]
+        ):
+            out.issues.append("conflicting_costs")
+            for option in options:
+                option["cost"] = None
         out.facts["reward_options"] = options
 
     async def extract(self, reader, depth, names):
@@ -462,7 +472,9 @@ class Adapter:
             ("PAGE", "DAILY", 0.87),
             ("DOMAIN", "DOMAIN", 0.90),
         ):
-            if model.match(im, key, threshold):
+            if model.match(im, key, threshold) or (
+                key == "PAY" and matches("wuthering", "offer", im)
+            ):
                 out.scene = scene
                 break
         if out.scene == "UNKNOWN" and depth >= 2:

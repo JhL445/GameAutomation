@@ -40,14 +40,14 @@ def training_only(profile):
     )
 
 
-def inspect(game, *, disc_demo=False):
+def inspect(game, *, disc_demo=False, supervised=False):
     """No launch, capture, network, or state writes."""
     p = load_profile(game)
     if game == "genshin":
         from scripts.check_daily import check_genshin
         from scripts.run_field import installed
 
-        if disc_demo or not training_only(p):
+        if disc_demo or (not supervised and not training_only(p)):
             check_genshin(installed(p))
     target = Manager(p).launch(dry_run=True)["target"]
     left, top, right, bottom = target["bounds"]
@@ -79,11 +79,33 @@ def inspect(game, *, disc_demo=False):
 
 class Live:
     def __init__(
-        self, cancel, demo=None, *, terra=False, terra_session=None, claude=False, record=False
+        self,
+        cancel,
+        demo=None,
+        *,
+        terra=False,
+        terra_session=None,
+        claude=False,
+        record=False,
+        resume_genshin=False,
+        resume_wuthering_patch=False,
+        single_rewards=False,
     ):
         if claude and (terra or terra_session or demo):
             raise ValueError("Claude needs exclusive supervision of a normal queue")
         self.claude = claude
+        self.resume_genshin = resume_genshin
+        self.genshin_recovery = None
+        self.resume_commission = False
+        self.resume_wuthering_patch = resume_wuthering_patch
+        self.resume_wuthering_login = False
+        self.resume_wuthering_daily = False
+        self.single_rewards = single_rewards
+        self.resume_events = False
+        self.resume_daily = None
+        self.resume_balance = False
+        self.rewards_only = False
+        self.resume_radio = None
         self.terra_session = terra_session
         self.terra = terra and not demo
         self.demo = demo
@@ -126,9 +148,49 @@ class Live:
             if self.proposal:
                 plan = self.proposal.get("strategy") or self.proposal.get("plan") or self.proposal
                 update("Codex 当日方案 · " + plan["stage"])
-        profile = inspect(game, disc_demo=bool(self.demo))
+        profile = inspect(game, disc_demo=bool(self.demo), supervised=self.claude)
         self.manager = Manager(profile, advance_wuthering=True)
         state = self.manager.status()
+        if self.resume_wuthering_daily:
+            from apps.wuthering.menus import (
+                reconcile_daily_navigation,
+                reconcile_free_bundle,
+                verified_daily_pause,
+            )
+
+            if game != "wuthering" or not self.claude or state["state"] != "ON_TARGET":
+                raise LaunchError("INSTANCE_CHANGED", "没有保留的鸣潮行迹窗口")
+            w = WindowManager(profile).get_info()
+            identity = (w.pid, w.hwnd, w.process_started)
+            log = Journal(ROOT / "state" / "field", game, ACCOUNT)
+            latest = next(reversed(log.log.values()), {})
+            folder = DATASET / game / "daily"
+            day = game_day(OFFSET)
+            if not latest or latest.get("run_id") != next(reversed(log.log)):
+                raise LaunchError("UNVERIFIED", "行迹记录不匹配")
+            if reconcile_daily_navigation(latest, folder, identity, day) or reconcile_free_bundle(
+                latest, folder, identity, day
+            ):
+                log.run_id = latest["run_id"]
+                log.save(latest)
+            elif not verified_daily_pause(latest, folder, identity, day):
+                raise LaunchError("UNVERIFIED", "未核实行迹导航")
+            self.resume_daily = (latest["run_id"], latest["signin"])
+            return self.field(profile, update)
+        if self.resume_wuthering_login:
+            if game != "wuthering" or not self.claude or state["state"] != "ON_TARGET":
+                raise LaunchError("INSTANCE_CHANGED", "没有保留的鸣潮登录实例")
+            return self.field(profile, update)
+        if self.resume_wuthering_patch:
+            if game == "wuthering" and self.claude:
+                self.resume_event_navigation()
+            if game != "wuthering" or not self.claude or not self.patch_child():
+                raise LaunchError("INSTANCE_CHANGED", "没有本次更新重启的鸣潮实例")
+            return self.field(profile, update)
+        if self.resume_genshin:
+            if game != "genshin" or not self.claude or not state.get("pid"):
+                raise LaunchError("INSTANCE_CHANGED", "只能续接本轮保留的原神窗口")
+            return self.field(profile, update)
         if state["state"] != "NOT_RUNNING":
             if not state.get("pid"):
                 raise LaunchError("STATUS", state.get("message") or state["state"])
@@ -190,6 +252,279 @@ class Live:
                 ):
                     self.manager.close(expected_pid=pid)
 
+    @contextmanager
+    def retained_wuthering_login(self, profile, update):
+        import psutil
+        from apps.wuthering.update import world_rejoin
+
+        latest = next(
+            reversed(Journal(ROOT / "state" / "field", "wuthering", ACCOUNT).log.values()), {}
+        )
+        w = WindowManager(profile).get_info()
+        proc = psutil.Process(w.pid)
+        if (
+            latest.get("launch_owner") != [w.pid, w.hwnd, w.process_started]
+            or not (
+                self.resume_daily == (latest.get("run_id"), latest.get("signin"))
+                and self.resume_wuthering_daily
+                and latest.get("day") == game_day(OFFSET)
+                or self.resume_wuthering_login
+                and world_rejoin(latest, game_day(OFFSET), w.pid, w.hwnd)
+            )
+            or proc.create_time() != w.process_started
+            or Path(proc.exe()) != profile.executable
+        ):
+            raise LaunchError("INSTANCE_CHANGED", "未核实上次登录复核与原窗口")
+        self.resume_wuthering_login = False
+        self.hold_owned = True
+        update(
+            "核实本轮鸣潮保留窗口，重新识别行迹"
+            if self.resume_daily
+            else "核实本轮鸣潮保留窗口，重新识别入场画面"
+        )
+        self.resume_wuthering_daily = False
+        try:
+            yield w
+        finally:
+            if (
+                not self.hold_owned
+                and proc.is_running()
+                and self.manager.status().get("pid") == w.pid
+            ):
+                self.manager.close(expected_pid=w.pid)
+
+    @contextmanager
+    def patched_wuthering(self, profile, update):
+        import time
+
+        proc = self.patch_child()
+        if not proc:
+            raise LaunchError("INSTANCE_CHANGED", "重启后的鸣潮进程不匹配")
+        born = proc.create_time()
+        self.resume_wuthering_patch = False
+        update("已核实鸣潮补丁重启，等待新窗口并重新核对登录状态")
+        try:
+            deadline = time.monotonic() + profile.timeout_seconds
+            while time.monotonic() < deadline:
+                self.check()
+                state = self.manager.status()
+                if not proc.is_running() or state.get("pid") != proc.pid:
+                    raise LaunchError("INSTANCE_CHANGED", "更新后的游戏进程已变")
+                if state["state"] == "ON_TARGET":
+                    w = WindowManager(profile).get_info()
+                    if (w.pid, w.process_started) != (proc.pid, born):
+                        raise LaunchError("INSTANCE_CHANGED", "更新后的实例与窗口不匹配")
+                    yield w
+                    return
+                self.cancel.wait(0.5)
+            raise LaunchError("WAITING_WINDOW", "更新后的窗口未就绪")
+        finally:
+            if (
+                not self.hold_owned
+                and proc.is_running()
+                and self.manager.status().get("pid") == proc.pid
+            ):
+                self.manager.close(expected_pid=proc.pid)
+
+    def resume_event_navigation(self):
+        """A retained client can resume after a verified non-spending event tab click."""
+        from apps.wuthering.menus import verified_event_navigation
+
+        journal = Journal(ROOT / "state" / "field", "wuthering", ACCOUNT)
+        latest = next(reversed(journal.log.values()), {})
+        if latest.get("pending") == "open_pass":
+            from apps.wuthering.radio import resume_panel
+
+            w = WindowManager(self.manager.p).get_info()
+            panel = resume_panel(
+                latest,
+                DATASET / "wuthering" / "daily",
+                (w.pid, w.hwnd, w.process_started),
+                game_day(OFFSET),
+            )
+            if not panel or latest.get("run_id") != next(reversed(journal.log)):
+                raise LaunchError("UNVERIFIED", "未确认电台导航")
+            latest["events"][-1].update(verified=True, navigation_recovery=panel)
+            latest.update(
+                stop="radio_verified", pending=None, recovered_failure=latest.pop("failure")
+            )
+            journal.run_id = latest["run_id"]
+            journal.save(latest)
+            return
+        if latest.get("pending") == "challenge":
+            from apps.wuthering.tacet_daily import reconcile_guide
+
+            w = WindowManager(self.manager.p).get_info()
+            if latest.get("run_id") != next(reversed(journal.log)) or not reconcile_guide(
+                latest, DATASET / "wuthering", (w.pid, w.hwnd, w.process_started), game_day(OFFSET)
+            ):
+                raise LaunchError("UNVERIFIED", "上次挑战结算未核实")
+            journal.run_id = latest["run_id"]
+            journal.save(latest)
+            return
+        if latest.get("pending") == "claim_activity":
+            from apps.wuthering.menus import reconcile_free_bundle
+
+            w = WindowManager(self.manager.p).get_info()
+            if latest.get("run_id") != next(reversed(journal.log)) or not reconcile_free_bundle(
+                latest,
+                DATASET / "wuthering" / "daily",
+                (w.pid, w.hwnd, w.process_started),
+                game_day(OFFSET),
+            ):
+                raise LaunchError("UNVERIFIED", "上次活跃奖励回执未确认")
+            journal.run_id = latest["run_id"]
+            journal.save(latest)
+            return
+        if latest.get("pending") != "open_signin":
+            return
+        w = WindowManager(self.manager.p).get_info()
+        identity = (w.pid, w.hwnd, w.process_started)
+        previous_id = next(reversed(journal.log))
+        if latest.get("run_id") != previous_id or not previous_id.isalnum():
+            raise LaunchError("INSTANCE_CHANGED", "缺少原活动记录")
+        path = DATASET / "wuthering" / "daily" / previous_id
+        if not verified_event_navigation(latest, path, identity, game_day(OFFSET)):
+            raise LaunchError("UNVERIFIED", "未确认活动导航回执")
+        proc = self.patch_child()
+        if not proc or (proc.pid, proc.create_time()) != (w.pid, w.process_started):
+            raise LaunchError("INSTANCE_CHANGED", "活动窗口非原更新实例")
+        latest.update(
+            navigation_recovery=dict(
+                previous_pending="open_signin", verified="events_unknown", owner=list(identity)
+            ),
+            pending=None,
+        )
+        journal.run_id = previous_id
+        journal.save(latest)
+        self.resume_events = True
+
+    def patch_child(self):
+        from apps.wuthering.update import patch_child
+
+        journal = Journal(ROOT / "state" / "field", "wuthering", ACCOUNT)
+        previous = iter(reversed(journal.log.values()))
+        report = next(previous, {})
+        day = game_day(OFFSET)
+        while (
+            report.get("node") == "B1.pass"
+            and report.get("stop") == "missing_page_evidence"
+            and not report.get("pending")
+            and report.get("events") == []
+            and report.get("spent") == 0
+            and report.get("daily")
+            and report.get("day") == day
+            and (report.get("failure") or {}).get("expected") == "radio_tasks"
+            and all(a.get("choice") == "rejoin" for a in report.get("external_reviews", []))
+        ):
+            prev_id = report.get("resumed_from")
+            report = next(previous, {})
+            if report.get("run_id") != prev_id:
+                return None
+        if report.get("stop") == "radio_verified":
+            w = WindowManager(self.manager.p).get_info()
+            if (
+                report["day"] != day
+                or report.get("pending")
+                or not report.get("daily")
+                or report["launch_owner"] != [w.pid, w.hwnd, w.process_started]
+                or not report["events"][-1].get("navigation_recovery")
+            ):
+                return None
+            self.resume_daily = (report["run_id"], report["signin"])
+            self.resume_radio = report["activity"]
+            report = next(previous, {})
+        if report.get("stop") == "settlement_verified":
+            w = WindowManager(self.manager.p).get_info()
+            if (
+                report["day"] != day
+                or report.get("pending")
+                or report["last"]["scene"] != "daily"
+                or report["launch_owner"] != [w.pid, w.hwnd, w.process_started]
+            ):
+                return None
+            if self.resume_daily is None:
+                self.resume_daily = (report["run_id"], report["signin"])
+            self.rewards_only = True
+            report = next(previous, {})
+
+        def previous_daily(entry):
+            from apps.wuthering.menus import verified_daily_pause
+
+            w = WindowManager(self.manager.p).get_info()
+            if not verified_daily_pause(
+                entry, DATASET / "wuthering" / "daily", (w.pid, w.hwnd, w.process_started), day
+            ):
+                raise LaunchError("UNVERIFIED", "无法核实上次日常操作")
+            if self.resume_daily is None:
+                self.resume_daily = (entry["run_id"], entry["signin"])
+            return next(previous, {})
+
+        while report.get("stop") in ("inspect_activity", "daily_changed"):
+            report = previous_daily(report)
+        if (report.get("failure") or {}).get("detail") == "BALANCE":
+            from apps.wuthering.menus import verified_balance_pause
+
+            w = WindowManager(self.manager.p).get_info()
+            if not verified_balance_pause(
+                report, DATASET / "wuthering" / "daily", (w.pid, w.hwnd, w.process_started), day
+            ):
+                return None
+            if self.resume_daily is None:
+                self.resume_balance = True
+                self.resume_daily = (report["run_id"], report["signin"])
+            report = next(previous, {})
+        while report.get("stop") in ("inspect_activity", "daily_changed"):
+            report = previous_daily(report)
+        while (
+            report.get("pending") == "open_signin" or report.get("navigation_recovery")
+        ) and report.get("day") == day:
+            report = next(previous, {})
+        if report.get("stop") == "ROUTE_TIMEOUT":
+            # An update child already reached the world. Only the explicit
+            # world rejoin verdict can authorize another local observation.
+            from apps.wuthering.update import world_rejoin
+
+            prior = next(previous, {})
+            proc = patch_child(self.manager, prior, day)
+            if proc and world_rejoin(report, day, proc.pid, self.manager.status().get("hwnd")):
+                return proc
+            return None
+        return patch_child(self.manager, report, day)
+
+    @contextmanager
+    def retained_genshin(self, profile, update):
+        import psutil
+        from apps.genshin.live_daily import held_start
+
+        w = WindowManager(profile).get_info()
+        identity = (w.pid, w.hwnd, w.process_started)
+        journal = Journal(ROOT / "state" / "field", "genshin", ACCOUNT)
+        if self.resume_commission:
+            from apps.genshin.commission import held_commission
+
+            held_commission(journal, game_day(OFFSET), identity)
+        else:
+            held_start(journal, game_day(OFFSET), identity, recovery=self.genshin_recovery)
+        proc = psutil.Process(w.pid)
+        if proc.create_time() != w.process_started or Path(proc.exe()) != profile.executable:
+            raise LaunchError("INSTANCE_CHANGED", "保留窗口进程已变化")
+        self.hold_owned = True
+        update(
+            "核实原神保留窗口，复查倒地状态"
+            if self.genshin_recovery
+            else "核实原神保留窗口，继续当日任务"
+        )
+        try:
+            yield w
+        finally:
+            if (
+                not self.hold_owned
+                and proc.is_running()
+                and self.manager.status().get("pid") == w.pid
+            ):
+                self.manager.close(expected_pid=w.pid)
+
     def rail(self, update):
         from apps.starrail import daily, monitor
 
@@ -239,24 +574,42 @@ class Live:
             utc_offset=OFFSET,
             budget=BUDGET[game],
             require_points=False,
+            single_rewards=game == "wuthering" and self.single_rewards,
         )
         try:
-            remaining, _ = Journal(ROOT / "state" / "field", game, ACCOUNT).prepare(
-                day, args.budget
-            )
+            journal = Journal(ROOT / "state" / "field", game, ACCOUNT)
+            args.resume_commission = self.resume_commission
+            if self.resume_commission:
+                from apps.genshin.commission import held_commission
+
+                held_commission(journal, day)
+                remaining = 0
+            else:
+                remaining, _ = journal.prepare(day, args.budget)
         except Review as exc:
             if str(exc) == "already_verified":
                 return "skipped", "今日已核实完成"
             return "review", "上次动作尚未核实"
         planning = None
         args.demo_default = bool(self.demo)
+        args.resume_held = self.resume_genshin
+        args.genshin_recovery = self.genshin_recovery
         if self.terra or self.claude:
             from apps.terra import live_advisor
 
             args.advisor = live_advisor(
                 game, claude=self.claude, cancel=self.cancel, session=self.terra_session
             )
-        if game == "genshin" and not self.demo and training_only(p):
+        if self.genshin_recovery or self.resume_commission:
+            from apps.genshin.live_daily import enabled
+
+            if (
+                game != "genshin"
+                or not self.resume_genshin
+                or not enabled(getattr(args, "advisor", None))
+            ):
+                raise Review("missing_genshin_recovery_session")
+        if game == "genshin" and not self.demo and not self.claude and training_only(p):
             from scripts.probe_genshin_training import run as refresh_training
 
             result = refresh_training(
@@ -278,23 +631,66 @@ class Live:
                 day,
                 remaining,
                 provider=getattr(args, "advisor", None),
+                local_only=self.rewards_only,
             )
         start = planning.starting() if planning else nullcontext()
         from apps.recovery import Supervisor
 
         supervisor = args.supervisor = Supervisor(game, getattr(args, "advisor", None), owned=True)
+        patch_resumed = self.resume_wuthering_patch
         with start:
             while True:
                 try:
-                    with self.owned(p, update) as w:
+                    scope = self.retained_genshin if self.resume_genshin else self.owned
+                    if self.resume_wuthering_login or self.resume_wuthering_daily:
+                        scope = self.retained_wuthering_login
+                    if self.resume_wuthering_patch:
+                        scope = self.patched_wuthering
+                    with scope(p, update) as w:
                         try:
                             return self._field_run(args, w, update, login, live, planning)
+                        except Exception:
+                            if game == "genshin" and supervisor.disposition is None:
+                                supervisor.disposition = "hold"
+                            raise
                         finally:
                             if supervisor:
                                 self.hold_owned = supervisor.preserve
                                 if planning:
                                     supervisor.archive(planning.startup_record)
-                except LaunchError:
+                except LaunchError as exc:
+                    if (
+                        game == "wuthering"
+                        and self.claude
+                        and not patch_resumed
+                        and exc.code
+                        in {
+                            "WAITING_WINDOW",
+                            "INSTANCE_CHANGED",
+                            "NO_WINDOW",
+                            "UPDATE_RESTART",
+                            "FRAME_TIMEOUT",
+                        }
+                    ):
+                        from apps.wuthering.update import patch_child, patch_receipt
+
+                        log = Journal(ROOT / "state" / "field", game, ACCOUNT).log
+                        entry = next(reversed(log.values()), {})
+                        if patch_receipt(entry, day) and entry.get("launch_owner") == list(
+                            getattr(args, "launch_owner", ())
+                        ):
+                            for _ in range(24):
+                                self.check()
+                                if patch_child(self.manager, entry, day):
+                                    break
+                                self.cancel.wait(0.5)
+                            else:
+                                raise
+                            patch_resumed = self.resume_wuthering_patch = True
+                            supervisor = args.supervisor = Supervisor(
+                                game, args.advisor, owned=True
+                            )
+                            continue
                     if (
                         not supervisor
                         or supervisor.disposition != "restart"
@@ -311,18 +707,44 @@ class Live:
     def _field_run(self, args, w, update, login, live, planning):
         from apps.field_routine import Review
 
+        args.launch_owner = (w.pid, w.hwnd, w.process_started)
+
+        def day_spent(r):
+            previous = args.budget - r["budget"] if args.game == "wuthering" else 0
+            return previous + r["spent"]
+
         def ready(port, guard):
             if port.owner != (w.pid, w.hwnd, w.process_started):
                 raise Review("instance_changed")
+            if self.resume_daily and port.game == "wuthering":
+                update(
+                    "已核实行迹五档，重读电台"
+                    if self.resume_radio
+                    else "已核实签到与上一轮日常回执，重读行迹"
+                )
+                port.resume_daily = self.resume_daily
+                port.resume_radio = self.resume_radio
+                port.rewards_only = self.rewards_only
+                port.resume_balance = self.resume_balance
+                self.resume_balance = False
+                self.resume_daily = None
+                return
+            if self.resume_events and port.game == "wuthering":
+                update("已核实活动入口，重读活动页面")
+                port.resume_events = True
+                self.resume_events = False
+                return
             update("等待进入世界 · 如有登录确认请处理")
             login(port, guard)
 
         def progress(r):
             selected = (r.get("selection") or {}).get("stage", "签到与每日")
-            action = r.get("pending") or "复核进度"
+            action = r.get("pending") or r.get("node") or "复核进度"
             last = (r.get("events") or [{}])[-1]
             multiple = " · 双倍" if last.get("multiplier") == 2 else ""
-            update(f"{selected} · {action}{multiple} · 已消耗 {r['spent']}")
+            if last.get("rounds_total"):
+                multiple = f" · 第 {last['round_index']}/{last['rounds_total']} 场" + multiple
+            update(f"{selected} · {action}{multiple} · 已消耗 {day_spent(r)}")
 
         r = live(
             args,
@@ -333,6 +755,9 @@ class Live:
             proposal=self.proposal,
             planning=planning,
         )
+        if r["stop"] == "healed_only" and self.genshin_recovery == "heal":
+            self.preserved = True
+            return "skipped", "已退出秘境并恢复全队，保留窗口，未继续每日"
         ok = r["stop"] == "finish" and r["daily"] and not r["pending"]
         reason = "每日已核实" if ok else ("每日已领 · " if r["daily"] else "") + str(r["stop"])
         failure = r.get("failure")
@@ -342,7 +767,7 @@ class Live:
                 reason += " · 动作未核实，暂停重发"
         if self.demo and not ok and not r["daily"]:
             self.demo.review(reason)
-        return ("done" if ok else "review"), f"{reason} · 已消耗 {r['spent']}"
+        return ("done" if ok else "review"), f"{reason} · 已消耗 {day_spent(r)}"
 
     def discs(self, profile, owner, root, version, guard, update, status):
         """Persist the debit and per-disc evidence before permitting another fight."""
@@ -543,6 +968,26 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--execute", action="store_true")
     cli.add_argument("--zzz-only", action="store_true", help="只运行绝区零完整每日")
+    cli.add_argument("--wuthering-only", action="store_true", help="只运行鸣潮正式每日")
+    cli.add_argument(
+        "--resume-wuthering-login", action="store_true", help="核实原窗口后续接鸣潮入场"
+    )
+    cli.add_argument("--resume-wuthering-daily", action="store_true", help="核实原窗口后重读行迹")
+    cli.add_argument(
+        "--single-rewards", action="store_true", help="鸣潮单次领取一份，保留同本重挑校验"
+    )
+    cli.add_argument("--genshin-only", action="store_true", help="只运行原神完整每日")
+    cli.add_argument("--resume-genshin", action="store_true", help="核实保留的原神窗口后从签到复查")
+    cli.add_argument(
+        "--resume-genshin-commission",
+        action="store_true",
+        help="仅续核已提交的原神委托与纪行，禁止重打",
+    )
+    cli.add_argument(
+        "--genshin-recovery",
+        choices=("heal", "retry"),
+        help="原神未消费倒地现场，恢复后保留窗口或获准重试",
+    )
     cli.add_argument(
         "--record",
         action="store_true",
@@ -570,16 +1015,54 @@ def main():
         cli.error("--lineup 仅用于 --demo")
     if args.zzz_only and args.demo:
         cli.error("--zzz-only 只用于正式每日")
+    if args.resume_genshin_commission and args.genshin_recovery:
+        cli.error("委托收尾不能与倒地恢复合用")
+    if args.genshin_recovery or args.resume_genshin_commission:
+        args.resume_genshin = True
+    genshin_only = args.genshin_only or args.resume_genshin
+    if args.wuthering_only and (args.demo or args.zzz_only or genshin_only):
+        cli.error("--wuthering-only 只用于鸣潮单独运行")
+    if args.single_rewards and not args.wuthering_only:
+        cli.error("--single-rewards 需要 --wuthering-only")
+    if args.resume_wuthering_login and not (args.wuthering_only and args.claude and args.execute):
+        cli.error("--resume-wuthering-login 需要 --wuthering-only --claude --execute")
+    if args.resume_wuthering_daily and (
+        args.resume_wuthering_login or not (args.wuthering_only and args.claude and args.execute)
+    ):
+        cli.error("--resume-wuthering-daily 只用于独立的鸣潮受监督每日")
+    if genshin_only and (args.demo or args.zzz_only or (args.execute and not args.claude)):
+        cli.error("原神受监督实测需要单独使用 --execute --claude")
+    if args.resume_genshin and not args.execute:
+        cli.error("--resume-genshin 需要 --execute --claude")
     games = DEMO_LINEUPS[args.lineup or DEFAULT_LINEUP] if args.demo else tuple(GAMES)
     if args.zzz_only:
         games = ("zzz",)
+    if genshin_only:
+        games = ("genshin",)
+    if args.wuthering_only:
+        games = ("wuthering",)
     if not args.execute:
         for game in games:
-            print(inspect(game, disc_demo=args.demo).name)
+            print(inspect(game, disc_demo=args.demo, supervised=genshin_only).name)
         return
     cancel = Event()
 
-    if not args.zzz_only:
+    if genshin_only or args.wuthering_only:
+        # Independent of the launcher's stdin, including during an external review.
+        import time
+
+        started_ns = time.time_ns()
+
+        def stop_requested():
+            marker = ROOT / "state" / games[0] / "STOP"
+            while not cancel.wait(0.25):
+                if marker.exists() and marker.stat().st_mtime_ns >= started_ns:
+                    cancel.set()
+                    return
+
+        Thread(target=stop_requested, daemon=True).start()
+
+    if not (args.zzz_only or genshin_only or args.wuthering_only):
         Thread(target=watch_launcher, args=(cancel,), daemon=True).start()
 
     def notify(raw):
@@ -593,9 +1076,18 @@ def main():
                 terra_session=args.terra_session,
                 claude=args.claude,
                 record=args.record,
+                resume_genshin=args.resume_genshin,
+                single_rewards=args.single_rewards,
             )
+            worker.resume_wuthering_login = args.resume_wuthering_login
+            worker.resume_wuthering_daily = args.resume_wuthering_daily
+            worker.genshin_recovery = args.genshin_recovery
+            worker.resume_commission = args.resume_genshin_commission
             result = run_queue(worker, cancel, notify, games=games)
-            if args.zzz_only and result["zzz"]["status"] not in ("done", "skipped"):
+            if (args.zzz_only or args.wuthering_only) and result[games[0]]["status"] not in (
+                "done",
+                "skipped",
+            ):
                 raise SystemExit(1)
             return
         from apps.demo import Demo

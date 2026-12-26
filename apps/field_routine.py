@@ -7,7 +7,7 @@ from apps.field_policy import GAMES, select
 from apps.field_progress import ChallengeProgress, WUTHERING_NODE
 from apps.genshin import controller as commissions
 from apps.wuthering import controller as activity
-from apps.wuthering.strategy import reward_multiplier
+from apps.wuthering.strategy import reward_multiplier, stage_unit
 
 CONTROLLERS = {"genshin": commissions, "wuthering": activity}
 
@@ -27,6 +27,11 @@ class Challenge:
     stage: str
     cost: int
     multiplier: int = 1
+    # A repeat uses the last confirmed daily gap less verified debits. This
+    # estimate is never a new observation of the daily page or proof of credit.
+    remaining: int | None = None
+    budget: int | None = None
+    previous_multiplier: int | None = None
 
     @property
     def payment(self):
@@ -240,6 +245,11 @@ class Routine:
                     r["node"] = flow.signal(phase)
             else:
                 r["node"] = WUTHERING_NODE[phase]
+                if event.get("entry") == "rechallenge":
+                    if phase == "entry":
+                        r["node"] = "C5"
+                    elif phase == "matched":
+                        r["events"][-2]["repeat_observation"]["executed"] = True
             row["node"] = r["node"]
             event.setdefault("checkpoints", []).append(row)
             # The settled edge must be saved atomically with spent and pending.
@@ -247,7 +257,7 @@ class Routine:
                 self.checkpoint()
 
         if not flow:
-            r["node"] = "B6"
+            r["node"] = "C5" if event.get("entry") == "rechallenge" else event["node"]
         return ChallengeProgress(port.folder, publish)
 
     def _loop(self, port):
@@ -266,6 +276,8 @@ class Routine:
 
         stalls = 0
         prior = self.ctx.get("progress_guard")
+        repeat = None
+        repeat_stage = None
         s = port.start()
         advance("ready")
         for _ in range(36):
@@ -281,7 +293,36 @@ class Routine:
             if game == "wuthering" and scene == "daily" and type(s.get("activity")) is int:
                 r["activity"] = s["activity"]
             balance = challenge = None
-            if scene == "world" and r["signin"] == "unchecked":
+            if repeat is not None:
+                balance, gap, previous = repeat
+                budget = r["budget"] - r["spent"]
+                if (
+                    game != "wuthering"
+                    or self.plan.stage != repeat_stage
+                    or self.plan.cost != stage_unit(repeat_stage)
+                    or min(balance, budget) < self.plan.cost
+                    or gap <= 0
+                ):
+                    raise Review("invalid_rechallenge")
+                multiplier = (
+                    reward_multiplier(gap, balance, budget, unit=self.plan.cost)
+                    if self.ctx.get("double_claim") is True
+                    else 1
+                )
+                challenge = Challenge(
+                    self.plan.stage, self.plan.cost, multiplier, gap, budget, previous
+                )
+                action = "challenge"
+                repeat = None
+            elif (
+                game == "wuthering"
+                and scene == "menu"
+                and r["signin"] == "unchecked"
+                and s.get("label") in {"events_unknown", "wu_events"}
+                and not r["events"]
+            ):
+                action = "open_signin"
+            elif scene == "world" and r["signin"] == "unchecked":
                 action = "open_signin"
             elif scene == "signin" and not r["daily"]:
                 status = s.get("signin")
@@ -307,14 +348,68 @@ class Routine:
                     r["daily"] = True
                     action = "open_pass"
                 elif action == "challenge":
+                    if game == "wuthering" and getattr(port, "rewards_only", False):
+                        raise Review("settlement_already_verified")
                     advance("shortfall")
+                    if (
+                        game == "wuthering"
+                        and self.plan
+                        and self.external
+                        and self.external.get("next_stage") not in (None, self.plan.stage)
+                    ):
+                        # A change of route must pass the same price and availability checks as entry.
+                        stage = self.external["next_stage"]
+                        price = self.ctx["available"].get(stage)
+                        updated = select(
+                            self.ctx, external=dict(self.external, stage=stage, cost=price)
+                        )
+                        if not updated:
+                            raise Review("next_stage_needs_calibration")
+                        self.plan = updated
+                        r["selection"] = asdict(updated)
+                        if self.planning and r.get("target_check"):
+                            self.plan = self.planning.bind_route(self.plan, r["selection"])
+                        # Consume an explicit switch once. A resolved Tacet Field
+                        # can have a different name from the original family default.
+                        self.external = {
+                            k: v for k, v in self.external.items() if k != "next_stage"
+                        }
                     if not self.plan:
+                        if (
+                            game == "wuthering"
+                            and self.planning
+                            and callable(getattr(type(port), "inspect_farm", None))
+                        ):
+                            r["node"] = "A6.target"
+                            self.checkpoint()
+                            balance, observed = port.inspect_farm()
+                            self.planning.check_target(observed, self.ctx, r)
+                            self.checkpoint()
                         if self.planning:
                             self.external = self.planning.freeze()
                         self.plan = select(self.ctx, external=self.external, history=self.history)
                         if not self.plan:
                             raise Review("no_valid_plan")
                         r["selection"] = asdict(self.plan)
+                        if self.external and self.external.get("preferred_stage"):
+                            r["selection"].update(
+                                preferred_stage=self.external["preferred_stage"],
+                                fallback=self.external.get("fallback"),
+                            )
+                        elif (
+                            game == "wuthering"
+                            and self.ctx.get("prefer_echo")
+                            and self.plan.stage != GAMES[game].FARM
+                            and GAMES[game].FARM not in self.ctx["available"]
+                        ):
+                            # A material-only executor must not erase the daily preference.
+                            r["selection"].update(
+                                preferred_stage=GAMES[game].FARM,
+                                fallback="needs_calibration",
+                                preference_source="daily_policy",
+                            )
+                        if game == "wuthering" and self.planning and r.get("target_check"):
+                            self.plan = self.planning.bind_route(self.plan, r["selection"])
                     cost = self.plan.cost
                     if prior:
                         if progress(game, prior["view"], s):
@@ -337,15 +432,15 @@ class Routine:
                         raise Review("smaller_payment_needed")
                     if game == "genshin" and s.get("long_term_points") is None:
                         r["points_assumed"] = True
-                    balance = port.balance()
+                    if balance is None:
+                        balance = port.balance()
                     if type(balance) is not int or balance < cost:
                         raise Review("inspect_balance")
                     multiplier = 1
                     if (
                         game == "wuthering"
                         and self.ctx.get("double_claim") is True
-                        and self.plan.stage == GAMES[game].DEFAULT
-                        and cost == 40
+                        and cost == stage_unit(self.plan.stage)
                     ):
                         multiplier = reward_multiplier(
                             s.get("waveplate_task_remaining"),
@@ -353,8 +448,25 @@ class Routine:
                             r["budget"] - r["spent"],
                             farm=self.farm,
                             stalled=stalls,
+                            unit=cost,
                         )
                     challenge = Challenge(self.plan.stage, cost, multiplier)
+                    if (
+                        game == "wuthering"
+                        and not stalls
+                        and cost == stage_unit(self.plan.stage)
+                        and not (
+                            self.external
+                            and self.external.get("next_stage") not in (None, self.plan.stage)
+                        )
+                    ):
+                        challenge = Challenge(
+                            self.plan.stage,
+                            cost,
+                            multiplier,
+                            s.get("waveplate_task_remaining"),
+                            r["budget"] - r["spent"],
+                        )
                     if challenge.payment > min(balance, r["budget"] - r["spent"]):
                         raise Review("budget")
                     advance("authorized")
@@ -390,6 +502,15 @@ class Routine:
                 action = None
                 for key in PASS_FIELDS:
                     status = s.get(key)
+                    if (
+                        game == "wuthering"
+                        and key == "pass_rewards"
+                        and status == "check_track"
+                        and s.get("label") == "radio_tasks"
+                        and s.get("battle_pass") == "claimed"
+                    ):
+                        action = "claim_pass_rewards"
+                        break
                     if status == "claimable":
                         action = "claim_" + key
                         break
@@ -434,6 +555,30 @@ class Routine:
                 event.update(balance=balance, stage=challenge.stage, cost=challenge.payment)
                 if game == "wuthering":
                     event.update(multiplier=challenge.multiplier, unit_cost=challenge.cost)
+                    from apps.wuthering.controller import planned_rounds
+
+                    forecast = planned_rounds(
+                        remaining=challenge.remaining,
+                        balance=balance,
+                        budget=challenge.budget,
+                        unit=challenge.cost,
+                        double=self.ctx.get("double_claim") is True,
+                    )
+                    # A changed balance can change the forecast after each receipt.
+                    if forecast and forecast[0] == challenge.multiplier:
+                        index = sum(
+                            ev.get("action") == "challenge" and ev.get("stage") == challenge.stage
+                            for ev in r["events"]
+                        )
+                        event.update(
+                            round_index=index,
+                            rounds_total=index + len(forecast) - 1,
+                            remaining_costs=[n * challenge.cost for n in forecast],
+                            waveplate_gap=challenge.remaining,
+                        )
+                    if challenge.previous_multiplier is not None:
+                        event.update(entry="rechallenge", estimated_gap=challenge.remaining)
+                        r["node"] = event["node"] = "C5"
             # A failed or interrupted action remains pending across process restarts.
             if action == "challenge" and getattr(port, "reports_field_stages", False) is True:
                 self.challenge_progress = self._challenge(port, event, flow)
@@ -444,10 +589,17 @@ class Routine:
             result = port.perform(action, s, challenge or self.plan, balance, **options)
             if result.get("ack") != action:
                 raise Review("unverified_action")
+            if action == "open_signin" and game == "wuthering" and result.get("rotation"):
+                event["rotation"] = result["rotation"]
             read_back = (
                 action == "challenge" and result.get("read_daily") is True and "view" not in result
             )
-            if not read_back:
+            on_result = (
+                game == "wuthering"
+                and action == "challenge"
+                and result.get("at_settlement") is True
+            )
+            if not read_back and not on_result:
                 t = result["view"]
                 self._verify_context(t)
             if action == "challenge":
@@ -463,7 +615,9 @@ class Routine:
                         paid_from,
                         end_balance,
                         challenge.payment,
-                        s.get("waveplate_task_remaining"),
+                        challenge.remaining
+                        if challenge.previous_multiplier
+                        else s.get("waveplate_task_remaining"),
                         result.get("task_remaining_after"),
                     )
                 )
@@ -476,7 +630,7 @@ class Routine:
                     or result.get("clear") is not True
                     or result.get("settled") is not True
                     or result.get("rewards") is not True
-                    or (not read_back and t.get("scene") != "daily")
+                    or (not read_back and not on_result and t.get("scene") != "daily")
                     or result.get("currency") != ("resin" if game == "genshin" else "waveplate")
                     or type(result.get("cost")) is not int
                     or result.get("cost") != challenge.payment
@@ -498,14 +652,13 @@ class Routine:
                 if paid_from != balance:
                     event["payment_balance"] = paid_from
                 if game == "wuthering" and "repeat_readings" in result:
-                    # Log what a direct route could have done. The real route
-                    # still verifies the guide and debits one battle at a time.
                     event["repeat_observation"] = {
                         "balance": result["repeat_readings"],
                         "candidate": activity.repeat_candidate(
                             paid_from=paid_from,
                             cost=challenge.payment,
-                            remaining=s.get("waveplate_task_remaining"),
+                            remaining=challenge.remaining,
+                            unit=challenge.cost,
                             budget=r["budget"] - r["spent"],
                             readings=result["repeat_readings"],
                         ),
@@ -517,6 +670,14 @@ class Routine:
                     event.update(
                         passive_recovery=1, task_remaining_after=result["task_remaining_after"]
                     )
+                if on_result and (
+                    not channel
+                    or read_back
+                    or "view" in result
+                    or event.get("repeat_observation", {}).get("candidate") != "rechallenge"
+                    or result["repeat_readings"][0] != end_balance
+                ):
+                    raise Review("unverified_rechallenge")
                 self.batches.add(batch)
                 if channel:
                     channel.reconcile()
@@ -531,6 +692,20 @@ class Routine:
                 r["pending"] = None
                 event["settled"] = True
                 r["progress_guard"] = {"units": stalls, "view": s, "verify_first": True}
+                if on_result:
+                    if self.plan.kind == "echo":
+                        event["echo"] = "game_managed"
+                    event.update(verified=True, progress="check_after_chain")
+                    r["node"] = "C5"
+                    repeat_stage = challenge.stage
+                    repeat = (
+                        end_balance,
+                        challenge.remaining - challenge.payment,
+                        challenge.multiplier,
+                    )
+                    self.challenge_progress = None
+                    self.checkpoint()
+                    continue
                 self.checkpoint()
                 if read_back:
                     for attempt in range(3):
@@ -607,20 +782,11 @@ class Routine:
             elif action in CLAIMS:
                 if game == "wuthering" and s.get("label") == "wu_tasks":
                     if action == "claim_activity":
-                        delta = {"liberation": 10, "waveplate": 60, "supply": 20, "echo": 20}.get(
-                            s.get("ready_task")
-                        )
-                        if (
-                            s.get("ready_task") == "waveplate"
-                            and s.get("bundled_task") == "dodge"
-                            and t.get("activity")
-                            in (s["activity"] + 70, min(100, s["activity"] + 70))
-                        ):
-                            delta = 70
-                        if not delta or t.get("activity") not in (
-                            s["activity"] + delta,
-                            min(100, s["activity"] + delta),
-                        ):
+                        from apps.wuthering.menus import verified_task_points
+
+                        if s.get("temporary_ref"):
+                            event["temporary_ref"] = s["temporary_ref"]
+                        if not verified_task_points(s, t):
                             raise Review("unverified_task_points")
                     elif action == "claim_tiers" and (
                         t.get("activity") != s.get("activity")
@@ -652,7 +818,12 @@ class Routine:
                 r["signin"] = "unverified"
                 if game == "wuthering" and result.get("visited") is True:
                     event["navigation_verified"] = True
-                    r.setdefault("notes", []).append("signin_unverified")
+                    status = event.get("rotation", {}).get("status")
+                    if status in ("claimed", "absent"):
+                        r["signin"] = status
+                        event["signin_source"] = event["rotation"].get("source", "external_review")
+                    else:
+                        r.setdefault("notes", []).append("signin_unverified")
                 else:
                     r["review"].append("signin_unverified")
             elif t.get("scene") != {
@@ -662,7 +833,9 @@ class Routine:
                 "open_pass": "pass",
             }.get(action):
                 raise Review("unverified_" + action)
-            event["verified"] = not result.get("unavailable", False)
+            event["verified"] = not result.get("unavailable", False) or event.get(
+                "signin_source"
+            ) in ("external_review", "calendar_receipt")
             r["pending"] = None
             self.checkpoint()
             s = t

@@ -341,7 +341,9 @@ def play(
                             plan = list(tail) + [("END", None, None, 0)]
                             end = time.monotonic() + 15
                             continue
-                    # Unknown, changed party, or exhausted recovery: clear proof only.
+                    # The supervisor owns input until its fresh-frame handback.
+                    if watch and not watch.attempted:
+                        watch.enable(ctrl, trace=trace)
                     if (
                         watch
                         and f
@@ -363,7 +365,7 @@ def play(
                             if supervisor.check:
                                 supervisor.check()
                             f, state = stream.take(cutoff)
-                            if not watch.fresh(f):
+                            if not watch.admit(f):
                                 continue
                             validate_after(receipt, before, f)
                             trace.record(f)

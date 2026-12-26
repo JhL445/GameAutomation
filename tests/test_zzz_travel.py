@@ -146,6 +146,28 @@ class CityFund(TestCase):
         self.assertEqual(fund.action(scene, [row])[0], "levels")
         self.assertFalse(fund.reconcile(scene, [row], report, [32, 400, 6800], "segment"))
 
+    def test_level_overlay_requires_the_sent_claim_and_two_confirmation_labels(self):
+        row = {
+            "intent": "claim_levels",
+            "receipt": {
+                "state": "SENT",
+                "session_id": "s",
+                "action": "reviewed_click",
+                "completed_ns": 3,
+            },
+        }
+        a, b = [observation("DAILY_REWARD", n, reward_prompt="确认") for n in (5, 6)]
+        a.frame.session_id = b.frame.session_id = "s"
+        b.frame.frame_id = 3
+        report = {"pending": row}
+        self.assertTrue(fund.level_receipt(a, b, [row], report))
+        self.assertFalse(fund.level_receipt(a, b, [row], {}))
+        b.frame.session_id = "new"
+        self.assertFalse(fund.level_receipt(a, b, [row], report))
+        b.frame.session_id = "s"
+        b.facts.clear()
+        self.assertFalse(fund.level_receipt(a, b, [row], report))
+
     def test_only_matching_prize_after_receipt(self):
         row = {
             "intent": "claim_levels",

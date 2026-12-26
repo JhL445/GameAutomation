@@ -116,8 +116,8 @@
         <mxCell id="tag-38" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="秘境导航">
           <mxGeometry x="45" y="496" width="104" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-39" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="难度选中后核对阵容，再匹配本地连招库。">
-          <mxGeometry x="992" y="499" width="358" height="27" as="geometry" />
+        <mxCell id="tag-39" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="按名称和类型核对入口。战斗连招按实战队伍与槽序匹配，换本不换连招。">
+          <mxGeometry x="740" y="499" width="610" height="27" as="geometry" />
         </mxCell>
         <mxCell id="daily.DAILY@entry" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;委托进度与领取&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;daily.DAILY  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="560" width="250" height="86" as="geometry" />

@@ -86,6 +86,38 @@ class UsageTests(TestCase):
         with self.assertRaises(ValueError):
             measure([prompt, json.dumps(packet), self.answer], "bound", self.receipts)
 
+    def test_research_counts_only_bound_results_without_exporting_contents(self):
+        use = self.entry(
+            "assistant",
+            [
+                {
+                    "type": "tool_use",
+                    "name": "WebSearch",
+                    "id": "one",
+                    "input": {"query": "private"},
+                },
+                {
+                    "type": "tool_use",
+                    "name": "Read",
+                    "id": "two",
+                    "input": {"file_path": "private"},
+                },
+            ],
+        )
+        result = self.entry(
+            "user",
+            [
+                {"type": "tool_result", "tool_use_id": "one", "content": "private"},
+                {"type": "tool_result", "tool_use_id": "two", "is_error": True},
+            ],
+        )
+        row = measure([self.request, use, result, self.answer], "bound", self.receipts)[self.ref]
+        self.assertEqual(row["research_tools"], {"WebSearch": 1})
+        self.assertEqual(row["errors"], 1)
+        self.assertNotIn("private", str(row))
+        with self.assertRaises(ValueError):
+            measure([self.request, use, self.answer], "bound", self.receipts)
+
     def test_partial_or_unrelated_turn_is_not_a_success(self):
         for lines in (
             [self.request],

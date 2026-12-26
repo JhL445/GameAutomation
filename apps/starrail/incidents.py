@@ -24,7 +24,7 @@ def category(task, obs, trigger):
         return "loading"
     if task.phase in ("drops", "verify_grid"):
         return "drops"
-    if task.phase in ("events", "event_detail"):
+    if task.phase in ("events", "event_detail", "signin_result", "signin_return"):
         return "signin"
     if task.closing_build:
         return "build"

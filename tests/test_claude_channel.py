@@ -144,10 +144,10 @@ class ChannelTests(TestCase):
             with self.assertRaises(ValueError):
                 open_or_reuse(self.cfg)
 
-    def test_compact_window_only_applies_to_the_child(self):
+    def test_model_native_compact_window_unless_user_overrides_it(self):
         key = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(host_environment()[key], "100000")
+            self.assertNotIn(key, host_environment())
             self.assertNotIn(key, os.environ)
             os.environ[key] = "200000"
             self.assertEqual(host_environment()[key], "200000")

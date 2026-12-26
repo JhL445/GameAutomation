@@ -3,13 +3,31 @@
 from . import strategy
 
 
-def repeat_candidate(*, paid_from, cost, remaining, budget, readings):
-    """Shadow decision at the previous clear. No authority to pay or start another fight."""
+def planned_rounds(*, remaining, balance, budget, unit, double):
+    """Forecast reward shares per clear. A forecast never authorizes a debit."""
+    if (
+        any(type(v) is not int for v in (remaining, balance, budget, unit))
+        or unit not in (40, 60)
+        or not 0 <= remaining <= 180
+        or not 0 <= balance <= 240
+        or not 0 <= budget <= 240
+    ):
+        return None
+    shares = min((remaining + unit - 1) // unit, min(balance, budget) // unit)
+    if double is not True:
+        return [1] * shares
+    return [2] * (shares // 2) + [1] * (shares % 2)
+
+
+def repeat_candidate(*, paid_from, cost, remaining, budget, readings, unit=40):
+    """Choose a route after a confirmed debit. The next payment needs new evidence."""
     if (
         not isinstance(readings, (list, tuple))
         or len(readings) != 2
         or any(type(n) is not int for n in (paid_from, cost, remaining, budget, *readings))
-        or cost not in (40, 80)
+        or type(unit) is not int
+        or unit not in (40, 60)
+        or cost not in (unit, 2 * unit)
         or not cost <= paid_from <= 240
         or not cost <= budget <= 240
         or not 0 < remaining <= 180
@@ -17,9 +35,26 @@ def repeat_candidate(*, paid_from, cost, remaining, budget, readings):
     ):
         return "verify"
     gap = remaining - cost
-    if gap <= 0 or min(readings[0], budget - cost) < 40:
+    if gap <= 0 or min(readings[0], budget - cost) < unit:
         return "return_daily"
     return "rechallenge"
+
+
+def challenge_return(screens, *, pending, practice=False, retry_requested=False, debit=None):
+    """Select the appropriate *free* transition. Never confirm a payment here."""
+    if pending or len(screens) != 2 or not screens[0] or screens[0] != screens[1]:
+        return None
+    scene, value = screens[0]
+    if practice is True:
+        if scene == "LEAVE_PROMPT":
+            return "repeat_left"
+        if scene == "RESULT":
+            return "repeat_right"
+        if scene == "LOW_PLATES" and retry_requested is True:
+            return "confirm_practice"
+        return None
+    if scene == "RESULT" and debit:
+        return repeat_candidate(**debit, readings=[value, value])
 
 
 def payment_matches(planned, observed):
@@ -40,7 +75,7 @@ def recovered_during_payment(paid, after, cost, remaining, observed):
     """
     return (
         all(type(n) is int for n in (paid, after, cost, remaining, observed))
-        and cost in (40, 80)
+        and cost in (40, 60, 80, 120)
         and cost <= paid <= 240
         and 0 <= after <= 240
         and paid - after == cost - 1
@@ -217,4 +252,4 @@ def free_clear(facts, defeated, *, attempted):
 
 def wait_seconds(scene):
     # Loading can outlast the normal menu deadline. No input while waiting.
-    return 75 if scene in ("WORLD", "READY") else 24
+    return 75 if scene in ("WORLD", "READY", "TACET_FIGHT") else 24

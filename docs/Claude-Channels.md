@@ -1,6 +1,62 @@
 # 五款游戏的 Claude 通信与离线回放
 
-先按[接入说明](Claude-Control.md)配置专用会话。星铁、绝区零、鸣潮、异环和原神共用一个[传输选择器](../apps/claude_transport.py)。各游戏正式入口启用 `--claude` 后生效。本地 IA 决定何时请求养成建议或异常复核，独占输入并验证结果。无人值守时可关闭 Claude Desktop，无须预开终端。调用 Claude 仍需联网和有效登录。
+星铁、绝区零、鸣潮、异环和原神共用一个[传输选择器](../apps/claude_transport.py)。原有正式入口启用 `--claude` 后生效。本地 IA 决定何时请求养成建议或异常复核，独占输入并验证结果。无人值守时可关闭 Claude Desktop，无须预开终端。调用 Claude 仍需联网和有效登录。
+
+## 开机一次，之后按游戏自动切换
+
+[命令脚本](../scripts/claude-ga.cmd)随仓库提供。若未将 `scripts` 加入 PATH，可在仓库根目录执行 `.\scripts\claude-ga.cmd all`。
+
+在 Windows 终端运行一次 `claude-ga all`。本地启动器使用 [Windows Terminal 多标签页](https://learn.microsoft.com/en-us/windows/terminal/command-line-arguments)准备五个常驻通道。按各标签页实际提示确认 `server:ga_control`，保持标签页开启。确认可能在下次重启进程后再次出现。首次使用 [Claude Code 的会话参数](https://code.claude.com/docs/en/cli-reference)为每款游戏建立空白历史，后续按原 ID 恢复。未复制共享会话的历史，也没有指定新模型。
+
+| 指令 | 行为 |
+|---|---|
+| `claude-ga all` | 选用分游戏模式，复用已有标签页，只补齐缺失项 |
+| `claude-ga status` | 查看当前模式的通道是否 `ready` |
+| `claude-ga clear zzz` | 在已运行的绝区零专属终端中清空对话，重新加载规则并切换绑定。也支持其余四款游戏的名称和别名 |
+| `claude-ga context` | 查看每款游戏的规则版本和加载来源，并在会话日志末尾 16 MiB 中查压缩和输入统计，不请求模型 |
+| `claude-ga zzz` | 调试单款。也可使用 `starrail`、`hsr`、`wuwa`、`wuthering`、`genshin`、`nte`。连续运行无需逐个执行 |
+| `claude-ga` | 选回原共享模式。保留各游戏专属的历史和已打开的标签页 |
+
+没有本机别名时可在仓库根目录使用项目 Python，例如 `python -B -m scripts.claude_channel_host all` 或 `python -B -m scripts.claude_channel_host here zzz`。以上操作不启动游戏。手动开机命令不安装系统自启动项。
+
+每个通道沿用现有工具授权、[Remote Control](https://code.claude.com/docs/en/remote-control) 及 MCP 配置，手机端名称包含游戏名称。桌面、手机连接情况仍需在 Claude 端查看。框架串行投递，一次只请求一个游戏。每款游戏的实机、回放和补丁实验共用该游戏会话，正式运行仍以 Monitor 和本次请求为准。五个 CLI 进程会占用更多本机内存。独立会话不能消除单款长期使用的压缩，也不隔离项目文件。
+
+[会话路由](../apps/claude_sessions.py)仅在本机 `.local/claude-channel/routes.json` 保存模式与会话映射。执行器不自动新建会话。分游戏模式覆盖下表的共享通道选择，强制只用对应游戏的 Channels。错误游戏、重复 ID、通道未就绪或掉线时，不改投其他通道或共享 CLI。原始配置限定 `cli` 时不能开启通道池。实机与离线的本地权限仍分别核验。授权未决或已有投递时不要切换模式。
+
+公开测试用合成请求验证分游戏路由与会话身份。详见 [离线检查](Development.md#offline)。
+
+## 在同一终端开始空白对话
+
+保留原来的游戏标签页，等任务结束，确保提示行为空。用相同权限的 PowerShell 运行以下命令。无 PATH 入口时可使用仓库里的 [claude-ga.cmd](../scripts/claude-ga.cmd) 或 `python -B -m scripts.claude_channel_host clear zzz`。
+
+```powershell
+claude-ga clear zzz
+claude-ga context
+```
+
+只处理一个已就绪的专属通道。可选 `starrail`、`zzz`、`wuthering`、`genshin`、`nte`，另支持 `hsr` 和 `wuwa`。没有全局清空命令。未运行的终端不会被启动，默认共享会话不参与。执行前结束所有相关投递，执行期间不要同时编辑目标输入框。权限不足时不会自动提权。
+
+[控制台适配器](../apps/claude_console.py)通过 Windows 的 [AttachConsole](https://learn.microsoft.com/en-us/windows/console/attachconsole) 连接专属进程，限定 [WriteConsoleInput](https://learn.microsoft.com/en-us/windows/console/writeconsoleinput) 的输入为固定命令。仅匹配空白单行提示框，核对命令回显后才发送回车，不切焦点、不用剪贴板。终端样式不匹配、指令未确认或超时时停止，不自动重发。若输入框残留未提交的文本，先核对并清空该草稿。
+
+[原生 /clear](https://code.claude.com/docs/en/commands) 创建新的空白对话，旧对话记录、项目记忆和游戏档案保留。服务端[提示缓存](https://code.claude.com/docs/en/prompt-caching)仍可能命中。请从框架执行清理，直接在 Claude 里手输命令缺少本次切换凭据，不能自动认领新会话。
+
+[会话绑定](../apps/claude_clear.py)验证原进程、游戏、请求期限、原生 clear 钩子与规则版本，只替换对应游戏的 ID。MCP 通道沿用启动身份。新回执和用量只按新对话归属。旧 ID 归档在本地供历史报告核对，已持有旧绑定的执行器需重新构建。完成时显示 `clear OK`，随后 `context` 显示 `clear` 和对应规则版本。
+
+离线回归用 `python -B -m unittest tests.test_claude_clear tests.test_claude_sessions`。五款游戏都已在原标签页验证清除、重绑、常驻规则全文和真实 Channels 回执。每次只切换请求指定的会话，宿主、Claude CLI 和 MCP 进程不变。旧会话可追溯。模型沿用用户设置。
+
+## 游戏专属规则如何进入会话
+
+分游戏模式下，[加载器](../apps/claude_guide.py)按本机通道绑定的游戏 ID，从[手册](Ext-Agent-Handbook.md)和对应 `skills/<游戏>/SKILL.md` 提取“Ext Agent 常驻规则”，再加入本游戏 `ext_context.json` 的术语、每日目标和选本原则。启动与恢复时通过 [SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) 的 `additionalContext` 加入会话，压缩后重新读取。无需发送初始化消息。上下文会占用输入 token，系统不会为加载规则单独请求模型。
+
+| `claude-ga context` 的来源 | 含义 |
+|---|---|
+| `startup`、`resume`、`compact`、`clear` | 当前版本已由启动、恢复、压缩或清空对话时的钩子输出 |
+| 待下次任务补载 | 旧进程还没有该版本，LA 会在下次养成、原神培养或异常复核请求中附带 `game_guide` |
+| `request` | 带更新的请求已有合法的通道回执。同一版本不再附带全文 |
+
+每条请求仍按当次节点发送匹配的恢复指引、已知事实、证据范围与许可。常驻规则不能扩大授权、补造可选动作或证明任务已完成。输入用途、剩余预算和角色取本次请求，不能从旧记录推定。共享终端保持按请求切换，不常驻某一游戏说明。独立补丁实验使用封存的原始事件，跳过请求内补载。
+
+未收到有效回执时保留待补载状态，不重发原动作。会话压缩期间到达的旧回执不会替代新版本。执行记录中的 `guide_revision` 标记版本，`guide_refreshed` 表示该次投递是否附带说明。加载记录无法证明模型遵循了规则，验收时仍核对决策和回执。
 
 ## 如何选择通道
 
@@ -29,6 +85,26 @@
 4. 查看 Claude 终端的 `/rc` 连接指示。手机找不到时可在该终端输入 `/remote-control` 查看连接面板和二维码。保持电脑联网。日常 `auto` 复用就绪的终端，关闭后在原会话空闲时使用无界面 CLI。需要强制使用常驻通道时选择 `channels`。
 
 打开 [网页 Code](https://claude.ai/code) 或手机 Claude App 的 Code 页，选择 **GameAutomation · Ext Agent**。早期实验中网页自动显示请求和回复，手机有时仅显示回复。无界面 CLI 复用本地会话记录，不保证即时同步或补发此前的消息。不要从第二个客户端同时写入。详见 [Remote Control 文档](https://code.claude.com/docs/en/remote-control)。
+
+### 识别挂起和注册冲突
+
+五款游戏共用[通道归属检查](../apps/claude_owner.py)。每个通道只接受启动器直接创建的 Claude CLI，核对进程启动时间、会话、设置文件和 MCP 配置。后台派生会话可能沿用这些配置，不能改写原会话身份、注册读帧进程、抢走请求或提交回执。单个通道同时只允许一个读帧进程。`/clear` 仍通过原进程核验新对话。
+
+| 状态 | 处理 |
+| --- | --- |
+| `parked` | 原会话进入 [Agent 列表](https://code.claude.com/docs/en/agent-view)，进程仍存活。先在原标签页按 Esc 返回对话，再查状态。若持续挂起，关闭该游戏标签页，再用对应命令恢复，例如 `claude-ga nte`。 |
+| `registration_conflict` | 读帧登记与原终端不匹配。保留现场，检查该游戏通道。不要清空历史或手改会话 ID。 |
+
+LA 在派发前以及等待回执时检查这两种状态。识别到异常就记录 `channel_state`，不跨游戏投递，不重发旧请求。挂起检测依赖客户端提供的进程元数据。最终验收仍要核对请求编号、读帧记录、原会话回复和状态机裁定。新请求必须绑定本次证据。
+
+需要手机同步时，可双击 [Claude 手机同步](../scripts/Claude-手机同步.cmd)，或在实验开始前由本地程序运行 `python -B -m scripts.claude_channel_host ensure`。只准备通信，不启动游戏或发送模型请求。
+
+1. 复用原会话。已有终端则等它就绪，没有才新开。其他程序占用同一会话或绑定不一致时停止，保留原窗口。
+2. 在 Claude 的终端核对并确认开发通道 `server:ga_control`。保留终端，可最小化。重新启动进程时可能再次要求确认。自定义通道需要交互式确认，详见 [Claude Channels 文档](https://code.claude.com/docs/en/channels-reference#test-during-the-research-preview)。
+3. `ensure` 最多等 90 秒。超时不关闭窗口、不发送请求，完成确认后可以重新运行。只想拉起窗口可用 `open`。使用 `status` 查看本地状态。`ready` 只表示本机会话和 MCP 已就绪，不能证明手机已收到消息。
+4. 查看 Claude 终端的 `/rc` 连接指示。手机找不到时可在该终端输入 `/remote-control` 查看连接面板和二维码。保持电脑联网。日常 `auto` 复用就绪的终端，关闭后在原会话空闲时使用无界面 CLI。需要强制使用常驻通道时选择 `channels`。
+
+打开 [网页 Code](https://claude.ai/code) 或手机 Claude App 的 Code 页，选择 **GameAutomation · Ext Agent**。原神第一版常驻回放中，网页自动显示请求和回复，手机确认自动显示回复。无界面 CLI 复用本地会话记录，不保证即时同步或补发此前的消息。不要从第二个客户端同时写入。详见 [Remote Control 文档](https://code.claude.com/docs/en/remote-control)。
 
 ## 各游戏执行边界
 

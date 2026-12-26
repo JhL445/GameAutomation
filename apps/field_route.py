@@ -95,6 +95,7 @@ def traverse(
                     node, expected, pending = claim_scope(scene, i, multiplier)
                 pending = pending or settling
                 window = supervisor.window(node)
+                window.enable(ctrl, trace=trace)
             while True:
                 if time.monotonic() >= until:
                     if window and window.ask(
@@ -131,7 +132,7 @@ def traverse(
                     or not f.input_ready
                 ):
                     raise LaunchError("UNSAFE_WINDOW", "窗口状态改变")
-                if window and not window.fresh(f):
+                if window and not window.admit(f):
                     continue
                 if receipt:
                     validate_after(receipt, before, f)
@@ -154,6 +155,15 @@ def traverse(
                     ok = value is not None
                     if ok:
                         scene, action = value[:2]
+                elif scene == "GUIDE" and p.game == "wuthering" and i + 1 < len(route):
+                    # The guide remembers its last tab. A red notification can
+                    # change the sidebar template even on the right page.
+                    on_daily = model.match(f.pixels, "PAGE")
+                    action = route[i][1]
+                    if on_daily and route[i + 1][0] == "DAILY":
+                        action = None
+                    ok = on_daily or model.match(f.pixels, "GUIDE", 0.82)
+                    value = "daily_page" if on_daily else "guide"
                 elif scene == "DAILY":
                     ok = model.match(f.pixels, "PAGE")
                     if ok:

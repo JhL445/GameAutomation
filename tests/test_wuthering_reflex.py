@@ -17,7 +17,42 @@ from visual_processing.games.wuthering import Wuthering
 
 
 class AshReplay(TestCase):
+    def test_extra_time_only_for_live_tacet_pair_with_exact_roster(self):
+        battle = reflex.HUMAN["tacet"]
+        v = Mock()
+        v.arena.return_value = "tacet"
+        v.read.return_value = "FIGHT", 3
+        v.party.return_value = battle.slots
+        first = SimpleNamespace(session_id="a", frame_id=10, captured_ns=123, pixels=None)
+        second = SimpleNamespace(session_id="a", frame_id=11, captured_ns=100_000_123, pixels=None)
+
+        def check(elapsed, limit):
+            return reflex.tacet_extension(v, battle, first, second, elapsed, limit)
+
+        self.assertEqual(check(97, 180), 160)
+        self.assertEqual(check(91, 115), 115)
+        self.assertIsNone(check(90, 100))
+        self.assertIsNone(check(84, 160))
+        self.assertIsNone(check(101, 160))
+        v.party.return_value = battle.slots[::-1]
+        self.assertIsNone(check(97, 160))
+        v.party.return_value = battle.slots
+        v.arena.return_value = "keto"
+        self.assertIsNone(check(97, 160))
+        v.arena.return_value = "tacet"
+        v.read.return_value = ("CLEAR", None)
+        self.assertIsNone(check(97, 160))
+        v.read.return_value = ("FIGHT", 1)
+        second.session_id = "b"
+        self.assertIsNone(check(97, 160))
+        second.session_id = "a"
+        second.captured_ns += 300_000_000
+        self.assertIsNone(check(97, 160))
+
     def setUp(self):
+        from tests.combo_fixtures import synthetic_rotations
+
+        synthetic_rotations(self)
         self.model = Mock(game="wuthering", version="3.8.0")
         self.combo = choose(self.model, "DOMAIN", ASH_TEAM, mode="main")
 
@@ -254,3 +289,30 @@ class AshReplay(TestCase):
             [r["reason"] for r in rows], ["restore_opener", "restore_opener", "cover_swap", "combo"]
         )
         self.assertEqual([r["cursor"] for r in rows], [0, 0, 0, 0])
+
+    def test_tacet_cutoff_only_samples_for_clear(self):
+        combo = reflex.demonstrated(reflex.HUMAN["tacet"])
+        clock = [0.0]
+        frames = iter([(1.2, "FIGHT", 1), (1.3, "CLEAR", None), (1.4, "CLEAR", None)])
+
+        def take(gate, **kwargs):
+            sec, scene, slot = next(frames)
+            clock[0] = sec
+            return SimpleNamespace(captured_ns=int(sec * 1e9)), (scene, slot)
+
+        with (
+            patch.object(reflex, "LatestStream") as latest,
+            patch.object(reflex, "InputController"),
+            patch.object(reflex, "PreparedGesture") as prepared,
+            patch.object(reflex, "Trace") as traces,
+            patch.object(reflex.time, "monotonic", side_effect=lambda: clock[0]),
+        ):
+            latest.return_value.__enter__.return_value.take.side_effect = take
+            self.model.version = combo.battle.version
+            self.assertTrue(
+                reflex.rescue(
+                    Mock(game="wuthering"), (), self.model, combo, Path("offline"), limit=1
+                )
+            )
+            prepared.assert_not_called()
+            traces.return_value.append.assert_called_with("result", scene="CLEAR", after_limit=True)

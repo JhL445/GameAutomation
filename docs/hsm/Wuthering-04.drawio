@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net">
   <diagram name="04   编队、连招与战斗">
-    <mxGraphModel pageWidth="1400" grid="0" pageHeight="860">
+    <mxGraphModel pageWidth="1400" grid="0" pageHeight="1200">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -119,8 +119,8 @@
         <mxCell id="tag-39" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="战斗画面">
           <mxGeometry x="45" y="464" width="104" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-40" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="声骸形态结束可回到战斗。通关后停止连招，已有领取提示时可直接交互。">
-          <mxGeometry x="740" y="467" width="610" height="27" as="geometry" />
+        <mxCell id="tag-40" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="无音区双帧确认仍在战斗可延长至 160 秒。通关停止出招，寻奖练习继续接近宝箱。">
+          <mxGeometry x="645" y="467" width="705" height="27" as="geometry" />
         </mxCell>
         <mxCell id="team.party" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;出战编队&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;team.party  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="528" width="250" height="86" as="geometry" />
@@ -128,7 +128,7 @@
         <mxCell id="C2.ready" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#885919&quot;&gt;&lt;b&gt;场内准备和接近起点&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#885919&quot;&gt;C2.ready  ·  L1 / 10&lt;/span&gt;">
           <mxGeometry x="399" y="528" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="C2.start" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;挑战交互提示&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C2.start  ·  L1 / 24&lt;/span&gt;">
+        <mxCell id="C2.start" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;挑战提示与起手位血量&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C2.start  ·  L1 / 24&lt;/span&gt;">
           <mxGeometry x="751" y="528" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="C4.fight" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#166755&quot;&gt;&lt;b&gt;计时器和出战位有效&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#166755&quot;&gt;C4.fight  ·  L1 / 24&lt;/span&gt;">
@@ -167,8 +167,77 @@
         <mxCell id="tag-55" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="已通关">
           <mxGeometry x="888" y="633.0" width="67" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="tag-56" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    任务仍在 C4，转看 05 的寻箱与领取画面。战斗画面丢失时中断连招，重认失败再复核。">
-          <mxGeometry x="44" y="810" width="829" height="27" as="geometry" />
+        <mxCell id="tag-56" vertex="1" parent="1" style="rounded=1;arcSize=12;fillColor=#F1F5F8;strokeColor=none;strokeWidth=1.8;fontFamily=Microsoft YaHei UI;" value="">
+          <mxGeometry x="24" y="798" width="1352" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-57" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="开战前低血或战斗中倒下">
+          <mxGeometry x="45" y="804" width="258" height="31" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-58" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="中枢恢复后逐位验证满血，再核对原副本、队伍和预算。普通挑战失败可免费重试。">
+          <mxGeometry x="668" y="807" width="682" height="27" as="geometry" />
+        </mxCell>
+        <mxCell id="C2.start@low" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;挑战提示与起手位血量&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C2.start  ·  L1 / 24&lt;/span&gt;">
+          <mxGeometry x="47" y="868" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="C4.leave" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;低血或倒下，退出副本&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C4.leave  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="399" y="868" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="C4.revive" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;中枢恢复并逐位验满血&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C4.revive  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="751" y="868" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="B1.guide" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;指南分类&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;B1.guide  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="1103" y="868" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="C4.fight@r" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#166755&quot;&gt;&lt;b&gt;计时器和出战位有效&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#166755&quot;&gt;C4.fight  ·  L1 / 24&lt;/span&gt;">
+          <mxGeometry x="47" y="1022" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="C4.leave@r" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;低血或倒下，退出副本&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C4.leave  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="399" y="1022" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="C4.revive@r" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;中枢恢复并逐位验满血&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;C4.revive  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="751" y="1022" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="B1.guide@r" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;指南分类&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;B1.guide  ·  L3 / 2&lt;/span&gt;">
+          <mxGeometry x="1103" y="1022" width="250" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-67" edge="1" parent="1" source="C2.start@low" target="C4.leave" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-68" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="低于三成">
+          <mxGeometry x="306" y="879.0" width="84" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-69" edge="1" parent="1" source="C4.leave" target="C4.revive" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-70" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="已退本">
+          <mxGeometry x="666" y="879.0" width="67" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-71" edge="1" parent="1" source="C4.revive" target="B1.guide" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-72" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="全队满血">
+          <mxGeometry x="1010" y="879.0" width="84" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-73" edge="1" parent="1" source="C4.fight@r" target="C4.leave@r" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-74" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="零血或复苏">
+          <mxGeometry x="298" y="1033.0" width="101" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-75" edge="1" parent="1" source="C4.leave@r" target="C4.revive@r" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-76" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="已退本">
+          <mxGeometry x="666" y="1033.0" width="67" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-77" edge="1" parent="1" source="C4.revive@r" target="B1.guide@r" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-78" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="全队满血">
+          <mxGeometry x="1010" y="1033.0" width="84" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="tag-79" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    通关转 05 寻箱和领取。退本复苏不算通关，不计结算。">
+          <mxGeometry x="44" y="1150" width="560" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

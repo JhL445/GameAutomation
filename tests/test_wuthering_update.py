@@ -1,5 +1,7 @@
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
@@ -7,27 +9,34 @@ from unittest.mock import Mock, patch
 from apps.recovery import Supervisor
 from apps.wuthering.supervision import Entry
 from apps.wuthering.update import DownloadClock, UpdateGate, maintenance_window
-from ext_intf import LaunchError
+from ext_intf import LaunchError, Profile
+from ext_intf.wuthering_launch import REVIEWED_LAUNCHERS, launcher_profile
 from visual_processing.games.wuthering_entry import download_amount
 
 
-class UpdateTests(TestCase):
-    def test_packaged_calibration_keeps_live_version_for_stage_selection(self):
-        from apps.combo_library import ASH_TEAM, Unavailable
-        from apps.field_match import choose
-        from visual_processing.games.wuthering import Wuthering
-
-        model = Wuthering(client_version="4.0.0")
-        self.assertEqual(model.calibration_version, "3.8.0")
-        self.assertEqual(model.version, "4.0.0")
-        self.assertEqual(
-            choose(model, "DOMAIN", ASH_TEAM, mode="main").id, "wuthering.ash.vi.main.400"
+class PublisherTests(TestCase):
+    def test_reviewed_steam_launcher_preference_and_native_gate(self):
+        native = (Path(__file__).resolve().parents[1] / "ext_intf/native/InputOnce.cs").read_text(
+            encoding="utf8"
         )
-        with self.assertRaises(Unavailable):
-            choose(model, "DOMAIN", ASH_TEAM)
-        with self.assertRaises(ValueError):
-            Wuthering(client_version="unknown")
+        with TemporaryDirectory() as temp:
+            root = Path(temp) / "Wuthering Waves"
+            game = root / "Wuthering Waves Game/Client/Binaries/Win64/Client-Win64-Shipping.exe"
+            p = Profile("wuthering", game, "UnrealWindow", "primary", "auto", 240)
+            newer = root / "9.9.9.9/launcher_main.exe"
+            newer.parent.mkdir(parents=True)
+            newer.touch()
+            self.assertFalse(launcher_profile(p).executable.is_file())
+            for version in reversed(REVIEWED_LAUNCHERS):
+                path = root / version / "launcher_main.exe"
+                path.parent.mkdir()
+                path.touch()
+                self.assertEqual(launcher_profile(p).executable, path)
+                self.assertIn(rf"\Wuthering Waves\{version}\launcher_main.exe", native)
+            self.assertEqual(launcher_profile(p).executable.parent.name, "3.2.0.3")
 
+
+class UpdateTests(TestCase):
     def test_cn_maintenance_uses_server_clock(self):
         period = (12, 22, 4, 0, 11, 0)
         local = timezone(timedelta(hours=-6))
@@ -55,6 +64,24 @@ class UpdateTests(TestCase):
         self.assertEqual(download_amount("正在下载:1.37G/10.88G"), (1436549, 11408507))
         for text in ("速度:1.2MB/s", "正在下载:12G/11G", "公告", "正在下载:0M/0M", "10/11"):
             self.assertIsNone(download_amount(text))
+
+    @patch("apps.wuthering.update.restart_prompt", return_value=(1232, 664, 1289, 691))
+    @patch("apps.wuthering.update.progress", return_value=None)
+    def test_restart_occludes_progress_and_needs_fresh_admission(self, read, dialog):
+        self.gate.clock.observe({"done": 12, "total": 80}, time.monotonic())
+        review = Mock()
+        review.gate.result = dict(choice="control", scene="UPDATE_RESTART")
+        review.gate.delegation.completed = 0
+        with patch.object(self.entry.owner, "window", return_value=review):
+            for n in (1, 2, 3):
+                self.assertEqual(self.gate.check(self.frame(n), self.ctrl, self.guard), "wait")
+            self.assertFalse(self.gate.restart_requested)
+            review.gate.delegation.completed = 100
+            for n in (4, 5):
+                self.assertEqual(self.gate.check(self.frame(n), self.ctrl, self.guard), "wait")
+        self.assertTrue(self.gate.restart_requested)
+        review.ask.assert_called_once()
+        self.assertEqual(review.admit.call_count, 2)
 
     def test_stalled_progress_and_changing_total(self):
         clock = DownloadClock()

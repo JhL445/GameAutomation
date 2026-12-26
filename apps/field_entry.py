@@ -19,10 +19,11 @@ class FieldEntry:
     def arm(self, node):
         self.trace = self.trace_factory() if self.trace_factory else None
         self.review = self.owner.window(node)
+        self.review.enable(trace=self.trace)
         self.run.clear()
 
     def observe(self, frame, name):
-        if not self.review.fresh(frame):
+        if not self.review.admit(frame):
             return "wait"
         scene = self.scene(name)
         self.owner.record(self.review.node, scene)

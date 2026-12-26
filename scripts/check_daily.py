@@ -38,6 +38,8 @@ def genshin_status(installed, root=DATASET):
         "game": "genshin",
         "installed": installed,
         "calibrated": VERSION,
+        "scope": "legacy_local_routes",
+        "supervised_route": "field_daily --execute --claude",
         "blocker": reason,
         "missing_claims": sorted(required - routes),
         "missing_optional": sorted(optional - routes),

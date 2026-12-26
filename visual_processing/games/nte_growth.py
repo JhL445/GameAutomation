@@ -134,6 +134,12 @@ def result_energy(im):
     from .menu_ocr import for_image
 
     lines = for_image(im)
+    # Below one run the numerator turns red. Keep it in both detection
+    # masks so that a white denominator alone cannot imply a balance.
+    roi = im[836:892, 1166:1288, :3]
+    if ((roi[:, :, 2] > 165) & (roi[:, :, 1] < 104)).sum() >= 12:
+        lines.image = im.copy()
+        lines.image[836:892, 1166:1288, :3] = roi[:, :, 2:3]
     readings = [
         lines.line(f"receipt.energy.{t}", (1166, 836, 1288, 892), ("light", t), score=0.92)
         for t in (160, 202)
@@ -166,6 +172,21 @@ async def guide_target(pixels):
     ):
         return lines[1]
     return None
+
+
+def empty_reserve(im, lines=None):
+    """Disabled reserve card uses a dim icon, a red stock zero and a zero quantity."""
+    from .nte_city import field, for_image
+
+    icon = im[520:550, 780:808, :3]
+    if ((icon[:, :, 2] > 145) & (icon[:, :, 1] < 112)).sum() < 20:
+        return False
+    lines = lines or for_image(im)
+    return (
+        field(lines, (390, 260, 404, 275)) == "0"
+        and field(lines, (245, 379, 289, 402)) == "0"
+        and field(lines, (296, 450, 352, 474)) == "取消"
+    )
 
 
 class GrowthVision(Vision):
@@ -251,6 +272,26 @@ class GrowthVision(Vision):
                 ]
             self.templates["VICTORY"] = self.templates["VICTORY"][:1]
 
+    def match(self, image, key, threshold=0.87):
+        if super().match(image, key, threshold):
+            return True
+        if (
+            key != "DETAIL"
+            or not getattr(self, "city", False)
+            or image.shape[:2] != (1080, 1920)
+            or len(self.templates[key]) != 4
+        ):
+            return False
+        # The 4K client rounds +0 and the substat heading in opposite directions.
+        # Require all four anchors at their original score within two client pixels.
+        import cv2
+
+        for (x, y, r, b), ref in self.templates[key]:
+            area = patch(image, (x - 1, y - 1, r + 1, b + 1))
+            if not cv2.matchTemplate(area, ref, cv2.TM_CCOEFF_NORMED).max() >= threshold:
+                return False
+        return True
+
     def read(self, pixels):
         if self.match(pixels, "FULL"):
             return "FULL"
@@ -260,6 +301,18 @@ class GrowthVision(Vision):
             return "LOOT"
         if self.match(pixels, "VICTORY", 0.74):
             return "VICTORY"
+        if getattr(self, "gallery_practice", False) is True:
+            from .nte_city import free_entry_prompt, free_exit_prompt
+
+            if free_entry_prompt(pixels):
+                return "FREE_ENTRY"
+            if free_exit_prompt(pixels):
+                return "FREE_EXIT"
+        if getattr(self, "city", False):
+            from .human_cues import matches
+
+            if matches("nte", "pass_confirm", pixels):
+                return "PASS_RECEIPT"
         if (
             max(
                 self.score(pixels, "FIGHT"),
@@ -268,6 +321,11 @@ class GrowthVision(Vision):
             > 0.70
         ):
             return "FIGHT"
+        if getattr(self, "gallery_start", None) is not None and self.score(pixels, "DROPS") > 0.45:
+            from .nte_city import gallery_result
+
+            if gallery_result(pixels):
+                return "GALLERY_REWARD"
         hits = [
             name
             for name in self.templates
@@ -284,8 +342,32 @@ class GrowthVision(Vision):
             }
             and self.match(pixels, name, 0.88)
         ]
+        if (
+            getattr(self, "city", False)
+            and "TASKS_READY" in hits
+            and set(hits) <= {"TASKS_READY", "TASKS_FINAL"}
+        ):
+            # Similar button templates cannot settle the initial vs final row set.
+            from .nte_city import final_tasks, for_image
+
+            if final_tasks(for_image(pixels)):
+                return "TASKS_FINAL"
         # The transparent receipt still exposes all five claimed ticks. Close
         # that receipt first, then require a new unobstructed daily pair.
+        if (
+            getattr(self, "city", False)
+            and "DAILY_DONE" in hits
+            and pixels[198:263, 352:475, :3].max() < 175
+        ):
+            from .nte_city import field, for_image
+
+            m = for_image(pixels)
+            if (
+                field(m, (423, 468, 536, 490)) == "点击空白区域关闭"
+                and field(m, (449, 222, 511, 252)) == "获得物品"
+            ):
+                return "PRIZES"
+            return "UNKNOWN"
         if "PRIZES" in hits and set(hits) <= {"PRIZES", "DAILY_DONE"}:
             return "PRIZES"
         if len(hits) > 1 and "DROPS" in hits:
@@ -295,6 +377,46 @@ class GrowthVision(Vision):
         if not hits:
             import cv2
 
+            # The publisher changed the reserve description. Match the selected
+            # source and the button, then read the title and the resource name.
+            if getattr(self, "city", False) and "RESERVE" in self.templates:
+                title, description, selected, use = self.templates["RESERVE"]
+                if all(
+                    cv2.matchTemplate(patch(pixels, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= limit
+                    for (box, ref), limit in ((title, 0.76), (selected, 0.84), (use, 0.90))
+                ):
+                    from .nte_city import field, for_image
+
+                    lines = for_image(pixels)
+                    if (
+                        field(lines, title[0]) == "请选择补充方式"
+                        and "备用本性像素" in field(lines, description[0])
+                        and field(lines, use[0]) == "使用"
+                        and (
+                            cv2.matchTemplate(
+                                patch(pixels, selected[0]), selected[1], cv2.TM_CCOEFF_NORMED
+                            )[0, 0]
+                            >= 0.90
+                            or empty_reserve(pixels, lines)
+                        )
+                    ):
+                        return "RESERVE"
+
+            if getattr(self, "city", False) and "RESTORED" in self.templates:
+                title, energy, close = self.templates["RESTORED"]
+                if all(
+                    cv2.matchTemplate(patch(pixels, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= limit
+                    for (box, ref), limit in ((title, 0.86), (energy, 0.92), (close, 0.66))
+                ):
+                    from .nte_city import field, for_image
+
+                    lines = for_image(pixels)
+                    if (
+                        field(lines, title[0]) == "获得物品"
+                        and field(lines, close[0]) == "点击空白区域关闭"
+                        and re.fullmatch(r"[0-9]{1,3}/360", field(lines, (799, 24, 860, 45)))
+                    ):
+                        return "RESTORED"
             # Accept only the fixed reward title AND bottom close prompt.
             # The items in the centre vary with the day of the event.
             receipt = self.templates["MONTHLY_RECEIPT"]
@@ -324,19 +446,34 @@ class GrowthVision(Vision):
                 for regions in self.world_refs
             ):
                 return "WORLD"
+        if not hits and getattr(self, "city", False):
+            from .nte_city import city_hud
+
+            if city_hud(pixels):
+                return "WORLD"
+            # The VI selector matches the checked cassette book, including its white selection ring.
+            r, ref = self.templates["CLOCK"][1]
+            if cv2.matchTemplate(patch(pixels, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.90:
+                from .nte_city import gallery
+
+                if gallery(pixels):
+                    return "GALLERY"
+            from .nte_city import panel
+
+            return panel(pixels) or "UNKNOWN"
         return hits[0] if len(hits) == 1 else "UNKNOWN"
 
     @staticmethod
     def balance(reader, scene, images):
-        if scene in ("COIN", "DOVE", "CLOCK"):
+        if scene in ("COIN", "DOVE", "CLOCK", "GALLERY"):
             rect = (799, 24, 860, 45)
-        elif scene in ("DROPS", "DOVE40", "DOVE80", "SINGLE", "DOUBLE"):
+        elif scene in ("DROPS", "GALLERY_REWARD", "DOVE40", "DOVE80", "SINGLE", "DOUBLE"):
             rect = (585, 417, 644, 445)
         else:
             return None
         if len(images) != 2:
             return None
-        if scene in ("DOUBLE", "SINGLE"):
+        if scene in ("DOUBLE", "SINGLE", "GALLERY_REWARD"):
             a, b = [result_energy(im) for im in images]
             if a is not None or b is not None:
                 return a if a == b else None
@@ -360,6 +497,8 @@ class GrowthVision(Vision):
     def supply(self, reader, im, kind):
         if kind not in ("RESERVE", "VIAL") or self.read(im) != kind:
             return None
+        if kind == "RESERVE" and getattr(self, "city", False) and empty_reserve(im):
+            return 0, 0
         stock = reader.read(
             im,
             (367, 259, 425, 276) if kind == "RESERVE" else (460, 259, 506, 276),
@@ -369,6 +508,16 @@ class GrowthVision(Vision):
             amount = (1,)
         else:
             amount = number(reader, im, (245, 379, 289, 402), r"(\d+)")
+            if not amount and getattr(self, "city", False) and kind == "RESERVE":
+                from .nte_city import field, for_image
+
+                digits = field(for_image(im), (245, 379, 289, 402))
+                if (
+                    re.fullmatch(r"[0-9]{1,3}", digits)
+                    and type(stock) is int
+                    and 0 < int(digits) <= min(stock, 360)
+                ):
+                    amount = (int(digits),)
         return stock, amount[0] if amount else None
 
     def totals(self, reader, im):
@@ -399,6 +548,11 @@ class GrowthVision(Vision):
     def drops(self, im):
         """Locate fully visible S icons only. Clipped rewards remain for review."""
         import cv2
+
+        if getattr(self, "gallery_start", None) is not None:
+            from .nte_cards import gallery_slots
+
+            return gallery_slots(im)
 
         result = []
         for x in range(152, 808, 86):
@@ -456,6 +610,13 @@ class GrowthVision(Vision):
                 > 0.94
             }
             subs.append(next(iter(found)) if len(found) == 1 else None)
+
+        # The historical templates cover two clock sets only. Read the actual
+        # title and each row for the gallery, including the flat/percent unit.
+        if getattr(self, "gallery_start", None) is not None or not (name and main and all(subs)):
+            from .nte_cards import detail
+
+            name, main, subs = detail(im) or (None, None, [None] * 4)
 
         def brightness(x):
             return int(patch(im, (x - 6, 116, x + 6, 127)).mean(axis=2).max())

@@ -33,6 +33,7 @@ from .supervision import (
 from .controller import animation_pending
 from .route import DailyRoute, LOGIN_RETRY_LIMIT
 from . import incidents
+from .signin import lookup as lookup_signin
 from .policy import game_day
 
 
@@ -164,11 +165,15 @@ async def run_task(
         proof = None
         previous = None
         previous_obs = None
+        focus_attempts = 0
+        focus_basis = None
         confirmed = False
         failed_reads = 0
         grid_reads, grid_signature = 0, None
         obs = None
         recheck = Recheck(advisor)
+        if daily:
+            recheck.enable(control, check_stop)
         retry = retry_obs = None
         tab = last_intent in TAB_KEYS
         if (
@@ -200,7 +205,13 @@ async def run_task(
             if check_stop:
                 check_stop()
             note("SELF_CHECK", obs, reason=trigger, attempts=failed_reads, intent=last_intent)
-            if not advisor or obs is None or not daily:
+            from apps.adaptive_rules import AdaptiveRuleManager
+
+            if (
+                obs is None
+                or not daily
+                or (not advisor and not AdaptiveRuleManager("starrail").has_rules())
+            ):
                 if daily:
                     incidents.record(
                         task,
@@ -232,6 +243,8 @@ async def run_task(
             if isinstance(outcome, str):
                 target, expected = outcome, {outcome}
             choice = recheck.result["choice"]
+            if choice == "control" and task.phase == "friend" and task.friend.phase == "verify":
+                expected = {"TEAM"}
             deadline = time.monotonic() + (30 if choice == "wait" else 12)
             previous = None
             failed_reads = 0
@@ -272,7 +285,7 @@ async def run_task(
                 previous = None
                 await asyncio.sleep(min(0.2, max(0, deadline - time.monotonic())))
                 continue
-            if not frame.input_ready or not recheck.fresh(frame):
+            if not frame.input_ready or not recheck.admit(frame):
                 previous = None
                 continue
             passive = (
@@ -303,8 +316,41 @@ async def run_task(
                     and (obs.scene in expected or interrupt)
                     and (obs.scene != "BATTLE_RESULT" or obs.facts.get("success") is True)
                 ):
+                    # Never retry an in-game input. Only recover Windows focus
+                    # at initial login, before the first game command.
+                    login = (
+                        daily
+                        and task.phase == "entry"
+                        and receipt is None
+                        and last_intent is None
+                        and obs.scene in ("ENTRY", "WORLD", "TRAIN_SUPPLY", "LOGIN_NETWORK_ERROR")
+                    )
+                    try:
+                        if (
+                            login
+                            and obs.scene == "ENTRY"
+                            and focus_attempts
+                            and focus_basis is not None
+                            and frame.session_id == focus_basis.session_id
+                            and frame.frame_id == focus_basis.frame_id + 1
+                            and frame.window.hwnd == focus_basis.window.hwnd
+                            and 0 < frame.captured_ns - focus_basis.captured_ns < 3_000_000_000
+                            and hasattr(control, "activate_rail_entry")
+                        ):
+                            control.activate_rail_entry(frame)
+                        else:
+                            focus_result(frame)
+                    except LaunchError as exc:
+                        if not login or exc.code != "NOT_FOREGROUND" or focus_attempts >= 3:
+                            raise
+                        focus_attempts += 1
+                        focus_basis = frame if obs.scene == "ENTRY" else None
+                        note("FOCUS_RETRY", obs, attempt=focus_attempts)
+                        await asyncio.sleep(0.3)
+                        continue
                     refocused.add(last_intent)
-                    focus_result(frame)
+                else:
+                    focus_basis = None
                 continue
             if after_action:
                 note("BOUNDARY", obs, intent=after_action, position="first_after")
@@ -500,10 +546,33 @@ async def run_task(
                 and receipt
                 and frame.captured_ns - receipt.completed_ns >= 800_000_000
             )
+            # A visible login prompt may survive the click. Never infer this
+            # from a timeout, a card, or a delayed loading screen.
+            retry_entry = (
+                daily
+                and last_intent == "ENTER"
+                and not admission.started
+                and not recheck.result
+                and task.phase == "world"
+                and obs.scene == "ENTRY"
+                and not pending(task, last_intent)
+                and not obs.issues
+                and obs.status == "ok"
+                and getattr(receipt, "state", None) == "SENT"
+                and frame.session_id == before.session_id
+                and frame.captured_ns - receipt.completed_ns >= 3_000_000_000
+                and task.entry_label in ("点击进入", "开始游戏")
+                and [e.get("label") for e in obs.elements if e.get("id") == "enter"]
+                == [task.entry_label]
+            )
             if (
                 obs.scene in ("LOADING", "UNKNOWN")
                 or (
-                    signature == old and not persistent_error and not target and not scroll_feedback
+                    signature == old
+                    and not persistent_error
+                    and not target
+                    and not scroll_feedback
+                    and not retry_entry
                 )
                 or expected
                 and obs.scene not in expected
@@ -523,6 +592,19 @@ async def run_task(
                 # Only the real step below may advance the route or dispatch input.
                 if not recheck.agrees(obs.scene):
                     trigger_reason = "disagreement"
+                    break
+                if retry_entry:
+                    attempts = task.snapshot.get("entry_prompt_retries", 0)
+                    if attempts >= 3:
+                        failed_reads = attempts
+                        if escalate("exhausted"):
+                            continue
+                        break
+                    task.snapshot["entry_prompt_retries"] = attempts + 1
+                    note("ENTRY_RETRY", obs, attempt=attempts + 1)
+                    # Re-locate the prompt via the normal route on this pair.
+                    task.phase = "entry"
+                    confirmed = True
                     break
                 if daily and obs.scene in ("NETWORK_ERROR", "LOGIN_NETWORK_ERROR"):
                     # A new confirmed dialog supersedes an earlier loading wait.
@@ -602,6 +684,18 @@ async def run_task(
                     break
                 if (
                     daily
+                    and task.phase in ("events", "event_detail")
+                    and obs.scene == "TRAVEL_LOG"
+                    and task.snapshot.get("rewards")
+                    and lookup_signin(task, obs, advisor)
+                ):
+                    # Network latency invalidates the original button positions.
+                    note("SIGNIN_LOOKUP", obs, lookup=task.snapshot["rewards"]["signin_lookup"])
+                    previous = previous_obs = None
+                    deadline = time.monotonic() + budget
+                    continue
+                if (
+                    daily
                     and not interrupt
                     and (
                         advisor
@@ -649,6 +743,8 @@ async def run_task(
             previous = signature, frame.session_id, frame.frame_id, frame.captured_ns
             previous_obs = obs
         if not confirmed:
+            if recheck.adaptation:
+                recheck.adaptation.stop("unverified_exit")
             if failure and obs is not None:
                 failure(obs)
             if daily and recheck.result:
@@ -690,6 +786,12 @@ async def run_task(
                 step = task.step(obs)
         else:
             step = task.step(obs)
+        if recheck.adaptation:
+            trial = recheck.adaptation
+            if step.intent in ("REVIEW", "NETWORK_FAILURE") or not trial.confirm(
+                obs.frame, obs.scene
+            ):
+                trial.stop("unverified_exit")
         if daily and step.intent not in ("REVIEW", "NETWORK_FAILURE"):
             incidents.resolve(task, obs)
         if daily and step.intent in ("ACK_NETWORK", "ACK_DISCONNECT", "NETWORK_FAILURE"):
@@ -767,6 +869,7 @@ async def run_task(
             "CLAIM_TASK",
             "CLAIM_MILESTONES",
             "CLAIM_HONOR",
+            "CLAIM_SIGNIN",
             "START_BATTLE",
         ):
             # Persist the extra context after the timely input and its receipt.

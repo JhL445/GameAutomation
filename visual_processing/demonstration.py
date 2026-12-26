@@ -98,6 +98,42 @@ class Trace:
             display_epoch=frame.window.display_epoch,
         )
 
+    def send_burst(self, controller, command, intent, first, frame, rotation):
+        """NTE combat only. Retain the pair in memory until the timed input returns."""
+        if (
+            self.game != "nte"
+            or self.previous is not None
+            or self.basis is not None
+            or command.operation not in ("nte_chain", "nte_extend", "field_skill")
+            or first.origin != "WGC"
+            or frame.origin != "WGC"
+            or frame.window.game != self.game
+            or first.session_id != frame.session_id
+            or _identity(first.window) != _identity(frame.window)
+            or first.captured_ns >= frame.captured_ns
+        ):
+            raise LaunchError("ACTION_DENIED", "实时战斗样本不匹配")
+        command.point(frame)
+        self.basis = frame
+        at = time.perf_counter_ns()
+        error = None
+        try:
+            receipt = controller.perform(frame, command)
+        except Exception as exc:
+            error = exc
+            raise
+        finally:
+            self.record(first)
+            self.record(frame)
+            if rotation:
+                self.append("rotation", **rotation)
+            self.append("decision", intent=intent, command=asdict(command), dispatch_ns=at)
+            if error:
+                self.append("error", code=getattr(error, "code", type(error).__name__))
+        self.receipt = receipt
+        self.append("receipt", **asdict(receipt))
+        return receipt
+
     def send(self, controller, command, intent):
         if self.basis is not None or self.previous is None:
             raise LaunchError("ACTION_DENIED", "每段示范只能发送一个动作。")

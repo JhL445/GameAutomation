@@ -3,7 +3,7 @@
 from copy import copy
 from hashlib import sha256
 
-from apps.combo_library import Battle, NTE_COIN_168, select
+from apps.combo_library import NTE_COIN_168, Battle, select
 from visual_processing.demonstration import events, load_image
 from visual_processing.games.field import patch
 
@@ -22,8 +22,19 @@ def coin_lineup(vision, root, images, package, stage):
         return None
     if any(vision.team(im) for im in images):
         return None
-    # The public build contains no player portraits or session identifiers.
-    # Only accept a locally reviewed, pinned calibration for this exact lineup.
+    portraits = reviewed_portraits(vision, root, package)
+    if not portraits:
+        return None
+    candidate = copy(vision)
+    candidate.portraits = portraits
+    if not all(candidate.team(im) for im in images):
+        return None
+    return select(Battle("nte", package, *stage, NTE_COIN_168, 1)), candidate.portraits
+
+
+def reviewed_portraits(vision, root, package):
+    if package != "1.6.8" or len(vision.portraits) != 4:
+        return None
     calibration = root / "coin-calibration" / "1.6.8"
     source = calibration / "approach"
     digest = calibration / "lead.sha256"
@@ -46,8 +57,40 @@ def coin_lineup(vision, root, images, package, stage):
     lead = patch(load_image(source, rows[0]), rect).copy()
     if sha256(lead.tobytes()).hexdigest() != expected:
         return None
-    candidate = copy(vision)
-    candidate.portraits = [(rect, lead), *vision.portraits[1:]]
-    if not all(candidate.team(im) for im in images):
-        return None
-    return select(Battle("nte", package, *stage, NTE_COIN_168, 1)), candidate.portraits
+    return [(rect, lead), *vision.portraits[1:]]
+
+
+def bind_gallery_hud(models, root):
+    """Use only the two approved HUD crops, keeping original controls on any mismatch."""
+    import cv2
+
+    calibration = root / "gallery-calibration" / "1.6.8"
+
+    def approved(name, crop):
+        manifest = calibration / (name + ".sha256")
+        return (
+            manifest.is_file()
+            and sha256(crop.tobytes()).hexdigest() == manifest.read_text(encoding="ascii").strip()
+        )
+
+    src = calibration / "enter.jpg"
+    im = cv2.imread(str(src)) if src.exists() else None
+    if im is None:
+        return False
+    box = (40, 149, 110, 167)
+    title = patch(im, box).copy()
+    zero = patch(im, (41, 168, 70, 185)).copy()
+    if not approved("title", title) or not approved("zero", zero):
+        return False
+    repeat = calibration / "opener.jpg"
+    sample = cv2.imread(str(repeat)) if repeat.exists() else None
+    starts = [zero]
+    if sample is not None:
+        opening = patch(sample, (41, 168, 70, 185)).copy()
+        if approved("opening", opening):
+            starts.append(opening)
+    for v in models:
+        v.templates["FIGHT"] = [(box, title), v.templates["FIGHT"][-1]]
+        v.gallery_start = starts
+        v.templates["VICTORY"] = v.templates["VICTORY"][:1]
+    return True

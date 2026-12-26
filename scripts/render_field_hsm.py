@@ -7,7 +7,7 @@ def draw(map_type, game):
         game,
         0,
         "本地 IA 主状态机",
-        "入口核实阵容，胜利后找纪念品并逐场对账。预算用完只走积分、五档和赏令收尾。"
+        "核实目标、营收与偏好赠礼。推荐卡带按体力分批，逐场核账。收尾分别确认积分、五档和赏令。"
         if n
         else "先核对版本与标定。手册区分未完成和已领页面，树脂进度、委托与额外奖励各自核实。",
     )
@@ -60,11 +60,18 @@ def draw(map_type, game):
         1,
         2,
         "03    战斗与结算",
-        "方向标 · 交互 · 普通体力" if n else "古树 · 普通树脂 · 余额差",
+        "方向标 · 交互 · 全队血量" if n else "古树 · 普通树脂 · 余额差",
         "continuous",
     )
     box("check", 2, 2, "返回每日复核", "支付已核实，重新读取进度", "periodic")
-    box("local", 0, 1, "本地复核", "保留状态与回执，再读双帧", "periodic")
+    box(
+        "local",
+        0,
+        1,
+        "本地复核",
+        "临界点补读一帧，保留回执" if n else "保留状态与回执，再读双帧",
+        "periodic",
+    )
     box(
         "error",
         0,
@@ -121,7 +128,7 @@ def draw(map_type, game):
         )
         group(
             "入场与活动",
-            "未见月卡时要有稳定世界界面。活动不明单独记录。",
+            "未见月卡时核对稳定世界。公告可逐层关闭，外部裁定世界或门口后绑定新帧继续。未决领取单独核账。",
             [
                 "login.ENTRY login.MONTHLY login.MONTHLY_RECEIPT world.WORLD",
                 "- world.PHONE@direct world.GIFTS_DONE world.PHONE@exit",
@@ -131,6 +138,19 @@ def draw(map_type, game):
                 "login.ENTRY login.MONTHLY login.MONTHLY_RECEIPT world.WORLD",
                 "world.PHONE world.EVENT_UNKNOWN world.GIFT_RECEIPT world.GIFTS_DONE",
                 "world.PHONE@direct world.GIFTS_DONE world.PHONE@exit world.WORLD",
+            ],
+        )
+        group(
+            "一咖舍与羁遇",
+            "核对营收和培养目标。每天最多三件普通偏好礼物，逐件核对库存、次数与好感。",
+            [
+                "world.PHONE@city world.TYCOON world.CAFE world.INCOME",
+                "- - world.CAFE@paid world.INCOME_PAID",
+                "world.PHONE@bond world.BOND world.ROSTER world.PRESENTS",
+            ],
+            [
+                "world.PHONE@city world.TYCOON world.CAFE world.INCOME world.INCOME_PAID world.CAFE@paid",
+                "world.PHONE@bond world.BOND world.ROSTER world.PRESENTS",
             ],
         )
         group(
@@ -148,7 +168,7 @@ def draw(map_type, game):
         )
         group(
             "打完返回",
-            "预算已结清时禁止重新进本。奖励动画消失后核实五档，再进入赏令。",
+            "奖励消失后核实满活跃与五箱。仍在指南可再退出一次，不能重领。",
             [
                 "daily.TASKS_RETURN boxes.TASKS_EARNED boxes.BOXES boxes.PRIZES",
                 "- pass.PASS_DONE pass.TASKS_FINAL daily.DAILY_DONE",
@@ -156,6 +176,12 @@ def draw(map_type, game):
             [
                 "daily.TASKS_RETURN boxes.TASKS_EARNED boxes.BOXES boxes.PRIZES daily.DAILY_DONE pass.TASKS_FINAL pass.PASS_DONE"
             ],
+        )
+        group(
+            "赏令与等级奖励",
+            "先核实四项任务，再检查免费等级。领取回执消失后，复核等级与常规补给。禁止购买等级或解锁付费档。",
+            ["pass.PASS_DONE@levels pass.LEVEL_REWARDS pass.PASS_RECEIPT daily.PASS@levels"],
+            ["pass.PASS_DONE@levels pass.LEVEL_REWARDS pass.PASS_RECEIPT daily.PASS@levels"],
         )
         group(
             "异常",
@@ -234,6 +260,12 @@ def draw(map_type, game):
             ],
         )
         group(
+            "推荐卡带",
+            "优先目标卡带本。缺来源可查攻略，核实关卡后同时确定选本与筛选规则。",
+            ["daily.CITY_POINTS plan.UNKNOWN_TARGET@city plan.RECOMMENDED entry.GALLERY"],
+            ["daily.CITY_POINTS plan.UNKNOWN_TARGET@city plan.RECOMMENDED entry.GALLERY"],
+        )
+        group(
             "资源本",
             "门口双帧核对四人头像。首位变化必须命中版本、阵容与副本一致的已验证连招。",
             [
@@ -270,7 +302,7 @@ def draw(map_type, game):
         )
         group(
             "秘境导航",
-            "难度选中后核对阵容，再匹配本地连招库。",
+            "按名称和类型核对入口。战斗连招按实战队伍与槽序匹配，换本不换连招。",
             [
                 "daily.DAILY@entry entry.DOMAINS entry.GUIDE_ACTIVE entry.DOMAINS@selected",
                 "entry.LEVELS entry.INTERACT entry.DOOR entry.MAP",
@@ -297,8 +329,20 @@ def draw(map_type, game):
     )
     if n:
         group(
+            "免领奖练习",
+            "只验证战斗和寻奖。确认退出后可回到大世界或展馆入口，不进入支付分支。",
+            [
+                "entry.GALLERY@practice entry.FREE_ENTRY combat.FIGHT@practice",
+                "seek.FREE_EXIT world.WORLD@practice",
+            ],
+            [
+                "entry.GALLERY@practice entry.FREE_ENTRY combat.FIGHT@practice",
+                "seek.FREE_EXIT world.WORLD@practice",
+            ],
+        )
+        group(
             "纪念品",
-            "方向标被遮挡时暂停移动。交互提示的优先级高于寻路。",
+            "双帧胜利无标时沿原方向转镜。交互提示淡入就停步，完整提示连续两帧才拾取。",
             ["combat.FIGHT seek.VICTORY seek.LOOT pay.PAY"],
             ["combat.FIGHT seek.VICTORY seek.LOOT pay.PAY"],
         )
@@ -319,6 +363,27 @@ def draw(map_type, game):
             ],
         )
         group(
+            "展馆续战与收尾",
+            "核账后按本轮规则逐张检查新卡带。未覆盖的保留，标记回执核实后才可续战。",
+            [
+                "- drops.DETAIL@tape",
+                "pay.PAY@tape pay.GALLERY_REWARD world.WORLD@city daily.CITY_POINTS@back",
+                "- combat.FIGHT@tape",
+            ],
+            [
+                "pay.PAY@tape pay.GALLERY_REWARD world.WORLD@city daily.CITY_POINTS@back",
+                "pay.GALLERY_REWARD drops.DETAIL@tape:查新卡带",
+                "pay.GALLERY_REWARD combat.FIGHT@tape:血量正常",
+            ],
+        )
+        group(
+            "展馆低血恢复",
+            "先核账再离场。全队血条恢复后核原目标、展馆 VI 与剩余预算。无恢复通道且已消耗 180 时转每日。",
+            ["drops@hp heal entry@hp combat@hp", "- daily@hp"],
+            ["drops@hp heal:低血 entry@hp:已恢复 combat@hp", "heal daily@hp:仅收尾"],
+            False,
+        )
+        group(
             "资源本续战与收尾",
             "同一方案内逐笔核账。余额未明不得重领，预算已用完只做免费收尾。",
             [
@@ -332,6 +397,16 @@ def draw(map_type, game):
             ],
         )
     else:
+        group(
+            "低血与倒地恢复",
+            "开战前低血先退本恢复。倒地后最多重进两次，末次仍去神像恢复，停在大世界。",
+            ["combat@down revive entry@retry combat@retry", "- D6@limit"],
+            [
+                "combat@down revive:低血或倒地 entry@retry:已恢复 combat@retry",
+                "revive D6@limit:到上限",
+            ],
+            False,
+        )
         group(
             "古树与结算",
             "结算画面不能替代树脂余额复核。",

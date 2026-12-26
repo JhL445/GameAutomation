@@ -7,8 +7,11 @@ from pathlib import Path
 # domain must not be interpreted as a new settlement.
 _PAIR = {
     "TEAM": "entry",
+    "RECHALLENGE": "entry",
     "START": "matched",
+    "TACET_FIGHT": "matched",
     "FIGHT": "combat",
+    "PARTY_RESTORED": "restored",
     "CLEAR": "cleared",
     "TRUNK": "seek",
     "SCAN": "seek",
@@ -29,8 +32,9 @@ _PAIR = {
 _NEXT = {
     None: {"entry"},
     "entry": {"matched"},
-    "matched": {"combat", "cleared"},
-    "combat": {"cleared"},
+    "matched": {"combat", "cleared", "restored"},
+    "combat": {"cleared", "restored"},
+    "restored": {"entry"},
     "cleared": {"seek", "prompt"},
     "seek": {"prompt"},
     "prompt": {"interaction"},
@@ -46,6 +50,7 @@ WUTHERING_NODE = {
     "entry": "team",
     "matched": "C2",
     "combat": "C4",
+    "restored": "C4.revive",
     "cleared": "C4",
     "seek": "C4",
     "prompt": "C4",

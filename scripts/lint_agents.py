@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from apps.terra_context import GAMES, preflight
+from apps.claude_guide import load_guide
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = "AGENTS.md"
@@ -47,7 +48,6 @@ def local_links(text):
 def lint(root=ROOT, *, games=GAMES):
     errors = []
     docs = {}
-    # Include public entry points, game guides and model cards as they are added.
     skills = {f"skills/{game}/SKILL.md": game for game in games}
     names = {GUIDE, REGISTER, DESIGN, *skills}
     for pattern in ("*.md", "docs/*.md", "apps/*/README.md", "models/README.md"):
@@ -139,7 +139,14 @@ if __name__ == "__main__":
     for game in GAMES:
         try:
             info = preflight(game)
-            print(game, info["entry"], info["terms"]["体力"], info["objective"])
+            guide = load_guide(game)
+            print(
+                game,
+                info["entry"],
+                info["terms"]["体力"],
+                info["objective"],
+                f"常驻规则 {guide.revision} ({len(guide.text)} 字符)",
+            )
         except (KeyError, TypeError, OSError, ValueError) as exc:
             problems.append(f"{game} 上下文检查失败 {exc}")
     if problems:

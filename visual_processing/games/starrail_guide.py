@@ -100,13 +100,17 @@ async def interruption(reader):
                 number = lines.line("notice.code", (797, 523, 1112, 572), ("dark", 110))
                 if number.startswith("错误代码"):
                     code = number
+        network_code = re.search(r"错误代码[:：]?([0-9]+(?:[_一][0-9]+)?)", code)
         if (
-            message == "登录异常:请检查网络状态,关闭网络代理,在良好网络下重新连接。"
-            and re.fullmatch(r"错误代码:1001[_一]0", code)
+            re.search(r"登录异常|登录失败|网络异常|网络连接失败", message)
+            and re.search(r"检查网络|重新连接|重试|重新登录", message)
+            and not re.search(r"购买|消耗|删除|支付|注销|充值|扣除", message)
             and await confirmed("login_ack")
         ):
             result.scene = "LOGIN_NETWORK_ERROR"
-            result.facts["error_code"] = "1001_0"
+            if network_code:
+                result.facts["error_code"] = network_code[1].replace("一", "_")
+            result.facts["login_transport"] = True
             result.facts["network_verified"] = True
             _element(result, "network_ack", "确认", confirm)
             return True
@@ -139,16 +143,16 @@ async def additional_panel(reader, brief):
     close = (853, 752, 1075, 828)
     lines = menu(reader)
     hint = lines.line("reward.hint", (849, 766, 1070, 819)) if lines else ""
-    if hint != "点击空白处关闭":
+    if hint not in ("点击空白处关闭", "确认", "确定"):
         hint = await reader.text("reward_hint", close)
     title = ""
-    if hint == "点击空白处关闭":
+    if hint in ("点击空白处关闭", "确认", "确定"):
         title = lines.line("reward.title", (878, 154, 1045, 195), ("light", 155)) if lines else ""
         if title != "获得物品":
             title = await reader.text("reward_title", (875, 138, 1057, 204), scale=3, invert=True)
     if title == "获得物品":
         result.scene = "REWARDS"
-        _element(result, "dismiss", "点击空白处关闭", close)
+        _element(result, "dismiss", hint, close)
         return True
     if reader.guide is None or brief:
         return False
@@ -196,6 +200,8 @@ async def additional_panel(reader, brief):
     second = await reader.text(
         "character_name", (191, 58, 418, 107), scale=3, invert=True, threshold=160
     )
+    if not second and lines:
+        second = lines.read("guide.isolated_name", (191, 58, 418, 107), min_score=0.92)
     target = character_name(match[2], second)
     reader.note("recognized_name", method="two_name_crops", raw=[match[2], second], resolved=target)
     if match[2].replace("*", "★") != second.lstrip("/").replace("*", "★"):

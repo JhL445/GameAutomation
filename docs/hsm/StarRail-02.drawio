@@ -8,7 +8,7 @@
         <mxCell id="tag-2" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=33;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="星铁   /   02   每日与奖励复核">
           <mxGeometry x="44" y="12" width="570" height="42" as="geometry" />
         </mxCell>
-        <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="每次返回都重新核实活动、任务和奖励。没有签到活动时跳过，未读清时保留未知。">
+        <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="每轮联网核对当期签到名，按名称匹配活动。实训五档、勋礼、活动签到分别核账。">
           <mxGeometry x="44" y="69" width="756" height="29" as="geometry" />
         </mxCell>
         <mxCell id="tag-4" vertex="1" parent="1" style="rounded=1;arcSize=12;fillColor=#E3F1FC;strokeColor=#22587B;strokeWidth=1.8;fontFamily=Microsoft YaHei UI;" value="">
@@ -238,10 +238,10 @@
         <mxCell id="tag-77" vertex="1" parent="1" style="rounded=1;arcSize=12;fillColor=#F1F5F8;strokeColor=none;strokeWidth=1.8;fontFamily=Microsoft YaHei UI;" value="">
           <mxGeometry x="24" y="1292" width="1352" height="48" as="geometry" />
         </mxCell>
-        <mxCell id="tag-78" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="活动与菜单恢复">
-          <mxGeometry x="45" y="1298" width="170" height="31" as="geometry" />
+        <mxCell id="tag-78" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="旅情事记 · 免费签到">
+          <mxGeometry x="45" y="1298" width="235" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-79" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="缺少签到入口时保留未知。只有五档已领且已发出菜单动作时才从手机菜单续接。">
+        <mxCell id="tag-79" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="列表匹配当期活动，领取后确认弹窗并复核原页。未匹配留记，未决领取不重发。">
           <mxGeometry x="686" y="1301" width="664" height="27" as="geometry" />
         </mxCell>
         <mxCell id="B1.phone@held" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;手机菜单&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;B1.phone  ·  L3 / 2&lt;/span&gt;">
@@ -250,28 +250,28 @@
         <mxCell id="B1.events@check" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;签到与活动&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;B1.events  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="399" y="1362" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="A2.world@resume" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;入场后的大世界&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;A2.world  ·  L3 / 2&lt;/span&gt;">
+        <mxCell id="B1.gift@signin" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;领取结果&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;B1.gift  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="751" y="1362" width="250" height="86" as="geometry" />
         </mxCell>
-        <mxCell id="B1.daily@resume" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;实训与档位&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;B1.daily  ·  L3 / 2&lt;/span&gt;">
+        <mxCell id="B1.events@return" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;签到与活动&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;B1.events  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="1103" y="1362" width="250" height="86" as="geometry" />
         </mxCell>
         <mxCell id="edge-84" edge="1" parent="1" source="B1.phone@held" target="B1.events@check" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-85" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="仅查看">
-          <mxGeometry x="314" y="1373.0" width="67" height="26" as="geometry" />
+        <mxCell id="tag-85" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="查名">
+          <mxGeometry x="323" y="1373.0" width="50" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="edge-86" edge="1" parent="1" source="B1.events@check" target="A2.world@resume" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+        <mxCell id="edge-86" edge="1" parent="1" source="B1.events@check" target="B1.gift@signin" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-87" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="返回">
+        <mxCell id="tag-87" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="领取">
           <mxGeometry x="675" y="1373.0" width="50" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="edge-88" edge="1" parent="1" source="A2.world@resume" target="B1.daily@resume" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
+        <mxCell id="edge-88" edge="1" parent="1" source="B1.gift@signin" target="B1.events@return" style="endArrow=block;rounded=0;strokeWidth=2.5;strokeColor=#48647A;exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="tag-89" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="复查">
+        <mxCell id="tag-89" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="复核">
           <mxGeometry x="1027" y="1373.0" width="50" height="26" as="geometry" />
         </mxCell>
         <mxCell id="tag-90" vertex="1" parent="1" style="rounded=1;arcSize=12;fillColor=#F1F5F8;strokeColor=none;strokeWidth=1.8;fontFamily=Microsoft YaHei UI;" value="">

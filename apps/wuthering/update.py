@@ -16,6 +16,119 @@ from visual_processing.games.wuthering_entry import (
 SERVER = timezone(timedelta(hours=8))
 
 
+def patch_receipt(report, day):
+    """A supervised restart click is valid only before login and any spending."""
+    try:
+        if (
+            report["game"] != "wuthering"
+            or report["day"] != day
+            or report["mode"] != "production"
+            or report["node"] != "login"
+            or report["spent"] != 0
+            or report["pending"] is not None
+            or report["events"]
+            or report["stop"]
+            not in {
+                "WAITING_WINDOW",
+                "INSTANCE_CHANGED",
+                "NO_WINDOW",
+                "UPDATE_RESTART",
+                "FRAME_TIMEOUT",
+            }
+        ):
+            return None
+        event, review = report["incidents"][-1], report["external_reviews"][-1]
+        sent = event["delegation"]
+        if (
+            event["phase"] != "A2.entry"
+            or not event["startup"]
+            or not event["reply_valid"]
+            or event["pending"] is not False
+            or review["pending"] is not False
+            or review["choice"] != "control"
+            or review["scene"] != "UPDATE_RESTART"
+            or sent["decision"]["id"] != review["id"]
+            or sent["operation"] != "click_element"
+            or sent["delivery"] != "sent_unverified"
+            or not sent["completed_ns"]
+            or any(event["frame"][k] != review[k] for k in ("session_id", "frame_id"))
+        ):
+            return None
+        return datetime.fromisoformat(event["at"]).timestamp(), datetime.fromisoformat(
+            event["ended_at"]
+        ).timestamp()
+    except (KeyError, TypeError, ValueError, IndexError):
+        return None
+
+
+def patch_child(manager, report, day):
+    """Only the newly spawned child of the original publisher process."""
+    import psutil
+    from pathlib import Path
+
+    times = patch_receipt(report, day)
+    if times and manager.p.game == "wuthering":
+        pid = manager.status().get("pid")
+        if not pid:
+            return None
+        proc = psutil.Process(pid)
+        parent = proc.parent()
+        exe = manager.p.executable
+        if (
+            abs(proc.create_time() - times[1]) < 8
+            and Path(proc.exe()) == exe
+            and parent
+            and Path(parent.exe()) == exe.parents[3] / "Wuthering Waves.exe"
+            and parent.create_time() <= times[0]
+        ):
+            return proc
+
+
+def world_rejoin(report, day, pid, hwnd):
+    from dataset_paths import DATASET
+    from visual_processing.demonstration import events
+
+    try:
+        reply = report["external_reviews"][-1]
+        if (
+            report["day"] != day
+            or report["game"] != "wuthering"
+            or report["mode"] != "production"
+            or report["node"] != "login"
+            or report["pending"] is not None
+            or report["spent"] != 0
+            or report["events"]
+            or report["disposition"] != "hold"
+            or report["stop"] != "ROUTE_TIMEOUT"
+            or reply["phase"] != "A2.monthly"
+            or reply["choice"] != "rejoin"
+            or reply["pending"] is not False
+            or reply["scene"] != "WORLD"
+            or not report["run_id"].isalnum()
+            or len(report["run_id"]) != 32
+        ):
+            return False
+        folder = DATASET / "wuthering" / "daily" / report["run_id"] / "002-entry"
+        rows = events(folder)
+        frames = [e["frame"] for e in rows if e["event"] == "frame"]
+        return (
+            pid
+            and hwnd
+            and frames
+            and all(
+                (f["pid"], f["hwnd"], f["session_id"]) == (pid, hwnd, reply["session_id"])
+                for f in frames
+            )
+            and any(f["frame_id"] == reply["frame_id"] for f in frames)
+            and all(
+                e["event"] in {"begin", "frame", "entry", "delegation", "external_review"}
+                for e in rows
+            )
+        )
+    except (OSError, KeyError, ValueError, TypeError, IndexError):
+        return False
+
+
 def maintenance_window(period, now):
     """Compare server times. A local calendar day can differ by one from UTC+8."""
     month, day, sh, sm, eh, em = period
@@ -176,11 +289,32 @@ class UpdateGate:
         self.focused = False
         self.proof = Streak()
         self.dismissal = None
+        self.restart_seen = Streak()
+        self.restart_requested = False
+        self.restart_review = None
 
     def check(self, frame, controller, guard):
         now = monotonic()
+        if self.restart_requested:
+            if now - self.restart_requested > 20:
+                raise LaunchError("UPDATE_RESTART", "等待客户端自行重启，无重复操作")
+            return "wait"
         if self.entry.sent or not frame.input_ready:
             return None
+        if self.restart_review:
+            review = self.restart_review
+            if (
+                now - self.restart_deadline >= 0
+                or not frame.window.is_foreground
+                or not restart_prompt(frame.pixels)
+            ):
+                review.unresolved()
+                raise LaunchError("ENTRY_REVIEW", "重启确认窗口已变化")
+            guard()
+            review.admit(frame)
+            if review.gate.delegation.completed:
+                self.restart_requested = monotonic()
+            return "wait"
         if self.dismissal:
             from ext_intf.feedback import validate_after
 
@@ -193,14 +327,22 @@ class UpdateGate:
             return "wait" if self.active else None
         reading = progress(frame.pixels)
         if (
-            reading
-            and reading["done"] == reading["total"]
+            (
+                (reading and reading["done"] == reading["total"])
+                or (not reading and self.clock.start is not None and self.phase == "DOWNLOADING")
+            )
             and frame.window.is_foreground
             and restart_prompt(frame.pixels)
         ):
+            self.probe_at = now
+            self.active = False
+            self.restart_seen.push(frame, "UPDATE_RESTART")
+            if self.restart_seen.count < 2:
+                return "wait"
             self.entry.capture(frame, "UPDATE_RESTART")
             review = self.entry.owner.window("A2.entry")
-            review.ask(
+            review.enable(controller, trace=self.entry.trace)
+            ok = review.ask(
                 frame,
                 "timeout",
                 scene="UPDATE_RESTART",
@@ -210,8 +352,20 @@ class UpdateGate:
                 level="L3",
                 trace=self.entry.trace,
             )
+            if (
+                ok
+                and review.gate.delegation
+                and review.gate.result.get("choice") == "control"
+                and review.gate.result.get("scene") == "UPDATE_RESTART"
+            ):
+                # A reply only authorizes a proposal. Its delivery is handled
+                # by the same review gate on fresh, unchanged WGC frames.
+                self.restart_review = review
+                self.restart_deadline = monotonic() + 8
+                return "wait"
             review.unresolved()
             raise LaunchError("ENTRY_REVIEW", "已下载完成，等待核实重启")
+        self.restart_seen.clear()
         if (
             reading
             and reading.get("phase") == "COMPILING_SHADERS"

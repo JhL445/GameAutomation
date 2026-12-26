@@ -8,8 +8,8 @@
         <mxCell id="tag-2" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=33;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="异环   /   本地 IA 主状态机">
           <mxGeometry x="44" y="12" width="516" height="42" as="geometry" />
         </mxCell>
-        <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="入口核实阵容，胜利后找纪念品并逐场对账。预算用完只走积分、五档和赏令收尾。">
-          <mxGeometry x="44" y="69" width="756" height="29" as="geometry" />
+        <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="核实目标、营收与偏好赠礼。推荐卡带按体力分批，逐场核账。收尾分别确认积分、五档和赏令。">
+          <mxGeometry x="44" y="69" width="876" height="29" as="geometry" />
         </mxCell>
         <mxCell id="tag-4" vertex="1" parent="1" style="text;align=right;fontStyle=1;fontSize=21;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="HSM    /    任务层">
           <mxGeometry x="1107" y="22" width="243" height="30" as="geometry" />
@@ -26,13 +26,13 @@
         <mxCell id="02" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#5D4B91&quot;&gt;&lt;b&gt;02    养成与进本&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#5D4B91&quot;&gt;来源 · 体力 · 补充对账&lt;/span&gt;">
           <mxGeometry x="519" y="345" width="348" height="104" as="geometry" />
         </mxCell>
-        <mxCell id="03" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#166755&quot;&gt;&lt;b&gt;03    战斗与结算&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#166755&quot;&gt;方向标 · 交互 · 普通体力&lt;/span&gt;">
+        <mxCell id="03" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#166755&quot;&gt;&lt;b&gt;03    战斗与结算&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#166755&quot;&gt;方向标 · 交互 · 全队血量&lt;/span&gt;">
           <mxGeometry x="519" y="534" width="348" height="104" as="geometry" />
         </mxCell>
         <mxCell id="check" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#885919&quot;&gt;&lt;b&gt;返回每日复核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#885919&quot;&gt;支付已核实，重新读取进度&lt;/span&gt;">
           <mxGeometry x="986" y="534" width="348" height="104" as="geometry" />
         </mxCell>
-        <mxCell id="local" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#885919&quot;&gt;&lt;b&gt;本地复核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#885919&quot;&gt;保留状态与回执，再读双帧&lt;/span&gt;">
+        <mxCell id="local" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#885919&quot;&gt;&lt;b&gt;本地复核&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#885919&quot;&gt;临界点补读一帧，保留回执&lt;/span&gt;">
           <mxGeometry x="52" y="345" width="348" height="104" as="geometry" />
         </mxCell>
         <mxCell id="error" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FCE8E6;strokeColor=#A43E42;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#A43E42&quot;&gt;&lt;b&gt;暂停并记录&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#A43E42&quot;&gt;满包或未决扣费禁止重试&lt;/span&gt;">

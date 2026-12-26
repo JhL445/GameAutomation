@@ -73,6 +73,34 @@ class ManagerTest(unittest.TestCase):
             else:
                 self.backend.start.assert_called_once_with(hyp, [])
 
+    def test_nte_restores_minimized_launcher_before_inspecting_button(self):
+        from threading import Event
+        from ext_intf.nte_launch import launcher_profile
+
+        p = replace(PROFILE, game="nte", mode="launcher", launcher=Path("NTELauncher.exe"))
+        launcher = launcher_profile(p)
+        self.backend.find_pid.side_effect = lambda path: 91 if path == launcher.executable else None
+        minimized = Window(101, LEFT.bounds, minimized=True)
+        self.backend.find_window.side_effect = lambda *_: (
+            minimized if self.t < 1 else Window(101, LEFT.bounds)
+        )
+        cancel = Event()
+        with patch(
+            "ext_intf.nte_launch.advance", side_effect=lambda *args, **kw: cancel.set()
+        ) as advance:
+            m = Manager(p, self.backend)
+            m._wait(None, [MAIN, LEFT], LEFT, "launched", cancel)
+            advance.assert_called_once()
+        self.backend.restore_launcher.assert_called_once_with(91, 101, launcher)
+        self.backend.start.assert_not_called()
+
+        self.backend.find_window.side_effect = None
+        self.backend.find_window.return_value = minimized
+        self.backend.restore_launcher.reset_mock()
+        self.check_error("LAUNCHER_PENDING", lambda: m._wait(None, [MAIN, LEFT], LEFT, "launched"))
+        self.backend.restore_launcher.assert_called_once()
+        self.backend.start.assert_called_once_with(p.launcher, [])
+
     def test_no_automatic_fallback(self):
         for screens, code in [
             ([MAIN], "DISPLAY_MISSING"),

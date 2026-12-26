@@ -20,7 +20,7 @@
         <mxCell id="01" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#5D4B91&quot;&gt;&lt;b&gt;01   免费日常&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#5D4B91&quot;&gt;400 活跃 · 四档已领 · 保存结果&lt;/span&gt;">
           <mxGeometry x="536" y="137" width="328" height="110" as="geometry" />
         </mxCell>
-        <mxCell id="plan" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:22px;color:#885919&quot;&gt;&lt;b&gt;Ext Agent   /   一次规划&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#885919&quot;&gt;养成分析 · 副本 · 筛选规则&lt;/span&gt;">
+        <mxCell id="plan" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#FFF0CC;strokeColor=#885919;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:22px;color:#885919&quot;&gt;&lt;b&gt;Ext Agent   /   养成规划&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#885919&quot;&gt;养成分析 · 副本 · 筛选规则&lt;/span&gt;">
           <mxGeometry x="536" y="282" width="328" height="110" as="geometry" />
         </mxCell>
         <mxCell id="select" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#5D4B91&quot;&gt;&lt;b&gt;核实电量后冻结方案&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#5D4B91&quot;&gt;外部方案 → 成功历史 → 默认素材&lt;/span&gt;">

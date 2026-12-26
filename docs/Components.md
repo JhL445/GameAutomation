@@ -32,6 +32,15 @@
 | GUI | GameAutomation Launcher | 阶段完成 | 用户配置、显示和操作入口 | 用户 | [桌面应用](../apps/launcher/window.py)与[任务面板测试](../tests/test_launcher_daily.py) | 更多游戏的任务页 |
 | CLI | 命令行与启动脚本 | 阶段完成 | 运行命令和离线示例 | 用户、脚本 | [命令行](../ext_intf/__main__.py)与[演示](Examples.md) | 更多免游戏示例 |
 
+## 执行器与恢复
+
+| 组件 | 本轮实现 | 适用范围 |
+|---|---|---|
+| [常驻通道](Claude-Channels.md) | 分游戏会话、规则版本、重连和冲突检查 | 五款游戏，按需启用 |
+| [本地恢复](Local-Recovery-2026-12-22.md) | 等待动画、确认页面、重试可重复动作 | 未决账目保留现场 |
+| [临时分支](Adaptive-Rules.md) | 条件表达式回放，双帧验证后交还 LA | 鸣潮行迹页，模拟通道通过 |
+| [动作控制](Combat-Routines.md) | 配队匹配、起手切人、反馈与重新接入 | 关卡负责进出与奖励，队伍决定连招 |
+
 ## 任务入口
 
 [星铁](StarRail-Control-Flow.md) · [绝区零](ZZZ-Control-Flow.md) · [原神](Genshin-Control-Flow.md) · [鸣潮](Wuthering-Control-Flow.md) · [异环](NTE-Control-Flow.md)。各图同时展示目标设计和已实现路径。判断实机范围时请看图下说明。

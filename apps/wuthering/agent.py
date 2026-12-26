@@ -1,7 +1,7 @@
-"""Solo field rotation for the reviewed 3.8 party. Only trial collects once, without automatic retry."""
+"""A single paid clearance per trial. A verified settlement can open the next trial."""
 
 from apps.combo_data import ASH_VI as ROTATION  # noqa: F401  (legacy import)
-from apps.wuthering.strategy import DEFAULT, reward_multiplier
+from apps.wuthering.strategy import reward_multiplier
 from apps.wuthering.controller import ChestTracker, chest_direction, extend_combat, payment_matches
 from visual_processing.games.wuthering import REWARD_PROMPT, Wuthering
 
@@ -61,8 +61,7 @@ def daily_plan(status):
         cost = candidate["expected_cost"]
         if available < cost:
             return "inspect_balance"
-        if candidate["stage"] == DEFAULT:
-            cost *= reward_multiplier(remaining, available, status.get("budget", available))
+        cost *= reward_multiplier(remaining, available, status.get("budget", available), unit=cost)
         return {"domain": candidate["stage"], "cost": cost, "then": "inspect_activity"}
     gold = target.get("gold")
     if not (
@@ -162,6 +161,89 @@ def collect(
     return payment_balance
 
 
+def reenter(p, owner, model, combo, folder, balance, previous_multiplier, guard, options):
+    """Only a new pair on the same success page can submit one free re-entry."""
+    from apps.combo_library import select
+    from apps.field_route import traverse
+    from ext_intf import LaunchError
+    from visual_processing.games.wuthering_daily import repeat_balance
+
+    if (
+        combo is not select(combo.battle)
+        or combo.battle.version != model.version
+        or combo.id not in ("wuthering.ash.vi.main", "wuthering.ash.vi.main.400")
+    ):
+        raise LaunchError("NO_PLAN", "无法核实原队伍与连招")
+
+    def decide(im, i):
+        if i == 0:
+            left = repeat_balance(model, im, previous_multiplier)
+            if left == balance:
+                return "RECHALLENGE", (610, 460), left
+        elif i in (1, 2) and model.match(im, "READY", 0.82):
+            return "READY", f"field_{combo.battle.opener}" if i == 1 else "field_walk"
+        elif i == 3:
+            scene, slot = model.read(im)
+            if (
+                scene == "START"
+                and slot in (1, 2, 3)
+                and model.party(im, hud=True) == combo.battle.slots
+            ):
+                return "START", None, slot
+        return None
+
+    route = [(scene, None) for scene in ("RECHALLENGE", "READY", "READY", "START")]
+    traverse(p, owner, model, route, folder, decide=decide, guard=guard, **options)
+    return combo
+
+
+def repeat_offer(p, owner, model, folder, paid, multiplier, remaining, budget, guard, options):
+    """Observe the balance before deciding which of the two buttons to press."""
+    from apps.field_route import traverse
+    from apps.wuthering.controller import challenge_return
+    from visual_processing.games.wuthering_daily import repeat_balance
+
+    cost = 40 * multiplier
+    if (
+        type(remaining) is not int
+        or remaining <= cost
+        or type(budget) is not int
+        or min(budget, paid) < cost + 40
+        or not options.get("progress")
+    ):
+        return None
+    readings = []
+
+    def decide(im, i):
+        if not model.settlement(im, multiplier):
+            return None
+        value = repeat_balance(model, im, multiplier)
+        readings.append(value)
+        return "SETTLED", None, value
+
+    traverse(
+        p,
+        owner,
+        model,
+        [("SETTLED", None)],
+        folder,
+        decide=decide,
+        guard=guard,
+        settling=True,
+        **options,
+    )
+    pair = readings[-2:]
+    decision = challenge_return(
+        [("RESULT", v) for v in pair],
+        pending=False,
+        debit=dict(paid_from=paid, cost=cost, remaining=remaining, budget=budget),
+    )
+    if decision == "rechallenge":
+        options["progress"].pair("BALANCE")
+        return pair
+    return None
+
+
 def trial(
     p,
     owner,
@@ -173,8 +255,12 @@ def trial(
     multiplier=1,
     supervisor=None,
     progress=None,
+    repeat_budget=None,
+    remaining=None,
+    rejoin=None,
+    previous_multiplier=None,
 ):
-    """Fight once, collect the selected number of reward shares, return to daily."""
+    """Collect once, then stay on a verified result or return to the daily page."""
     from apps.field import play
     from apps.field_route import traverse
     from ext_intf import LaunchError
@@ -189,13 +275,19 @@ def trial(
         raise LaunchError("UNVERIFIED", "双倍领取须核实普通波片余额")
     counter = Counter()
 
+    restoring = False
+
     def budget(im, i):
         if model.match(im, "SUPPORTED_TARGET"):
             from apps.field_single import tab_balance
 
             n = tab_balance(model, im, counter)
             if n is not None and cost <= n <= 240:
-                if expected_balance is not None and n != expected_balance:
+                if (
+                    expected_balance is not None
+                    and n != expected_balance
+                    and not (restoring and payment_matches(expected_balance, n))
+                ):
                     raise LaunchError("BALANCE_CHANGED", "入场前波片变化，暂停复核")
                 return "BUDGET", None, n
         return None
@@ -204,20 +296,65 @@ def trial(
     options = {"supervisor": supervisor} if supervisor else {}
     if progress:
         options["progress"] = progress
-    traverse(p, owner, model, [("BUDGET", None)], folder / "pre", decide=budget, **options)
-    combo = traverse(p, owner, model, DOMAIN, folder / "entry", combat=True, **options)
-    result = play(
-        p,
-        owner,
-        model,
-        combo,
-        folder / "combat",
-        start=True,
-        timeout=75,
-        correction=correction,
-        extend=extend_combat,
-        **options,
-    )
+    if rejoin is None:
+        traverse(p, owner, model, [("BUDGET", None)], folder / "pre", decide=budget, **options)
+        combo = traverse(p, owner, model, DOMAIN, folder / "entry", combat=True, **options)
+    else:
+        combo = reenter(
+            p,
+            owner,
+            model,
+            rejoin,
+            folder / "reenter",
+            expected_balance,
+            previous_multiplier,
+            guard,
+            options,
+        )
+
+    def fight(path):
+        return play(
+            p,
+            owner,
+            model,
+            combo,
+            path,
+            start=True,
+            timeout=75,
+            correction=correction,
+            extend=extend_combat,
+            **options,
+        )
+
+    try:
+        result = fight(folder / "combat")
+    except LaunchError as exc:
+        # Only the unpaid fight may detour. Restore once, then require a full new
+        # budget, domain, team and opener verification before replaying this fight.
+        if exc.code != "REVIVE_REQUIRED" or type(expected_balance) is not int:
+            raise
+        from apps.wuthering.revive import restore
+
+        restoring = True
+        path = folder / "revive"
+        restore(p, owner, model, path, supervisor, guard, progress)
+        traverse(p, owner, model, TARGET, path / "target", guard=guard, **options)
+        traverse(
+            p,
+            owner,
+            model,
+            [("BUDGET", None)],
+            path / "budget",
+            decide=budget,
+            guard=guard,
+            **options,
+        )
+        recovered = traverse(
+            p, owner, model, DOMAIN, path / "entry", combat=True, guard=guard, **options
+        )
+        if recovered.battle != combo.battle:
+            raise LaunchError("NO_PLAN", "复苏后副本或队伍已变化")
+        result = fight(path / "combat")
     if not result["verified"]:
         raise LaunchError("UNVERIFIED", "未确认战斗结束")
     paid_from = collect(
@@ -231,6 +368,33 @@ def trial(
         cleared=True,
         **options,
     )
+    if repeat_budget is not None and combo.id in (
+        "wuthering.ash.vi.main",
+        "wuthering.ash.vi.main.400",
+    ):
+        readings = repeat_offer(
+            p,
+            owner,
+            model,
+            folder / "balance",
+            paid_from,
+            multiplier,
+            remaining,
+            repeat_budget,
+            guard,
+            options,
+        )
+        if readings:
+            return dict(
+                payment_balance=paid_from,
+                cost=cost,
+                multiplier=multiplier,
+                rewards=True,
+                combo=combo.id,
+                repeat_readings=readings,
+                at_settlement=True,
+                repeat_combo=combo,
+            )
     f = traverse(
         p,
         owner,

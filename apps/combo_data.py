@@ -20,6 +20,31 @@ ICE_I = tuple(
         (1, "attack", 0.25),
     )
 )
+# Human demonstration. The heavy hold is split into bounded gestures so that
+# a clear or interruption can stop output at the next observation.
+STEEL_IV = tuple(
+    ("FIGHT", slot, "field_" + op, delay)
+    for slot, op, delay in (
+        (1, "skill", 0.18),
+        (1, "attack", 0.12),
+        (1, "2", 0.24),
+        (2, "skill", 0.20),
+        (2, "attack", 0.12),
+        (2, "attack", 0.12),
+        (2, "4", 0.24),
+        (4, "skill", 0.20),
+        (4, "attack", 0.12),
+        (4, "3", 0.24),
+        (3, "skill", 0.18),
+        (3, "burst", 0.50),
+        (3, "1", 0.24),
+        (1, "burst", 0.65),
+        (1, "heavy", 0.12),
+        (1, "heavy", 0.12),
+        (1, "skill", 0.22),
+    )
+)
+
 ICE_IV = ICE_I[:7] + tuple(
     ("FIGHT", slot, "field_" + a, t)
     for slot, a, t in [

@@ -53,7 +53,40 @@ class PairGate:
             and min(f.captured_ns, f.received_ns) > self.locator.after
         )
 
-    def feed(self, o):
+    def adopt_navigation(self, pair, node):
+        """A delegated location has no local facts and cannot settle a ledger."""
+        from visual_processing.observation import Observation
+
+        a, b = pair
+        loc = self.locator
+        scene = node.split(".", 1)[1]
+        if (
+            loc.blocked
+            or node not in loc.config.views
+            or (
+                loc.current
+                and loc.current != node
+                and node not in loc.config.views[loc.current].edges
+            )
+            or (self.expected and scene not in self.expected)
+            or a.frame_id + 1 != b.frame_id
+            or not 0 < b.captured_ns - a.captured_ns <= 1_500_000_000
+            or loc.session not in (None, (b.origin, b.session_id))
+            or not self.fresh(a)
+            or not self.fresh(b)
+        ):
+            raise ValueError("External navigation outside the current transition")
+        loc.resume_observation()
+        loc.session = (b.origin, b.session_id)
+        loc.at = loc.last_verified = loc.tick_ns = b.captured_ns
+        loc.frame_id = b.frame_id
+        loc.current = loc.active = node
+        loc.request = loc.config.views[node].request
+        self.previous = self.signature = self.started = None
+        self.expected = frozenset()
+        self.last = Observation(b, scene=scene, detail="external", evidence={"source": "rejoin"})
+
+    def feed(self, o, *, search_pair=None):
         """A new capture, never a second pass on the same pixels."""
         f = o.frame
         if self.locator.blocked:
@@ -83,6 +116,10 @@ class PairGate:
             d = Decision("review", "awaiting_postcondition")
         elif before.scene != o.scene or self.policy.decide(before).kind != d.kind:
             d = Decision("wait", "page_changing")
+        elif d.kind == "wait" and search_pair and search_pair(before, o):
+            # The caller can rotate the camera, never act on a guessed location.
+            o.evidence["search_only"] = True
+            d = Decision("accept", "search_only")
         elif d.kind == "accept" and not self.policy.compatible(before, o):
             d = Decision("review", "unstable_fields")
         if d.kind == "accept" and not self.policy.ready(o):
@@ -101,7 +138,7 @@ class PairGate:
         self.expected = frozenset()
         return "verified"
 
-    async def inspect(self, processor, pair, *, request=None, record=None):
+    async def inspect(self, processor, pair, *, request=None, record=None, search_pair=None):
         """Run the same two-exposure check on live frames, keeping native safety gates."""
         from apps.vision_triage import assess_frame
 
@@ -112,7 +149,7 @@ class PairGate:
             )
             if record is not None:
                 record(result)
-            status = self.feed(result.observation)
+            status = self.feed(result.observation, search_pair=search_pair)
             if status in ("external_review", "stop", "blocked", "stale"):
                 return status
         return status

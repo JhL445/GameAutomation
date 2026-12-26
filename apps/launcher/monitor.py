@@ -332,7 +332,47 @@ def profile_html(game, state):
                     "服务不可用" if run.get("planner") == "unavailable" else run.get("planner"),
                 ),
                 ("选本依据", SOURCES.get(source, source)),
-                ("副本", run.get("stage")),
+                ("实际副本" if game == "wuthering" else "副本", run.get("stage")),
+                *(
+                    [
+                        ("推荐副本", run.get("preferred_stage")),
+                        (
+                            "用途",
+                            {"training": "目标养成", "daily_only": "每日保底"}.get(
+                                run.get("purpose")
+                            ),
+                        ),
+                    ]
+                    if game == "wuthering" and run.get("purpose")
+                    else []
+                ),
+                *(
+                    [
+                        (
+                            "推荐本入口",
+                            {
+                                "travel": "仅显示前往，需核实路线",
+                                "direct": "可直接挑战",
+                                "not_visible": "当前列表未显示",
+                                "ambiguous": "名称不唯一",
+                                "unknown_target_route": "目标本待核实",
+                            }.get(run["route_status"], "待核实"),
+                        )
+                    ]
+                    if game == "wuthering" and run.get("route_status")
+                    else []
+                ),
+                *([("计划复用", "当日相同条件")] if run.get("plan_cache_hit") else []),
+                *(
+                    [
+                        (
+                            "进本前目标变化",
+                            f"{run['target_check'].get('previous') or '未知'} → {run['target_check']['observed']}",
+                        )
+                    ]
+                    if (run.get("target_check") or {}).get("status") == "changed"
+                    else []
+                ),
                 ("分析", run.get("analysis")),
                 ("声骸筛选" if game == "wuthering" else "筛选规则", run.get("rules")),
             ]
@@ -605,6 +645,10 @@ def summary(root, game, alias):
                     [
                         ("游戏日", last.get("day")),
                         ("日常", "已核实" if last.get("daily") is True else "待核实"),
+                        ("节点", last.get("node")),
+                        ("秘境", (last.get("selection") or {}).get("stage")),
+                        ("证据片段", last.get("segment")),
+                        ("依据帧", (last.get("frame") or {}).get("frame_id")),
                         ("已消耗", last.get("spent")),
                         ("签到", last.get("signin")),
                         ("通行证任务", last.get("battle_pass")),

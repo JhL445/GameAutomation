@@ -547,6 +547,35 @@ class Admission(TestCase):
         self.assertEqual(self.events, ["CHECK_SUPPLY", "SUPPLY_CHECKED"])
         self.assertNotIn("supply", self.task.snapshot)
 
+    def test_visible_map_transitions_before_supply_confirmation(self):
+        t, gate = route(), SupplyCheck()
+        _, can_act = gate.observe(t, tick(scene("WORLD"), 1), Mock())
+        self.assertEqual(t.phase, "world")
+        self.assertFalse(can_act)
+        self.assertFalse(gate.passed)
+        self.assertEqual(gate.check(tick(scene("TRAIN_SUPPLY"), 2)), "card")
+
+    def test_repeated_entry_waits_for_fresh_pair_after_receipt(self):
+        def entry():
+            o = scene("ENTRY")
+            o.elements[0]["label"] = "点击进入"
+            return o
+
+        def sent(f, cmd):
+            return Mock(state="SENT", completed_ns=f.captured_ns, action="reviewed_click")
+
+        self.drive([entry() for _ in range(9)], 2, perform=sent)
+        self.assertEqual(self.events.count("ENTRY_RETRY"), 1)
+        self.assertEqual([a.args[0].frame_id for a in self.ctrl.perform.call_args_list], [2, 9])
+
+    def test_rejoin_needs_fresh_local_hud(self):
+        advice = dict(choice="rejoin", scene="WORLD")
+        unknown = scene("UNKNOWN")
+        self.assertIs(alternate_world(unknown, advice), unknown)
+        self.assertEqual(
+            alternate_world(scene("UNKNOWN", world_hint="four_hud_icons"), advice).scene, "WORLD"
+        )
+
     def test_discontinuity_session_missing_id_and_large_gap_reset(self):
         gate = SupplyCheck()
         for i in range(1, 11):

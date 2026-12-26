@@ -4,6 +4,8 @@ from .field import Templates, patch
 
 ENTRY_REGIONS = ("b06", (444, 499, 516, 518), (389, 398, 571, 431), (890, 194, 930, 246))
 
+# Both the interaction strip and the left-side reward label must match
+# after CLEAR. The steering stop and the subsequent prompt use one cutoff.
 REWARD_PROMPT = 0.83
 
 # Fixed locations, never per-account counts.
@@ -111,6 +113,25 @@ class Wuthering(Templates):
         self.version = client_version
 
     def match(self, image, key, threshold=0.87):
+        if (
+            key == "GUIDE"
+            and "RESERVE" in self.templates
+            and not super().match(image, key, threshold)
+        ):
+            # In 4.0 the inactive daily icon can have a badge. Bind the
+            # material guide by its heading and both currency icons instead.
+            from .menu_ocr import for_image
+
+            if (
+                super().match(image, "RESERVE", 0.93)
+                and for_image(image).read("guide.title", (97, 40, 234, 98)) == "素材获取"
+            ):
+                return True
+        if key == "REWARD" and threshold <= REWARD_PROMPT:
+            from .human_cues import matches
+
+            if matches("wuthering", "reward", image):
+                return True
         if key == "WORLD" and (
             super().match(image, "CITY", threshold)
             or (
@@ -131,19 +152,31 @@ class Wuthering(Templates):
             import cv2
 
             anchors = self.templates["CITY_RETURN"]
-            if len(anchors) == 5 and all(
-                cv2.matchTemplate(patch(image, rect), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= minimum
-                for (rect, ref), minimum in zip(anchors, (0.80, 0.93, 0.93, 0.93, 0.93))
-            ):
-                return True
+            if len(anchors) == 5:
+                scores = [
+                    cv2.matchTemplate(patch(image, rect), ref, cv2.TM_CCOEFF_NORMED)[0, 0]
+                    for rect, ref in anchors
+                ]
+                if scores[0] >= 0.80 and min(scores[1:]) >= 0.93:
+                    return True
+                # Minimap terrain and the nearby story interaction vary. Use
+                # all four world shortcuts plus the ordered party, never F.
+                if (
+                    scores[0] >= 0.65
+                    and min(scores[1:]) >= 0.88
+                    and not super().match(image, "CLOCK", 0.35)
+                    and self.slot(image) in (1, 2, 3)
+                    and self.party(image, hud=True)
+                ):
+                    return True
         if key == "SUPPORTED_TARGET" and "ASH_MATERIAL" not in self.templates:
             target = self.target(image)
-            return bool(target and target["gold"] and target["gold"][0] < target["gold"][1])
+            return bool(target and target.get("gold") and target["gold"][0] < target["gold"][1])
         if key == "SUPPORTED_TARGET":
             target = self.target(image)
             # Inventory changes after each claim. Verify the material family,
             # target, denominator and entry instead of freezing the numerator.
-            if not target:
+            if not target or target.get("domain") != "余烬终课":
                 return False
             if super().match(image, "ASH_MATERIAL", 0.96):
                 return True
@@ -169,7 +202,12 @@ class Wuthering(Templates):
             return material_count(image, self._target_counter) is not None
         if key == "GUIDE" and super().match(image, "PAGE", threshold):
             return True
-        if key == "GUIDE" and "PAGE" in self.templates and image.shape[:2] == (1080, 1920):
+        if (
+            key == "GUIDE"
+            and "GUIDE" in self.templates
+            and "PAGE" in self.templates
+            and image.shape[:2] == (1080, 1920)
+        ):
             # Completing activity can reopen the weekly tab. The title and
             # sidebar icon still identify navigation, never a daily receipt.
             import cv2
@@ -198,7 +236,22 @@ class Wuthering(Templates):
 
     def target(self, im):
         if not self.match(im, "LILY", 0.91):
-            return None
+            import re
+            from .menu_ocr import for_image
+
+            if not self.match(im, "GUIDE") or not self.match(im, "RESERVE", 0.93):
+                return None
+            guide = for_image(im)
+            if guide.read("guide.goal", (279, 141, 475, 190)) != "培养目标":
+                return None
+            name = guide.read("guide.name", (280, 184, 463, 226))
+            if not re.fullmatch(r"[\u4e00-\u9fff]{1,8}", name or "") or name in (
+                "未设置",
+                "培养目标",
+                "未选择",
+            ):
+                return None
+            return {"name": name, "source": "training_target"}
         from .resource import Counter
 
         reader = Counter()
@@ -238,6 +291,9 @@ class Wuthering(Templates):
 
     def settlement(self, im, multiplier):
         if not self.match(im, "SETTLED", 0.90):
+            return False
+        # An absent local badge template cannot verify even a single reward.
+        if not self.templates.get("DOUBLE_MARKS"):
             return False
         badges = self.score(im, "DOUBLE_MARKS")
         return (multiplier == 2 and badges >= 0.94) or (multiplier == 1 and badges < 0.5)
@@ -314,7 +370,21 @@ class Wuthering(Templates):
         match = re.fullmatch(r"限时击败敌人[：:]([0-4])/4", text)
         return 4 - int(match[1]) if match else None
 
+    def arena(self, im):
+        """Distinguish the timed tacet challenge from the untimed boss fight."""
+        from .human_cues import matches
+
+        if not self.match(im, "HUD", 0.56):
+            return None
+        if self.match(im, "CLOCK", 0.65):
+            if matches("wuthering", "tacet", im):
+                return "tacet"
+        elif matches("wuthering", "boss", im):
+            return "keto"
+
     def read(self, im):
+        from .human_cues import matches
+
         slot = self.slot(im)
         clear = self.score(im, "CLEAR")
         if clear >= 0.77 and not self.match(im, "CLOCK", 0.70):
@@ -331,9 +401,27 @@ class Wuthering(Templates):
             return "CLEAR", None
         if self.match(im, "START", 0.79):
             return "START", slot
-        if self.match(im, "CLOCK", 0.65) and self.match(im, "FIGHT", 0.56):
+        # In the third member's echo form the normal skill strip is absent.
+        # Require independent fight, roster and transform evidence. The reflex
+        # controller must also have a sent slot-3 transform before toggling it.
+        if (
+            slot == 3
+            and self.match(im, "ECHO", 0.9)
+            and self.match(im, "CLOCK", 0.85)
+            and self.match(im, "START_PARTY", 0.90)
+            and matches("wuthering", "tacet", im)
+        ):
+            return "ECHO", None
+        if (
+            slot
+            and not self.match(im, "CLOCK", 0.5)
+            and self.match(im, "HUD", 0.56)
+            and matches("wuthering", "won", im)
+        ):
+            return "CLEAR", None
+        if (self.match(im, "CLOCK", 0.65) and self.match(im, "FIGHT", 0.56)) or self.arena(im):
             if self.match(im, "ECHO", 0.79):
                 return "ECHO", None
-            if slot and self.match(im, "HUD", 0.65):
+            if slot and (self.match(im, "HUD", 0.65) or self.arena(im)):
                 return "FIGHT", slot
         return None, slot

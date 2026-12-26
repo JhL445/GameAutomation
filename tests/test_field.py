@@ -5,6 +5,27 @@ from apps.wuthering import agent as wu
 from ext_intf.control import FIELD_COMBAT
 
 
+class PublicFieldTemplates(TestCase):
+    def test_missing_local_anchors_are_not_receipts(self):
+        import numpy as np
+        from unittest.mock import patch
+        from visual_processing.games.wuthering import Wuthering
+        from visual_processing.games.genshin import Genshin
+
+        blank = np.zeros((1080, 1920, 3), np.uint8)
+        wuwa = Wuthering(client_version="4.0.0")
+        for key in ("RESERVE", "DOUBLE", "DOUBLE_MARKS"):
+            wuwa.templates.pop(key, None)
+            self.assertFalse(wuwa.match(blank, key))
+        self.assertFalse(wuwa.match(blank, "GUIDE"))
+        with patch.object(wuwa, "match", return_value=True):
+            for multiplier in (1, 2):
+                self.assertFalse(wuwa.settlement(blank, multiplier))
+        genshin = Genshin()
+        genshin.templates.pop("LOGIN", None)
+        self.assertFalse(genshin.match(blank, "LOGIN"))
+
+
 class Policies(TestCase):
     def test_no_assumption_from_spending(self):
         s = {"game": "genshin", "resin_progress": 120}

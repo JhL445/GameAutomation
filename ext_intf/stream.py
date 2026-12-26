@@ -9,8 +9,9 @@ from .launch import LaunchError
 
 
 class LatestStream:
-    def __init__(self, profile, observe, *, fps=30):
+    def __init__(self, profile, observe, *, fps=30, capture_timeout=4):
         self.profile, self.observe, self.fps = profile, observe, fps
+        self.capture_timeout = capture_timeout
         self.cv, self.stop = Condition(), Event()
         self.thread = Thread(target=self._produce)
         self.pending = self.error = None
@@ -33,7 +34,7 @@ class LatestStream:
                 self.profile, fps=self.fps, realtime=True, reference_1080=True
             ) as cam:
                 while not self.stop.is_set():
-                    frame = cam.read()
+                    frame = cam.read(timeout=self.capture_timeout)
                     frame = self._history.share(frame)
                     value = self.observe(frame)
                     with self.cv:

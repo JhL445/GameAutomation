@@ -64,6 +64,13 @@ def patrol():
 
 
 class RoutineTests(TestCase):
+    def test_login_overlay_deadline_does_not_require_three_action_retries(self):
+        w = RouteWatch(Supervisor("zzz", Mock()), daily())
+        w.sent("READY", "enter_world")
+        loc = SimpleNamespace(status="wait", attempts=0, node=None)
+        self.assertIsNone(w.inspect(obs("UNKNOWN", 1), loc, 100))
+        self.assertEqual(w.inspect(obs("UNKNOWN", 2), loc, 106), "timeout")
+
     def test_missing_animation_needs_fresh_four_tiers_and_never_reclaims(self):
         a = daily()
         for n in (1, 2):

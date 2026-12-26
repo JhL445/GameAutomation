@@ -26,7 +26,10 @@ STATES = {
 ACTIVITY = {
     "CHECK_SIGNIN": "核对活动签到",
     "OPEN_EVENTS": "从手机菜单打开旅情事记",
-    "OPEN_GIFT_EVENT": "核对巡星之礼",
+    "OPEN_GIFT_EVENT": "打开当期签到活动",
+    "SIGNIN_LOOKUP": "核对活动公告与页面",
+    "CLAIM_SIGNIN": "领取免费签到奖励",
+    "DISMISS_SIGNIN": "关闭获得物品弹窗并复核签到",
     "CLOSE_EVENTS": "返回培养目标",
     "ACK_DISCONNECT": "核实断线后重新登录",
     "VACATE_LAST": "核实末位空缺",

@@ -72,11 +72,29 @@ def reconcile(out, key, value):
 
 def welkin_receipt(lines):
     """The free 90-gem receipt is a separate overlay from the claim prompt."""
+    if (
+        lines.line("welkin.title", (900, 293, 1020, 381), ("light", 175)) != "获得"
+        or lines.line("welkin.amount", (916, 518, 1016, 573), ("light", 175)) != "90"
+    ):
+        return False
+    # The segmented footer can lose the final 续 against a bright background.
+    # Keep both positive anchors and re-read the unsegmented text before acting.
+    footer = lines.line("welkin.continue", (786, 892, 1132, 968), ("light", 125))
+    captions = {"点击空白区域继续", "点击空白处继续"}
+    if footer in captions:
+        return True
+    read = getattr(lines, "read", None)
+    return bool(read and read("welkin.footer", (850, 911, 1072, 961), min_score=0.94) in captions)
+
+
+def revive_prompt(image):
+    """This modal leaves the active domain timer visible behind it."""
+    from visual_processing.games.menu_ocr import for_image
+
+    lines = for_image(image)
     return (
-        lines.line("welkin.title", (900, 293, 1020, 381), ("light", 175)) == "获得"
-        and lines.line("welkin.amount", (916, 518, 1016, 573), ("light", 175)) == "90"
-        and lines.line("welkin.continue", (786, 892, 1132, 968), ("light", 125))
-        == "点击空白区域继续"
+        lines.read("revive.title", (783, 224, 1139, 279)) == "使用道具复苏角色"
+        and lines.read("revive.cancel", (679, 779, 805, 833)) == "取消"
     )
 
 

@@ -279,6 +279,111 @@ class GrowthTests(TestCase):
         self.assertGreater(result["spent"], 0)
         self.assertEqual(state["current"]["source"], "daily_only")
 
+    def test_wave_rebinds_before_first_payment_and_not_between_repeats(self):
+        source = strategy.SOURCE
+        old = dict(name="旧目标", source=source, echo=dict(set="旧合鸣", domain=strategy.FARM))
+        new = dict(name="新目标", source=source)
+        self.wave(local_only=True)[2].store.refresh_snapshot(training_snapshot(old))
+        calls = []
+
+        def propose(data):
+            calls.append(data["target"])
+            return {**data, "stage": strategy.DEFAULT, "cost": 40, "rules": "field-v1"}
+
+        propose.mode = "live"  # Exercise persistence only. No external service.
+        ctx, _, first = self.wave(provider=propose)
+        first.job.future.result(2)
+        ctx, rows, resumed = self.wave(provider=propose)
+        resumed.job.future.result(2)
+        self.assertTrue(resumed.cache_hit)
+        self.assertNotEqual(first.job.request["request_id"], resumed.job.request["request_id"])
+
+        class Observed(Offline):
+            reads = 0
+
+            def inspect_farm(self):
+                self.reads += 1
+                return self.balance(), new
+
+            def training_target(self, last):
+                return new
+
+        port = Observed("wuthering", rows)
+        result = Routine(ctx, "simulation", planning=resumed).run(port)
+        self.assertEqual(result["stop"], "finish")
+        self.assertEqual(port.reads, 1)
+        self.assertEqual(calls, ["旧目标", "新目标"])
+        self.assertEqual(result["selection"]["target"], new["name"])
+        self.assertEqual(result["selection"]["purpose"], "daily_only")
+        self.assertEqual(resumed.store.view()["current"]["target_check"]["status"], "changed")
+        self.assertIsNone(resumed.job.request["snapshot"]["training"]["echo"])
+        self.assertFalse(resumed.cache_hit)
+        with self.assertRaises(Review):
+            resumed.check_target(old, ctx, result)
+
+    def test_unreadable_goal_cannot_use_prior_plan_or_erase_snapshot(self):
+        old = training_snapshot(dict(name="旧目标", source=strategy.SOURCE))
+        self.wave(local_only=True)[2].store.refresh_snapshot(old)
+        ctx, _, planner = self.wave(provider=lambda data: data)
+        planner.attach(ctx)
+        planner.check_target(None, ctx, {})
+        self.assertEqual(ctx["target"], {})
+        self.assertIsNone(planner.freeze())
+        self.assertEqual(planner.store.view()["snapshot"], old)
+
+    def test_wave_distinguishes_researched_route_from_daily_fallback(self):
+        _, _, planner = self.wave(local_only=True)
+        planner.candidates = [
+            dict(stage="另一无音区", source="https://example.org/route", executable=False)
+        ]
+        selection = dict(target="新目标", stage=strategy.FARM, kind="echo")
+        planner.describe_route(selection)
+        self.assertEqual(selection["preferred_stage"], "另一无音区")
+        self.assertEqual(selection["purpose"], "daily_only")
+        self.assertEqual(selection["fallback"], "needs_calibration")
+        planner.candidates[0].update(stage=strategy.FARM, executable=True)
+        fresh = dict(target="新目标", stage=strategy.FARM, kind="echo")
+        planner.describe_route(fresh)
+        self.assertEqual(fresh["purpose"], "training")
+
+    def test_tacet_advice_binds_only_to_current_list(self):
+        from apps.field_policy import select
+        from dataclasses import asdict
+
+        ctx, _, planner = self.wave(local_only=True)
+        ctx.update(available={strategy.DEFAULT: 40, strategy.FARM: 60}, prefer_echo=True)
+        planner.attach(ctx)
+        name = "其他无音区"
+        rows = [
+            dict(stage=name, action="前往", goal_badge=True, point=(99, 80)),
+            dict(stage=strategy.FARM, action="直接挑战"),
+        ]
+        target = dict(source=strategy.SOURCE, name="当前角色", guide_rows=rows)
+        planner.check_target(target, ctx, {})
+        self.assertNotIn("point", ctx["target"]["guide_rows"][0])
+        initial = select(ctx)
+        result = asdict(initial)
+        self.assertEqual(planner.bind_route(initial, result).stage, strategy.FARM)
+        self.assertEqual(
+            (result["preferred_stage"], result["route_status"], result["purpose"]),
+            (name, "travel", "daily_only"),
+        )
+        self.assertFalse(planner.candidates[0]["executable"])
+        planner.visible[0]["action"] = "直接挑战"
+        fresh = asdict(initial)
+        self.assertEqual(planner.bind_route(initial, fresh).stage, name)
+        self.assertEqual(fresh["preference_source"], "guide_badge")
+        self.assertEqual(fresh["purpose"], "training")
+        self.assertTrue(planner.candidates[0]["executable"])
+        self.assertEqual(planner.candidates[0]["stage"], name)
+        planner.candidates = [dict(stage=name, source="https://example.org/tacet")]
+        planner.visible[0]["goal_badge"] = False
+        self.assertEqual(planner.bind_route(initial, asdict(initial)).stage, name)
+        planner.visible = planner.visible[1:]
+        fresh = asdict(initial)
+        self.assertEqual(planner.bind_route(initial, fresh).stage, strategy.FARM)
+        self.assertEqual(fresh["route_status"], "not_visible")
+
     def test_wave_no_spending_skips_bad_plan_but_refreshes_next_goal(self):
         ctx, rows, planner = self.wave("already_done", provider=lambda req: {"bad": True})
         planner.job.future.result(2)

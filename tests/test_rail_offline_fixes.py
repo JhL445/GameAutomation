@@ -3,7 +3,10 @@
 import asyncio
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
+
+from apps.starrail.live import run_task
+from apps.starrail.signin import lookup
 
 from tests.test_daily_automation import route
 from tests.test_local_agent import obs
@@ -28,6 +31,7 @@ class TravelDialog(TestCase):
     def page(self, names, detail=False):
         result = obs("UNKNOWN", {})
         lines = Mock()
+        lines.read.return_value = ""
         lines.line.return_value = "旅情事记"
         lines.candidates.side_effect = [names, ["巡星之礼"] if detail else []]
         lines.lines = {
@@ -38,7 +42,10 @@ class TravelDialog(TestCase):
             }
             for i, text in enumerate(names)
         }
-        with patch("visual_processing.games.starrail.menu_lines", return_value=lines):
+        with (
+            patch("visual_processing.games.starrail.menu_lines", return_value=lines),
+            patch("visual_processing.games.starrail._event_actions"),
+        ):
             self.assertTrue(asyncio.run(travel_log(SimpleNamespace(result=result))))
         return result
 
@@ -60,6 +67,66 @@ class TravelDialog(TestCase):
         self.report["pending"] = "claim_signin"
         self.assertIsNone(self.task.step(self.menu).command)
         self.assertNotIn("signin_evidence", self.report)
+
+    def test_lookup_once_discard_initial_pair_match_new_name_and_verify(self):
+        self.task.phase = "events"
+        advisor, camera, processor, control = Mock(), Mock(), Mock(), Mock()
+        advisor.review.return_value = dict(
+            choice="observe", scene="TRAVEL_LOG", reason="当期签到「星海相约」见 hsr.hoyoverse.com"
+        )
+        pairs = [obs("TRAVEL_LOG", {"activity": "其他"}, "travel_entry", n=i) for i in range(1, 5)]
+        for item in pairs:
+            item.elements[0]["label"] = "星海相约"
+        camera.capture.side_effect = [item.frame for item in pairs]
+        processor.process = AsyncMock(side_effect=pairs)
+        asyncio.run(run_task(self.task, camera, processor, control, advisor=advisor, max_steps=1))
+        advisor.review.assert_called_once()
+        self.assertEqual(advisor.review.call_args.kwargs["issues"], ["check_signin_name"])
+        self.assertEqual(control.perform.call_args.args[0].frame_id, 4)
+        self.assertEqual(self.task.phase, "event_detail")
+        self.task.finished = False  # max_steps ends this isolated dispatch
+        self.assertFalse(lookup(self.task, pairs[-1], advisor))
+        page = obs("TRAVEL_LOG", dict(activity="星海相约", signin="claimable"), "signin_today")
+        self.assertEqual(self.task.step(page).intent, "CLAIM_SIGNIN")
+        self.assertEqual(self.report["pending"], "claim_signin")
+        self.assertEqual(self.task.step(obs("REWARDS", {}, "dismiss")).intent, "DISMISS_SIGNIN")
+        self.assertEqual(
+            self.task.step(obs("TRAVEL_LOG", dict(activity="星海相约"))).intent, "CLOSE_EVENTS"
+        )
+        self.assertEqual(self.report["signin"], "claimed")
+        self.assertIsNone(self.report["pending"])
+        self.assertEqual(self.report["claims"], ["claim_signin"])
+
+    def test_unrelated_claim_and_confirm_are_not_a_signin(self):
+        self.task.phase = "events"
+        page = obs("TRAVEL_LOG", dict(activity="消费返利", signin="claimable"), "signin_today")
+        self.assertEqual(self.task.step(page).intent, "CLOSE_EVENTS")
+        self.assertEqual(self.report["signin"], "unverified")
+        self.task.phase = "signin_result"
+        self.report.update(pending="claim_signin", signin_activity="巡星之礼")
+        self.assertEqual(self.task.step(obs("UNKNOWN", {}, "confirm")).intent, "REVIEW")
+        self.assertEqual(self.report["pending"], "claim_signin")
+
+    def test_receipt_must_match_event_and_day_no_repeat(self):
+        for after, expected in (
+            (dict(activity="巡星之礼", signin="claimable", signin_day=3), "REVIEW"),
+            (dict(activity="巡星之礼", signin="claimed", signin_day=2), "REVIEW"),
+            (dict(activity="其他", signin="claimed", signin_day=3), "REVIEW"),
+            (dict(activity="巡星之礼", signin="claimed", signin_day=3), "CLOSE_EVENTS"),
+        ):
+            task = route()
+            task.phase = "events"
+            task.snapshot.update(core_verified=True, rewards=dict(signin="unverified"))
+            page = obs(
+                "TRAVEL_LOG",
+                dict(activity="巡星之礼", signin="claimable", signin_day=3),
+                "signin_today",
+            )
+            self.assertEqual(task.step(page).intent, "CLAIM_SIGNIN")
+            self.assertEqual(task.step(obs("TRAVEL_LOG", after)).intent, expected)
+            self.assertEqual(
+                task.snapshot["rewards"]["signin"] == "claimed", expected == "CLOSE_EVENTS"
+            )
 
 
 class RelicEvidence(TestCase):

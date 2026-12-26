@@ -1,6 +1,7 @@
 """ZZZ training-tab adapter for the shared profile monitor."""
 
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 from apps.growth import ProfileMonitor, atomic, read
@@ -11,6 +12,43 @@ __all__ = ["Monitor", "atomic", "check_entries", "game_day", "read"]
 
 def game_day():
     return (datetime.now(timezone(timedelta(hours=8))) - timedelta(hours=4)).date()
+
+
+def archive_prior_free_levels(root, row):
+    """Retain an unresolved free level claim. Never replay the old input."""
+    try:
+        rid = row["run_id"]
+        prior = datetime.strptime(row["campaign"]["day"], "%Y-%m-%d").date()
+        claim = row["rewards"]["pending"]
+        cmd, receipt = claim["command"], claim["receipt"]
+        if not (
+            row["game"] == "zzz"
+            and row["mode"] == "production"
+            and row["state"] == "review"
+            and row["free_fund"] is True
+            and row["daily_verified"] is True
+            and row["farm_pending"] is False
+            and not row.get("pending")
+            and not row.get("restore_random")
+            and prior < game_day()
+            and re.fullmatch("[0-9a-f]{32}", rid)
+            and claim["intent"] == "claim_levels"
+            and claim["scene"] == "FUND_LEVELS_READY"
+            and row["fund_steps"][-1] == claim
+            and cmd["operation"] == "click_element"
+            and receipt["action"] == "reviewed_click"
+            and receipt["state"] == "SENT"
+            and receipt["frame_id"] == cmd["frame_id"] == claim["frame"]
+            and receipt["session_id"] == cmd["session_id"]
+            and receipt["completed_ns"] > cmd["captured_ns"]
+        ):
+            return False
+        path = root / "unverified" / f"{rid}.json"
+        if not path.exists():
+            atomic(path, row)
+        return read(path) == row
+    except (KeyError, IndexError, TypeError, ValueError, OSError):
+        return False
 
 
 def check_entries(root, *, ledger=None, retained=None, closed_navigation=None):
@@ -55,7 +93,10 @@ def check_entries(root, *, ledger=None, retained=None, closed_navigation=None):
                     and (row.get("pending") or {}).get("intent") in ("go_lottery", "enter")
                 )
             )
-            or row.get("rewards", {}).get("pending")
+            or (
+                row.get("rewards", {}).get("pending")
+                and not (path == root / "live-v2.json" and archive_prior_free_levels(root, row))
+            )
         ):
             raise LaunchError("PENDING", f"{path.name} 上次动作未复核，禁止重发")
         return row

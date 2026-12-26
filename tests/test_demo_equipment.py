@@ -207,7 +207,7 @@ class DemoSelectionTest(TestCase):
                 job.execute(game, Mock())
                 self.assertIsNone(job.proposal)
                 demo.record.assert_called_with("plan", source="local_default", proposal=None)
-                inspect_game.assert_called_with(game, disc_demo=True)
+                inspect_game.assert_called_with(game, disc_demo=True, supervised=False)
                 runner.assert_called_once()
             proposal.assert_not_called()
 

@@ -1,4 +1,4 @@
-"""Restricted Claude Code transport shared by the two offline and live paths."""
+"""Claude Code transport. Tool policy belongs to the local session, never a request."""
 
 import json
 import os
@@ -9,7 +9,22 @@ from contextlib import contextmanager
 from apps.terra import PROJECT
 
 
-def decode(raw, session, ref):
+def full_access(cfg):
+    return getattr(cfg, "tool_access", "restricted") == "full"
+
+
+def permission_flags(cfg, *, channel=None):
+    if full_access(cfg):
+        return ["--permission-mode", "bypassPermissions"]
+    flags = ["--restricted", "--tools", "", "--no-chrome", "--permission-mode", "dontAsk"]
+    if channel:
+        flags.extend(["--allowedTools", f"mcp__{channel}__current_frame"])
+    else:
+        flags.append("--disable-slash-commands")
+    return flags
+
+
+def decode(raw, session, ref, *, allow_tools=False):
     # Ignore intermediate model content. Only a final successful result is eligible.
     events = [json.loads(line) for line in raw.splitlines() if line.strip()]
     results = [e for e in events if e.get("type") == "result"]
@@ -20,19 +35,23 @@ def decode(raw, session, ref):
         raise ValueError("CLI did not resume the selected session")
     if result.get("is_error") or result.get("subtype") != "success":
         raise ValueError("CLI failure: " + str(result.get("result", ""))[:180])
-    if any(
-        b.get("type", "").endswith("tool_use")
+    tools = [
+        b.get("name", "unknown")
         for e in events
         if e.get("type") == "assistant"
         for b in e["message"]["content"]
-    ):
+        if b.get("type", "").endswith("tool_use")
+    ]
+    if tools and not allow_tools:
         raise ValueError("Unexpected tool call")
     answer = json.loads(result["result"])
-    if (
-        not isinstance(answer, dict)
-        or set(answer) != {"ref", "scene", "choice", "reason"}
-        or answer.pop("ref") != ref
-    ):
+    fields = {"ref", "scene", "choice", "reason"}
+    # The request-bound validator in terra.submit checks game, plan and every field.
+    if isinstance(answer, dict) and "advice" in answer:
+        fields.add("advice")
+    if allow_tools and isinstance(answer, dict) and answer.get("choice") == "control":
+        fields.add("command")
+    if not isinstance(answer, dict) or set(answer) != fields or answer.pop("ref") != ref:
         raise ValueError("Wrong response fields or request reference")
     usage = result.get("usage") or {}
     # The resumed CLI's duration_api_ms can exceed this process's wall time.
@@ -51,6 +70,8 @@ def decode(raw, session, ref):
             )
         },
     }
+    if tools:
+        stats["tool_names"] = tools
     return answer, stats
 
 
@@ -79,14 +100,8 @@ def invoke(args, req, payload):
         args.resume,
         "--effort",
         args.effort,
-        "--restricted",
-        "--tools",
-        "",
+        *permission_flags(args),
         "--strict-mcp-config",
-        "--disable-slash-commands",
-        "--no-chrome",
-        "--permission-mode",
-        "dontAsk",
         "--input-format",
         "stream-json",
         "--output-format",
@@ -110,7 +125,7 @@ def invoke(args, req, payload):
     elapsed = round(1000 * (time.perf_counter() - start))
     if run.returncode and not run.stdout:
         raise RuntimeError("CLI failed: " + run.stderr.decode("utf8", "replace")[:240])
-    answer, stats = decode(run.stdout, args.resume, req["id"][:12])
+    answer, stats = decode(run.stdout, args.resume, req["id"][:12], allow_tools=full_access(args))
     if run.returncode:
         raise ValueError("CLI returned an error")
     return answer, dict(stats, cli_wall_ms=elapsed, request=req["id"])

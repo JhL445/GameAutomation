@@ -28,9 +28,9 @@ FIELDS = {
     "cassette": 3,
     "drops": 3,
 }
-BOOKS = {"DOVE", "CLOCK", "COIN"}
+BOOKS = {"DOVE", "CLOCK", "COIN", "GALLERY"}
 COSTS = {"DOVE40": 40, "DOVE80": 80, "DOUBLE": 80, "SINGLE": 40}
-RESULTS = {*COSTS, "DROPS"}
+RESULTS = {*COSTS, "DROPS", "GALLERY_REWARD"}
 
 
 def action_view(v, im):
@@ -45,11 +45,13 @@ def action_view(v, im):
 
 def details(v, im, scene):
     """Single-exposure readings. A second, independent image is required in IA."""
-    if scene in ("DOUBLE", "SINGLE"):
+    if scene in ("DOUBLE", "SINGLE", "GALLERY_REWARD"):
         from ..games.nte_growth import result_energy
 
         reading = result_energy(im)
         if reading is not None:
+            if scene == "GALLERY_REWARD":
+                return {"energy": reading, "drops": [(2 * int(x), name) for x, name in v.drops(im)]}
             return {"energy": reading}
     if scene == "DETAIL":
         return {"cassette": v.cassette(im)}
@@ -75,7 +77,7 @@ def details(v, im, scene):
         else reader.read(im, rect if book else (580, 418, 645, 444), r"(\d{1,3})/360")
     )
     facts = {"energy": n if type(n) is int and 0 <= n <= 360 else None}
-    if scene == "DROPS":
+    if scene in ("DROPS", "GALLERY_REWARD"):
         facts["drops"] = [(2 * int(x), name) for x, name in v.drops(im)]
     return facts
 

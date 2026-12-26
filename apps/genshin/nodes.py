@@ -26,8 +26,19 @@ TASKS = {
     "daily": task("委托与历练点", DETAIL, shortfall="plan", claimable="reward", verified="pass"),
     "reward": task("领取委托或额外奖励", DETAIL, recovery=VERIFY, changed="daily"),
     "plan": task("核对目标与预算", DETAIL, authorized="entry"),
-    "entry": task("秘境与队伍", MENU, recovery=LOAD, matched="combat"),
-    "combat": task("连招与通关", policy.COMBAT, mode=CONTINUOUS, recovery=FIGHT, cleared="seek"),
+    "entry": task("秘境与队伍", MENU, recovery=LOAD, matched="combat", down="revive"),
+    "combat": task(
+        "连招与通关",
+        policy.COMBAT,
+        mode=CONTINUOUS,
+        recovery=FIGHT,
+        cleared="seek",
+        down="revive",
+        low_hp="revive",
+    ),
+    "revive": task(
+        "退本与神像恢复", DETAIL, recovery=VERIFY, retry="entry", exhausted="D6", unresolved="D4"
+    ),
     "seek": task("定位地脉古树", policy.SEEK, mode=CONTINUOUS, recovery=TRACK, prompt="pay"),
     "pay": task("普通树脂与结算", DETAIL, recovery=VERIFY, settled="daily", new_items="drops"),
     "drops": task("本批圣遗物", DETAIL, recovery=VERIFY, checked="daily"),

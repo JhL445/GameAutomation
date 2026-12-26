@@ -343,6 +343,8 @@ def master(game):
         "本地 IA 主状态机",
         "先核实四档日常，再按计划清电。驱动盘逐件回读，最后检查城募并刷新培养目标。"
         if z
+        else "启动时并行规划。首次挑战前复核培养目标，换人则重选。同本重挑先核账，结束后再查行迹。"
+        if game == "wuthering"
         else "用上轮培养快照并行规划。只在首次挑战前取答复，每批结算都回到日常复核。",
     )
 
@@ -368,7 +370,7 @@ def master(game):
             "plan",
             1,
             282,
-            "Ext Agent   /   一次规划",
+            "Ext Agent   /   一次规划" if rail else "Ext Agent   /   养成规划",
             "养成分析 · 副本 · 筛选规则",
             "periodic",
         )
@@ -469,7 +471,9 @@ def master(game):
         diagram.label(
             915,
             571,
-            "首次选本时冻结方案。没有及时答复就查成功历史和本地保底。",
+            "首次选本时冻结方案。没有及时答复就查成功历史和本地保底。"
+            if rail
+            else "首次选本核对目标再冻结。同条件复用，目标不明只做每日保底。",
             18,
             LINE,
             False,
@@ -480,7 +484,7 @@ def master(game):
             2,
             600,
             "03   选本与预算",
-            "周本优先级 · 次数 · 总价 · 来源" if rail else "已校准材料本 · 波片 · 奖励份数",
+            "周本优先级 · 次数 · 总价 · 来源" if rail else "无音区或材料本 · 波片 · 奖励份数",
         )
         box(
             "04",
@@ -530,7 +534,7 @@ def master(game):
         foot = (
             "星铁   /   周一按同一份方案核对周本与普通本。混合掉落单独留证，实训五档核实后再查勋礼。"
             if rail
-            else "鸣潮   /   波片和行迹一起核算，五档齐后再查电台。休播单独记录，无音区入口仍需校准。"
+            else "鸣潮   /   无音区每份 60 波片，余烬终课每份 40。按行迹缺口重挑，五档齐后再查电台。"
         )
     # A shared handler keeps cross-cutting edges out of the normal path.
     offset = 370 if z else 325
@@ -581,7 +585,9 @@ def planning(g):
         g,
         1,
         "01   启动与并行规划",
-        "A2 读取上次 Monitor 快照并发起一次规划请求。登录和每日不等待答复，首次选本时再核实。",
+        "A2 读取上次 Monitor 快照并发起一次规划请求。登录和每日不等待答复，首次选本时再核实。"
+        if rail
+        else "A2 从上次培养记录并行规划。当日相同条件的续跑复用方案。首次选本前用指南双帧核实，目标变化时重选。",
     )
     m.section(
         "启动检查",
@@ -625,7 +631,11 @@ def daily(g):
         g,
         2,
         "02   每日与奖励复核",
-        "每次返回都重新核实活动、任务和奖励。没有签到活动时跳过，未读清时保留未知。",
+        (
+            "每轮联网核对当期签到名，按名称匹配活动。实训五档、勋礼、活动签到分别核账。"
+            if rail
+            else "活动列表找当期签到线索，名称不明交外部核对。已领、暂无和未核实分开记录，返回行迹继续。"
+        ),
     )
     m.section(
         "任务与刷新",
@@ -678,7 +688,7 @@ def daily(g):
     else:
         m.section(
             "行迹与电台",
-            "四档时滚动查补分任务。五档齐再查电台，休播、满级、已领分别记录。",
+            "签到确认活动后按七日格核账。行迹按实得积分与档位核实合领，五档齐再查电台。",
             [
                 "A2.world B1.events A2.world@r B1.guide",
                 "- A2.world@back B1.pass B1.daily",
@@ -691,10 +701,10 @@ def daily(g):
         )
     if rail:
         m.section(
-            "活动与菜单恢复",
-            "缺少签到入口时保留未知。只有五档已领且已发出菜单动作时才从手机菜单续接。",
-            ["B1.phone@held B1.events@check A2.world@resume B1.daily@resume"],
-            ["B1.phone@held B1.events@check:仅查看 A2.world@resume:返回 B1.daily@resume:复查"],
+            "旅情事记 · 免费签到",
+            "列表匹配当期活动，领取后确认弹窗并复核原页。未匹配留记，未决领取不重发。",
+            ["B1.phone@held B1.events@check B1.gift@signin B1.events@return"],
+            ["B1.phone@held B1.events@check:查名 B1.gift@signin:领取 B1.events@return:复核"],
             visual=True,
         )
         m.section(
@@ -713,9 +723,9 @@ def daily(g):
     else:
         m.section(
             "五档后返回世界",
-            "四个快捷图标与小地图同时出现才继续。休播没有可领项，遇到状态冲突先停下。",
+            "任务一键领取后核经验，已勾选则直接查大众频道。免费奖励单独领取，只确认获得，不解锁付费频道。",
             ["B1.daily@done A2.world@hud B1.pass@radio A2.world@close"],
-            ["B1.daily@done A2.world@hud:五档已领 B1.pass@radio:进入电台 A2.world@close:休播返回"],
+            ["B1.daily@done A2.world@hud:五档已领 B1.pass@radio:进入电台 A2.world@close:电台核实"],
             visual=True,
         )
         m.section(
@@ -738,11 +748,13 @@ def stage(g):
         "03   选本与预算",
         "周一先核周本可领奖次数，再用同一方案分配剩余开拓力。每批核对总价与实际挑战次数。"
         if rail
-        else "根据目标缺口选择声骸或材料路线。任务层有无音区分支，当前画面定位只覆盖材料本入口。",
+        else "无音区优先。按培养目标生成候选，缺来源时由 Ext Agent 查攻略补充。按实际关卡核验费用。",
     )
     m.section(
         "冻结本轮方案",
-        "只取一次答复。旧请求忽略，本轮答复不匹配则待复核。后续批次直接从 B4 开始。",
+        "只取一次答复。旧请求忽略，本轮答复不匹配则待复核。后续批次直接从 B4 开始。"
+        if rail
+        else "A3 同帧核波片和培养目标。换人后作废旧计划，重选一次最多等 15 秒。已付费的同本重挑不重新规划。",
         ["B2@in A3 A4 D6@bad", "B4@next A5 A6 B4@first", "- D6@none"],
         [
             "B2@in A3:首次缺口 A4:答复 A6:合法 B4@first:冻结",
@@ -756,7 +768,7 @@ def stage(g):
         "任务分支",
         "B7 费用和来源都核实后才能进编队。"
         if rail
-        else "无音区须先校准。可用时优先补声骸，未校准走材料本。B7 核对费用与来源。",
+        else "目标本未接通时优先可用无音区，其次材料本。Monitor 分列推荐本、实际本和保底原因。",
         ["B4 B5 B7 " + ("C1" if rail else "team") + "@out", "B6 B7@alt B8 D6@out"],
         [
             "B4 B5:"
@@ -782,10 +794,10 @@ def stage(g):
         )
     else:
         m.section(
-            "材料本入口",
-            "检查关卡、当前波片和预算。实际领奖的单倍与双倍费用见 05。",
-            ["B1.daily B6.domain team.party"],
-            ["B1.daily B6.domain team.party"],
+            "无音区与材料本入口",
+            "按名称或唯一培养头像定位。只点同排直接挑战。前往单列，保留已验证的每日保底。",
+            ["B1.daily B1.guide B5.tacet team.party", "B1.daily@alt B6.domain team.party@alt"],
+            ["B1.daily B1.guide B5.tacet team.party", "B1.daily@alt B6.domain team.party@alt"],
             visual=True,
         )
     m.save(
@@ -843,7 +855,7 @@ def battle(g):
         )
         m.section(
             "战斗画面",
-            "声骸形态结束可回到战斗。通关后停止连招，已有领取提示时可直接交互。",
+            "无音区双帧确认仍在战斗可延长至 160 秒。通关停止出招，寻奖练习继续接近宝箱。",
             ["team.party C2.ready C2.start C4.fight", "- C4.interact C4.seek C4.echo"],
             [
                 "team.party C2.ready C2.start C4.fight C4.echo",
@@ -852,9 +864,20 @@ def battle(g):
             ],
             visual=True,
         )
-        m.save(
-            "出口    任务仍在 C4，转看 05 的寻箱与领取画面。战斗画面丢失时中断连招，重认失败再复核。"
+        m.section(
+            "开战前低血或战斗中倒下",
+            "中枢恢复后逐位验证满血，再核对原副本、队伍和预算。普通挑战失败可免费重试。",
+            [
+                "C2.start@low C4.leave C4.revive B1.guide",
+                "C4.fight@r C4.leave@r C4.revive@r B1.guide@r",
+            ],
+            [
+                "C2.start@low C4.leave:低于三成 C4.revive:已退本 B1.guide:全队满血",
+                "C4.fight@r C4.leave@r:零血或复苏 C4.revive@r:已退本 B1.guide@r:全队满血",
+            ],
+            visual=True,
         )
+        m.save("出口    通关转 05 寻箱和领取。退本复苏不算通关，不计结算。")
 
 
 def settlement(g):
@@ -892,23 +915,33 @@ def settlement(g):
             g,
             5,
             "05   寻找宝箱与领奖",
-            "通关后根据宝箱方向接近目标。出现交互提示时再检查费用，免费离场单独记录。",
+            "通关后按宝箱方向接近。寻奖练习双帧看到「F 领取奖励」即免费离场，不按 F。",
         )
         m.section(
             "画面切换",
-            "C4 内从连续追踪切换到事件处理。丢失提示可返回寻箱。",
-            ["C4.fight C4.seek C4.interact C4.cost", "- C6.free C6.world C5.result"],
+            "F 对齐领取奖励才交互。无音区单倍 60、双倍 120，材料本 40 或 80。扣费后不重发。",
+            [
+                "C4.fight C4.seek C4.interact C4.cost",
+                "- C6.free C6.world C5.result",
+                "- - - C2.start@again",
+            ],
             [
                 "C4.fight C4.seek C4.interact C4.cost C5.result C6.world",
                 "C4.seek C6.free:免费 C6.world",
+                "C5.result C2.start@again:无音区重挑",
             ],
             visual=True,
         )
         m.section(
             "任务分支",
-            "双帧读剩余波片，记录重挑建议。实际仍回活跃页核账。声骸由游戏管理。",
-            ["C4 C5 C6 B1@out", "C6@free C7 C6@r"],
-            ["C4 C5:有结算 C6:已核实 B1@out", "C4 C6@free:免费离场", "C5 C7:声骸 C6@r"],
+            "双帧核账后，同本优先重挑并重验起手。换本、收尾或读数不明先回行迹。",
+            ["- C2@again", "C4 C5 C6 B1@out", "C6@free C7 C6@r"],
+            [
+                "C4 C5:有结算 C6:收尾 B1@out",
+                "C4 C6@free:免费离场",
+                "C5 C2@again:重挑",
+                "C5 C7:声骸 C6@r",
+            ],
         )
         m.save("出口    C6 → B1  回到 02。未见结算和扣费证据时，不把通关或免费离场记作已领取。")
 
@@ -924,8 +957,8 @@ def recover(g):
     )
     if z:
         m.section(
-            "只读复核",
-            "重试耗尽或超时交外部复核。新证据通过后继续。未决领取、出战或标记转 D4。",
+            "外部复核与恢复",
+            "免费活动弹窗逐层关闭后回原节点。城募领取未决只核账，确认奖励后还要回等级页核对。",
             ["D1 D2 D6", "D4 D6@r"],
             ["D1 D2:复查 D6:失败", "D4 D6@r:留证"],
         )

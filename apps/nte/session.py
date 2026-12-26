@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 from apps.action_retry import RULES, ActionRetry, same_control
+from apps.local_recovery import PairTail
 from dataset_paths import DATASET
 from ext_intf import LaunchError
 from ext_intf.control import Command
@@ -17,8 +18,210 @@ from .evidence import FailureWindow
 ROOT = Path(__file__).resolve().parents[2]
 TRACES = DATASET / "nte"
 
+# A scene decision can authorize the next navigation step. Completion, resource
+# amounts, inventory, payment, combat and reward status are separate evidence.
+NAVIGATION = frozenset(
+    {
+        "WORLD",
+        "DOOR",
+        "PHONE",
+        "TYCOON",
+        "CAFE",
+        "BOND",
+        "ROSTER",
+        "PRESENTS",
+        "INDEX",
+        "TARGET",
+        "UNKNOWN_TARGET",
+        "TOTAL",
+        "TAPE",
+        "RECOMMENDED",
+        "PASS",
+        "CITY_POINTS",
+        "TASKS_EARNED",
+        "TASKS_FINAL",
+        "LEVEL_REWARDS",
+        "RESERVE",
+        "VIAL",
+    }
+)
+
+
+def authorized_page(review, frame, expected, pending, *, verified_entry=False):
+    """Consume a scoped decision, never a suggestion from another turn or window."""
+    if not review or not review.attempted or pending:
+        return None
+    gate = review.gate
+    reply = gate.result or {}
+    page = reply.get("scene")
+    learned = (
+        reply.get("choice") == "observe"
+        and getattr(gate, "adaptation", None)
+        and gate.adaptation.read_scene(frame) == "WORLD"
+        and page == "WORLD"
+    )
+    if (
+        not gate.accepted
+        or (reply.get("choice") != "rejoin" and not learned)
+        or (page not in NAVIGATION and not (verified_entry and page == "ENTRY"))
+        or not gate.delegation
+        or not gate.fresh(frame)
+    ):
+        return None
+    from apps.agent_recovery import source
+
+    audit = gate.delegation.audit
+    if (
+        gate.delegation.identity != source(frame)
+        or audit.get("pending") is not False
+        or page not in audit.get("expected", ())
+        or (expected and page not in expected)
+    ):
+        return None
+    return page
+
+
+def paired_agreement(recheck, intent, scene, pair, *, verified):
+    """An initial-task guess cannot demote the four completed end-of-day rows."""
+    if recheck.agrees(scene):
+        return True
+    reply = recheck.result or {}
+    audit = getattr(recheck.delegation, "audit", {})
+    if (
+        not verified
+        or intent != "pass_tasks"
+        or scene != "TASKS_FINAL"
+        or reply.get("choice") != "rejoin"
+        or reply.get("scene") != "TASKS_READY"
+        or audit.get("pending") is not False
+        or scene not in audit.get("expected", ())
+    ):
+        return False
+    from visual_processing.games.nte_city import panel
+
+    if len(pair) != 2 or not all(panel(f.pixels) == scene for f in pair):
+        return False
+    audit["local_refinement"] = {
+        "suggested": "TASKS_READY",
+        "verified": scene,
+        "evidence": "four_complete_rows_and_claim_button",
+    }
+    return True
+
+
+def transition_rejection(name, captured_ns, receipt, expected, unchanged=False):
+    """Safety signals are handled first. A fading source is not a failed transition."""
+    # The next FIGHT exposure after a burst carries a short-lived E cue.
+    # Screens that leave combat still need the full settling interval.
+    continuing = name == "FIGHT" and getattr(receipt, "action", None) in ("nte_chain", "nte_extend")
+    if receipt and captured_ns - receipt.completed_ns < (1 if continuing else 200_000_000):
+        return "settling"
+    if name == "UNKNOWN":
+        return "unrecognized_scene"
+    if expected and name not in expected and name != "RECONNECT" and not unchanged:
+        return "unexpected_scene"
+    return None
+
+
+def gallery_transition(intent, name, pixels):
+    if intent != "inspect_gallery" or name != "UNKNOWN":
+        return False
+    from visual_processing.games.nte_city import gallery_loading
+
+    return gallery_loading(pixels)
+
+
+def adjacent(prev, name, frame):
+    return bool(
+        prev
+        and prev[0] == name
+        and prev[1].session_id == frame.session_id
+        and prev[1].frame_id + 1 == frame.frame_id
+        and 0 < frame.captured_ns - prev[1].captured_ns < 1_500_000_000
+    )
+
+
+def cached_gallery_return(manager, review, before, receipt, pair, *, intent, pending, expected):
+    """Read the last two unknown exposures after leave. A lookup never retries leave."""
+    from apps.adaptive_readers import READERS, read_page
+    from apps.adaptive_rules import Pattern, Trial
+    from apps.agent_recovery import Delegation, source
+
+    if (
+        manager.game != "nte"
+        or review.owner.game != "nte"
+        or review.attempted
+        or review.node != "pay.GALLERY_REWARD"
+        or intent != "leave"
+        or pending
+        or set(expected or ()) != {"WORLD", "DOOR"}
+        or not before
+        or not receipt
+        or receipt.state != "SENT"
+        or receipt.session_id != before.session_id
+        or receipt.frame_id != before.frame_id
+        or receipt.completed_ns <= before.captured_ns
+    ):
+        return None
+    a, b = pair
+    if (
+        not adjacent(("UNKNOWN", a), "UNKNOWN", b)
+        or receipt.completed_ns < before.ready_ns
+        or min(a.received_ns, b.received_ns) <= receipt.completed_ns
+        or a.frame_id <= before.frame_id
+        or a.captured_ns - receipt.completed_ns < 200_000_000
+        or b.captured_ns - receipt.completed_ns > 120_000_000_000
+    ):
+        return None
+    for f in (before, a, b):
+        if (
+            f.window.game != "nte"
+            or f.window.is_minimized
+            or source(f) != source(before)
+            or (
+                manager.mode == "live"
+                and (f.origin != "WGC" or not f.input_ready or not f.window.is_foreground)
+            )
+            or (manager.mode == "replay" and (f.origin != "REPLAY" or f.input_ready))
+        ):
+            return None
+    spec = READERS["nte", review.node]
+    pattern = Pattern("nte", review.node, tuple(sorted(expected)), *spec[2:], "learn_reader")
+    row = manager.entry(pattern)
+    if not row or read_page(b.pixels, "nte", review.node) != spec:
+        return None
+    d = Delegation(identity=source(before))
+    trial = Trial(manager, pattern, before, None, d, row)
+    if not all(trial.admit_reader(f) for f in pair):
+        return None
+    trial.audit.update(
+        trigger={
+            "session_id": before.session_id,
+            "frame_id": before.frame_id,
+            "scene": "GALLERY_REWARD",
+        },
+        receipt_ns=receipt.completed_ns,
+        intent=intent,
+    )
+    trial.accept(trial.lookup())
+    review.owner.adaptations.append(trial)
+    return trial
+
+
+def can_exit_guide(state, observation):
+    return (
+        not state.get("pending")
+        and state.get("boxes") == 5
+        and state.get("activity") == 100
+        and observation.scene == "DAILY_DONE"
+        and observation.facts.get("activity") == 100
+        and observation.facts.get("boxes") == 5
+    )
+
 
 class Session:
+    use_demonstrations = True
+
     def __init__(
         self,
         camera,
@@ -54,6 +257,19 @@ class Session:
         self.navigation = None
         self.trace = None
         self.pair = None
+        self.restoring = False
+
+    def restore_party(self):
+        """Ask the normal recovery channel for navigation. Only VP can clear the HP gate."""
+        if self.receipt or self.state.get("pending") or not self.guard or not self.gate:
+            raise LaunchError("HEALTH_PENDING", "有未决操作，暂不传送")
+        self.restoring = True
+        self.intent = "restore_party"
+        self.navigation = None
+        try:
+            return self.observe(1.6, expected=("WORLD", "DOOR"))
+        finally:
+            self.restoring = False
 
     def prompt(self, frame, scene):
         """Only the free login prompts are eligible. Keep raw readings in the trace."""
@@ -129,15 +345,32 @@ class Session:
         }
         return ok
 
-    def observe(self, timeout=35, *, expected=None, active=None, opening=False):
+    def observe(self, timeout=35, *, expected=None, active=None, opening=False, recovery=None):
         evidence = FailureWindow(self, expected)
-        if self.supervisor:
+        if recovery is not None:
+            if recovery.owner is not self.supervisor or not recovery.attempted:
+                raise ValueError("Unbound recovery window")
+            self.review = recovery
+        elif self.supervisor:
             node = (self.gate.locator.current if self.gate else None) or self.state.get(
                 "node", "login"
             )
             self.review = self.supervisor.window(node)
         try:
-            return self._observe(timeout, expected, active, opening, evidence)
+            limit = 9 if self.restoring else 5
+            for step in range(limit + 1):
+                try:
+                    return self._observe(timeout, expected, active, opening, evidence)
+                except LaunchError as error:
+                    if step == limit or not self._delegate(error, evidence, step):
+                        raise
+                    timeout = self.review.duration
+                    if (
+                        self.restoring
+                        and (self.review.gate.result or {}).get("choice") == "control"
+                    ):
+                        timeout = min(timeout, 3.5)
+                    evidence = FailureWindow(self, expected)
         except Exception as exc:
             try:
                 evidence.save(self, exc)
@@ -147,21 +380,181 @@ class Session:
                 exc.add_note(f"NTE trace unavailable: {type(trace_error).__name__}")
             raise
 
+    def _delegate(self, error, evidence, step):
+        # Startup has its own login/restart budget. Never paper over safety failures.
+        if (
+            error.code not in ("UNVERIFIED", "NODE_REVIEW", "NODE_CONFLICT")
+            or not self.guard
+            or not self.supervisor
+            or not self.review
+            or not evidence.tail
+            or not evidence.expected
+        ):
+            return False
+        if not self.supervisor.advisor:
+            from apps.adaptive_rules import AdaptiveRuleManager
+
+            if not AdaptiveRuleManager("nte").has_rules():
+                return False
+        f, scene = evidence.tail[-1]
+        if (
+            f is not self.observed
+            or scene in ("RECONNECT", "FULL", "EXIT", "ABORT")
+            or evidence.status == "stop"
+        ):
+            return False
+        pending = bool(self.state.get("pending"))
+        if self.review.attempted:
+            result = self.review.gate.result or {}
+            choice = result.get("choice")
+            if (
+                not step
+                or pending
+                or choice not in ("dismiss_blank", "wait", "rescan", "control", "rejoin", "observe")
+            ):
+                return False
+            # A loading wait can expose the booth or another map screen. Allow a fresh
+            # assessment, never another consecutive wait on an unchanged screen.
+            post_transfer = (
+                self.restoring
+                and choice == "wait"
+                and not pending
+                and scene in ("WORLD", "DOOR")
+                and self.review.gate.fresh(f)
+                and self.supervisor.context.get("prior_step", {}).get("choice") == "control"
+            )
+            if step >= 2 and choice not in ("control", "dismiss_blank") and not post_transfer:
+                return False
+            if (
+                result["choice"] in ("dismiss_blank", "control")
+                and not self.review.gate.delegation.used
+            ):
+                return False
+            self.supervisor.context["prior_step"] = {
+                "choice": result["choice"],
+                "scene": result.get("scene"),
+                "outcome": "仍未通过本地校验，依据最新帧继续恢复，勿重复提交。",
+            }
+            self.review = self.supervisor.window(self.review.node)
+        self.guard()
+        if self.folder and not self.trace:
+            self.trace = Trace(
+                self.folder / f"{self.serial:03}-recover-{f.frame_id}",
+                "nte",
+                source="local",
+                version=self.state.get("package") or VERSION,
+            )
+        if self.trace:
+            for item, _ in (*evidence.first, *evidence.tail):
+                if not self.trace.previous or item.captured_ns > self.trace.previous.captured_ns:
+                    self.trace.record(item)
+            self.trace.append(
+                "breakpoint",
+                code=error.code,
+                frame_id=f.frame_id,
+                expected=evidence.expected,
+                pending=self.state.get("pending"),
+                node=self.review.node,
+                intent=self.intent,
+                reason=evidence.reason,
+            )
+        self.supervisor.context["intent"] = self.intent or self.state.get("pending")
+        if not step:
+            self.supervisor.context.pop("prior_step", None)
+        self.supervisor.context["direct_navigation"] = (
+            sorted(set(evidence.expected) & NAVIGATION) if not pending else []
+        )
+        self.review.enable(self.controller, trace=self.trace)
+        attempts = self.gate.locator.attempts if self.gate else 0
+        trigger = "exhausted" if attempts >= 3 else "timeout"
+        issues = [error.code, evidence.reason or "pair"]
+        # The first rejected exposure may already be obsolete by handoff.
+        # Explain the current blocker instead of asking for the same banner again.
+        if (
+            scene == "VICTORY"
+            and evidence.vp
+            and evidence.vp[-1]["frame_id"] == f.frame_id
+            and evidence.vp[-1]["reason"] == "marker_occluded"
+        ):
+            issues.append("marker_occluded")
+        detail = None
+        if self.intent == "practice_exit" and self.state.get("gallery_practice") and not pending:
+            issues.append("unclaimed_exit")
+            detail = (
+                "零体力练习，已确认纪念品提示，现在要放弃本场未领取奖励并退出副本。"
+                "可点击退出或确认放弃，禁止领取、补充、购买、重试或使用物品。"
+                "到大世界或门口交回 WORLD 或 DOOR，LA 会自行核血并返回原本。"
+            )
+        if self.restoring:
+            issues.append("party_recovery")
+            detail = (
+                "请逐步操作地图传送附近可用电话亭，免费恢复全队血量及倒地队员。"
+                "只做恢复，不用道具、不付费、不进副本。加载时等待；恢复后交回 WORLD 或 DOOR，"
+                "LA 会核验四人血条并按原计划返回。上次读数："
+                + str(self.state.get("party_hp", {}).get("slots"))
+            )
+        if not pending and "GALLERY" in evidence.expected and "VICTORY" in evidence.expected:
+            detail = (
+                "如超时回到世界，按原目标返回雕塑展馆 VI 入口 GALLERY，"
+                "由本地重读余额与原批次。不要代点挑战或领取。"
+            )
+        if not self.review.ask(
+            f,
+            trigger,
+            scene=scene,
+            expected=evidence.expected,
+            attempts=attempts,
+            pending=pending,
+            issues=issues,
+            detail=detail,
+            level="L3",
+            trace=self.trace,
+        ):
+            return False
+        # Do not reset identity, receipt, business ledger or the original destination.
+        if self.gate:
+            self.gate.previous = self.gate.signature = self.gate.started = None
+            self.gate.locator.resume_observation()
+        self.navigation = None
+        return True
+
     def _observe(self, timeout, expected, active, opening, evidence):
         self.pair = None
         end = time.monotonic() + timeout
         prev = None
         last_marker = None
+        recognized_hud = 0
         victory_since = None
         asked_windows = False
-        while time.monotonic() < end:
+        focus_retries = 0
+        loading, loading_recorded = None, False
+        rechecked_hp = False
+        tail = PairTail(1_500_000_000)
+        previous_raw = None
+        while True:
             try:
                 if self.gate:
                     delay = self.next_sample - time.monotonic()
                     if delay > 0:
                         time.sleep(min(delay, max(0, end - time.monotonic())))
-                    if time.monotonic() >= end:
-                        break
+                # Only finish an already eligible destination pair. Never use
+                # the extra read to retry a control on the old page.
+                if time.monotonic() >= end and not (
+                    self.gate
+                    and prev
+                    and expected
+                    and self.guard
+                    and not (self.review and self.review.attempted)
+                    and tail.allow(
+                        prev[1],
+                        prev[0],
+                        expected,
+                        now_ns=time.perf_counter_ns(),
+                        receipt=self.receipt,
+                        trace=self.trace,
+                    )
+                ):
+                    break
                 f = self.camera.read()
                 if self.gate:
                     self.next_sample = time.monotonic() + 1 / self.gate.locator.request.fps
@@ -188,7 +581,7 @@ class Session:
             if self.receipt:
                 validate_after(self.receipt, self.last, f)
             self.observed = f
-            if self.review and not self.review.fresh(f):
+            if self.review and not self.review.admit(f):
                 prev = None
                 continue
             name = self.vision.read(f.pixels)
@@ -198,6 +591,22 @@ class Session:
                 and not self.prompt(f, name)
             ):
                 name = "UNKNOWN"
+            raw = name
+            # A rejoin can confirm the login reader but never synthesize an
+            # entry prompt. Both frames must still say ENTRY locally.
+            authority = (
+                authorized_page(
+                    self.review,
+                    f,
+                    expected,
+                    self.state.get("pending"),
+                    verified_entry=not self.guard and raw == "ENTRY",
+                )
+                if self.gate
+                else None
+            )
+            if authority and raw == "UNKNOWN" and active is None and not opening:
+                name = authority
             if (
                 not self.guard
                 and w.is_foreground
@@ -221,25 +630,21 @@ class Session:
                     ):
                         prev = ("INACTIVE_ENTRY", f)
                         continue
-                    if not asked_windows:
-                        asked_windows = True
-                        try:
+                if name in ("ENTRY", "WORLD", "MONTHLY", "MONTHLY_RECEIPT"):
+                    try:
+                        if name == "ENTRY" and asked_windows:
+                            self.controller.activate_nte_entry(f)
+                            time.sleep(2)
+                        else:
+                            asked_windows = name == "ENTRY"
                             self.controller.request_foreground(f, via_helper=True)
-                        except LaunchError as exc:
-                            if exc.code != "NOT_FOREGROUND":
-                                raise
-                            # Let the login panel settle. Reconfirm from scratch
-                            # before the one authorized activation on that panel.
-                            time.sleep(4)
-                            prev = None
-                            continue
-                    else:
-                        self.controller.activate_nte_entry(f)
-                        # Activation can itself start loading. Discard fade frames.
-                        time.sleep(2)
-                    self.focus_requested = True
-                elif name in ("WORLD", "MONTHLY", "MONTHLY_RECEIPT"):
-                    self.controller.request_foreground(f, via_helper=True)
+                    except LaunchError as exc:
+                        if exc.code != "NOT_FOREGROUND" or focus_retries >= 3:
+                            raise
+                        focus_retries += 1
+                        prev = None
+                        time.sleep(0.5)
+                        continue
                     self.focus_requested = True
                 prev = None
                 continue
@@ -248,8 +653,28 @@ class Session:
                 if detail and detail["mark"] in ("lock", "discard"):
                     name = "MARK_CHANGED"
             evidence.tail.append((f, name))
+            if name == "VICTORY" and self.state.get("gallery_step") == "arena":
+                from visual_processing.games.human_cues import souvenir_label
+
+                if souvenir_label(f.pixels):
+                    # Keep this frame for recovery. Only a full LOOT pair may authorize F.
+                    prev = None
+                    evidence.reject("souvenir_prompt_settling")
+                    continue
             # During a switch the entire key strip briefly dims. Do not
             # finalize the input receipt until the active slot is unambiguous.
+            if (
+                getattr(self.vision, "city", False) is True
+                and self.intent in ("enter", "repeat", "leave")
+                and self.receipt
+            ):
+                # A visible HUD belongs to an actionable screen, not a long loading period.
+                if name == "FIGHT" or (name == "UNKNOWN" and self.vision.team(f.pixels)):
+                    recognized_hud += 1
+                    if recognized_hud >= 3:
+                        end = min(end, time.monotonic() + 5)
+                else:
+                    recognized_hud = 0
             if opening and name == "FIGHT" and not self.vision.fresh(f.pixels):
                 evidence.reject("opening_unconfirmed")
                 prev = None
@@ -306,16 +731,60 @@ class Session:
                 and name == self.navigation[0]
                 and name not in expected
             )
-            if expected and name not in expected and name != "RECONNECT" and not unchanged:
-                evidence.reject("unexpected_scene")
-                prev = None
+            # A logo animation keeps the original 90s transfer budget. It
+            # cannot authorize a click, a new transfer or a successful entry.
+            if self.receipt and gallery_transition(self.intent, name, f.pixels):
+                if not loading_recorded and adjacent(loading, "LOADING", f):
+                    loading_recorded = True
+                    info = {
+                        "intent": self.intent,
+                        "session_id": f.session_id,
+                        "frame_id": f.frame_id,
+                        "previous_frame_id": loading[1].frame_id,
+                        "status": "waiting",
+                    }
+                    self.state["transfer"] = info
+                    if self.trace:
+                        self.trace.append("gallery_loading", **info)
+                loading = ("LOADING", f)
+                prev = last_marker = None
                 continue
-            if name == "UNKNOWN" or (
-                self.receipt and f.captured_ns - self.receipt.completed_ns < 200_000_000
+            loading = None
+            cached = None
+            if (
+                name == "UNKNOWN"
+                and self.guard
+                and self.gate
+                and self.review
+                and not self.review.attempted
+                and self.intent == "leave"
+                and self.receipt
+                and active is None
+                and not opening
+                and len(evidence.tail) == 2
+                and evidence.tail[0][1] == "UNKNOWN"
             ):
-                if name == "UNKNOWN":
-                    evidence.reject("unrecognized_scene")
-                prev = None
+                from apps.adaptive_rules import AdaptiveRuleManager
+
+                prior = evidence.tail[0][0]
+                cached = cached_gallery_return(
+                    AdaptiveRuleManager("nte"),
+                    self.review,
+                    self.last,
+                    self.receipt,
+                    (prior, f),
+                    intent=self.intent,
+                    pending=self.state.get("pending"),
+                    expected=expected,
+                )
+                if cached:
+                    name = authority = "WORLD"
+                    prev, previous_raw = ("WORLD", prior), "UNKNOWN"
+            reason = transition_rejection(name, f.captured_ns, self.receipt, expected, unchanged)
+            if reason:
+                if reason != "settling":
+                    evidence.reject(reason)
+                prev = last_marker = None
                 continue
             if name == "VICTORY" and not self.gate:
                 # Brief occlusion by the moving party and camera easing are common.
@@ -336,31 +805,107 @@ class Session:
                 ):
                     prev = None
                 last_marker = point
-            if (
-                prev
-                and prev[0] == name
-                and prev[1].frame_id + 1 == f.frame_id
-                and 0 < f.captured_ns - prev[1].captured_ns < 1_500_000_000
-            ):
+            if adjacent(prev, name, f):
                 pair = (prev[1], f)
+                # Party portraits fade in after the world. Wait for one fresh pair
+                # only on an ambiguous landing. Never defer a confirmed red slot.
+                if (
+                    not rechecked_hp
+                    and self.guard
+                    and name in ("WORLD", "DOOR")
+                    and self.intent in ("leave", "practice_exit", "confirm_practice_exit")
+                    and not self.state.get("pending")
+                    and time.monotonic() + 1.5 < end
+                ):
+                    from visual_processing.games.nte_city import party_health
+
+                    hp = party_health(pair)
+                    if hp["status"] == "unknown":
+                        if self.trace:
+                            for exposure in pair:
+                                self.trace.record(exposure)
+                            self.trace.append("party_resample", health=hp)
+                        rechecked_hp = True
+                        prev = None
+                        continue
+                if self.restoring:
+                    from visual_processing.games.nte_city import party_health
+
+                    hp = party_health(pair)
+                    if name not in ("WORLD", "DOOR") or hp["status"] != "full":
+                        evidence.reject("party_not_restored", pair=True)
+                        prev = None
+                        continue
                 if unchanged:
                     _, point, retry = self.navigation
-                    if prev[1].captured_ns < retry.next_ns or not all(
-                        same_control(self.last.pixels, x.pixels, point) for x in pair
+                    if prev[1].captured_ns < retry.next_ns or (
+                        point != "escape"
+                        and not all(same_control(self.last.pixels, x.pixels, point) for x in pair)
                     ):
                         prev = None
                         continue
                 if self.gate:
                     import asyncio
 
-                    status = asyncio.run(
-                        self.gate.inspect(
-                            self.processor,
-                            pair,
-                            record=evidence.assessed,
-                            request=self.gate.policy.SEEK if name == "VICTORY" else None,
+                    if authority == name and not opening and active is None:
+                        # Local reader and external rejoin share the same edge
+                        # check. A reader also needs two matching HUD exposures.
+                        from .nodes import BY_SCENE
+
+                        learned = cached or self.review.gate.adaptation
+                        if learned and (
+                            len(learned.fresh) != 2
+                            or any(a is not b for a, b in zip(learned.fresh, pair))
+                        ):
+                            prev = None
+                            continue
+                        try:
+                            self.gate.adopt_navigation(pair, BY_SCENE[name])
+                        except ValueError as exc:
+                            raise LaunchError(
+                                "NODE_CONFLICT", "外部裁定与原节点或窗口冲突"
+                            ) from exc
+                        audit = (
+                            cached.delegation.audit if cached else self.review.gate.delegation.audit
                         )
-                    )
+                        if learned:
+                            self.gate.last.detail = "L3"
+                            self.gate.last.evidence = {
+                                "source": "local_reader",
+                                "rule_id": learned.pattern.key,
+                            }
+                        audit.update(
+                            scene_authority="local_reader" if learned else "ext_agent",
+                            local_scenes=[previous_raw, raw],
+                        )
+                        if self.trace:
+                            self.trace.append(
+                                "reader_transition" if learned else "external_transition",
+                                scene=name,
+                                local_scenes=audit["local_scenes"],
+                                frame_id=f.frame_id,
+                                trigger=cached.audit["trigger"]
+                                if cached
+                                else audit["trigger_frame"],
+                                node=BY_SCENE[name],
+                            )
+                        status = "verified"
+                    else:
+                        scan = (
+                            name == "VICTORY"
+                            and self.state.get("gallery_step") == "arena"
+                            and not self.state.get("pending")
+                            and self.guard
+                        )
+                        status = asyncio.run(
+                            self.gate.inspect(
+                                self.processor,
+                                pair,
+                                record=evidence.assessed,
+                                request=self.gate.policy.SEEK if name == "VICTORY" else None,
+                                search_pair=self.gate.policy.search_pair if scan else None,
+                            )
+                        )
                     evidence.status = status
                     if status != "verified":
                         evidence.reject(status, pair=True)
@@ -385,6 +930,8 @@ class Session:
                 if unchanged:
                     # The gate admits the origin for inspection only. Returning
                     # from observe still requires the caller's destination.
+                    if point == "escape" and not can_exit_guide(self.state, self.gate.last):
+                        raise LaunchError("NODE_REVIEW", "退出指南前五档证据已变化")
                     outcome = retry.confirmed_pair(
                         f.captured_ns, pending=bool(self.state.get("pending"))
                     )
@@ -423,10 +970,34 @@ class Session:
                     continue
                 self.navigation = None
                 if self.review and self.guard:
-                    if not self.review.agrees(name):
+                    if not paired_agreement(
+                        self.review.gate,
+                        self.intent,
+                        name,
+                        pair,
+                        verified=evidence.status == "verified",
+                    ):
                         raise LaunchError("NODE_CONFLICT", "恢复目的地与新画面不一致")
+                    if self.review.attempted:
+                        from apps.incidents import reference
+
+                        result = [reference(item, name) for item in pair]
+                        audit = getattr(self.review.gate.delegation, "audit", None)
+                        if audit:
+                            audit["verified_pair"] = result
+                            audit["awaiting_ledger"] = self.state.get("pending")
+                        if self.trace:
+                            self.trace.append(
+                                "rejoin", proof=result, pending=self.state.get("pending")
+                            )
                     self.supervisor.confirm(f, name, self.review.node)
+                    if cached and self.trace:
+                        self.trace.append("local_rule", evidence=cached.audit.copy())
                 self.pair = pair
+                if loading_recorded:
+                    self.state["transfer"].update(
+                        status="observed", destination=name, result_frame=f.frame_id
+                    )
                 if self.trace:
                     for frame in self.pair:
                         self.trace.record(frame)
@@ -443,14 +1014,24 @@ class Session:
                     self.trace = None
                 self.receipt = None
                 return name
+            previous_raw = raw
             prev = name, f
         raise LaunchError("UNVERIFIED", "没有连续两帧确认下一状态")
 
-    def submit(self, intent, move):
+    def submit(self, intent, move, *, chain=None):
         if self.guard:
             self.guard()
         if self.receipt or not self.pair:
             raise LaunchError("PENDING", "结果未复核")
+        if chain is not None:
+            if (
+                move not in ("nte_chain", "nte_extend", "field_skill")
+                or self.state.get("pending")
+                or not self.guard
+                or (self.gate and self.gate.last.scene != "FIGHT")
+            ):
+                raise LaunchError("ACTION_DENIED", "连续普攻仅限已确认的战斗。")
+        sender = self.controller if chain is None else chain
         first, f = self.pair
         self.pair = None
         if isinstance(move, tuple):
@@ -470,8 +1051,9 @@ class Session:
                 source="local",
                 version=self.state.get("package") or VERSION,
             )
-            self.trace.record(first)
-            self.trace.record(f)
+            rotation = None
+            if self.state.get("combat_step", {}).get("frame") == f.frame_id:
+                rotation = dict(combo=self.state.get("human_combo"), **self.state["combat_step"])
             self.state["trace_point"] = {
                 "event": "decision",
                 "node": self.state.get("node"),
@@ -481,9 +1063,16 @@ class Session:
                 "trace": self.trace.directory.name,
                 "previous_frame_id": first.frame_id,
             }
-            self.receipt = self.trace.send(self.controller, cmd, intent)
+            if chain is not None:
+                self.receipt = self.trace.send_burst(sender, cmd, intent, first, f, rotation)
+            else:
+                self.trace.record(first)
+                self.trace.record(f)
+                if rotation:
+                    self.trace.append("rotation", **rotation)
+                self.receipt = self.trace.send(sender, cmd, intent)
         else:
-            self.receipt = self.controller.perform(f, cmd)
+            self.receipt = sender.perform(f, cmd)
         if self.gate:
             from dataclasses import asdict
 
@@ -491,8 +1080,13 @@ class Session:
             self.navigation = None
             source = self.gate.last.scene
             edge = f"{source}>{intent}"
+            exit_guide = (
+                move == "escape"
+                and edge == "DAILY_DONE>exit_guide"
+                and can_exit_guide(self.state, self.gate.last)
+            )
             if (
-                isinstance(move, tuple)
+                (exit_guide or (isinstance(move, tuple) and intent != "exit_guide"))
                 and edge in RULES["nte"]
                 and not self.state.get("pending")
                 and self.receipt.state == "SENT"

@@ -67,7 +67,10 @@ class ControllerTests(TestCase):
             "effort": "medium",
             "live": True,
         }
-        with patch("apps.claude_control.read", return_value=settings):
+        with (
+            patch("apps.claude_control.read", return_value=settings),
+            patch("apps.claude_sessions.BASE", self.root),
+        ):
             original = Binding.load("starrail", "live")
             settings["model"] = "legacy-selection"
             for game in GAMES:
@@ -198,7 +201,7 @@ class ControllerTests(TestCase):
                         "account": "private",
                         "uid": "private",
                         "trace": "private",
-                        "stats": [r"C:\Example\private"],
+                        "stats": [r"D:\private"],
                     },
                 },
             )

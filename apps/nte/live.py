@@ -28,23 +28,54 @@ class Live:
         supervisor = getattr(self.s, "supervisor", None)
         fault = None
         extension = None
+        recovery = None
+        interventions = 0
+        entry_sent = None
         while time.monotonic() < until:
             left = until - time.monotonic()
             monthly = "MONTHLY" in seen and "MONTHLY_RECEIPT" not in seen
             # Only loading the world needs the full cold-start allowance.
             try:
-                scene = self.s.observe(
-                    min(left, 24) if last in ("MONTHLY", "MONTHLY_RECEIPT") else left
-                )
+                budget = min(left, 24) if last in ("MONTHLY", "MONTHLY_RECEIPT") else left
+                if recovery:
+                    scene = self.s.observe(budget, recovery=recovery)
+                else:
+                    scene = self.s.observe(budget)
             except LaunchError as exc:
-                if not supervisor or extension or exc.code != "UNVERIFIED" or not self.s.observed:
+                if not supervisor or exc.code != "UNVERIFIED" or not self.s.observed:
                     raise
+                if extension:
+                    # A dismissed notice may expose another one. Never renew a
+                    # wait, a refused input, or an unresolved monthly transaction.
+                    delegated = extension.gate.delegation
+                    if (
+                        interventions >= 3
+                        or monthly
+                        or not delegated
+                        or not delegated.used
+                        or not delegated.completed
+                    ):
+                        raise
+                    self.s.review = supervisor.window("login")
                 extension = self.s.review
+                if not monthly:
+                    supervisor.context["direct_navigation"] = ["WORLD", "DOOR"]
+                    extension.enable(self.s.controller, trace=self.s.trace)
+                else:
+                    supervisor.context["direct_navigation"] = []
+                    extension.enable(trace=self.s.trace)
                 if not extension.ask(
                     self.s.observed,
                     "timeout",
                     scene="UNKNOWN",
-                    expected=("ENTRY", "MONTHLY", "WORLD", "DOOR"),
+                    expected=("MONTHLY_RECEIPT", "WORLD", "DOOR")
+                    if monthly
+                    else ("ENTRY", "MONTHLY", "WORLD", "DOOR"),
+                    detail=(
+                        "仅查看月卡回执，禁止再领。"
+                        if monthly
+                        else "已在大世界或门口可直接 rejoin。额外的免费活动、公告遮罩可逐步关闭。不得重领月卡。"
+                    ),
                     startup=not seen,
                     pending=monthly,
                     level="L3 / login",
@@ -55,6 +86,8 @@ class Live:
                         return "restart"
                     raise
                 until = time.monotonic() + extension.duration
+                interventions += 1
+                recovery = extension
                 self.s.entry_streak.clear()
                 last = None
                 continue
@@ -87,12 +120,29 @@ class Live:
                     )
                     supervisor.changed()
                 fault["observed_s"] = round(elapsed, 2)
-            if scene in ("WORLD", "DOOR") and elapsed >= 8:
+            reply = recovery.gate.result if recovery else {}
+            direct = reply.get("choice") == "rejoin" and reply.get("scene") == scene
+            # Consume the grant once. A control receipt does not prove world entry.
+            recovery = None
+            if scene in ("WORLD", "DOOR") and (elapsed >= 8 or direct):
                 if supervisor:
                     supervisor.confirm(self.s.observed, scene, "world")
                     supervisor.changed()
                 return "ready"
-            decision = policy.decide(scene, owned=True, seconds=elapsed, pending=monthly)
+            # Frame streaks reset during slow L3 reads. Only a fresh verified
+            # entry pair can renew the single allowed non-transactional click.
+            confirmed = (
+                scene == "ENTRY"
+                and entry_sent is not None
+                and not seen
+                and (direct or now - entry_sent >= 8)
+                and self.s.state.get("prompt", {}).get("frame") == self.s.observed.frame_id
+                and self.s.state["prompt"].get("accepted") is True
+                and self.s.state["prompt"].get("scene") == "ENTRY"
+            )
+            decision = policy.decide(
+                scene, owned=True, seconds=elapsed, pending=monthly, entry_confirmed=confirmed
+            )
             if decision == "restart":
                 if fault:
                     fault.update(action="登录重启", attempts=policy.restarts)
@@ -134,6 +184,7 @@ class Live:
                     supervisor.changed()
                 try:
                     self.s.submit("login", (480, 466))
+                    entry_sent = time.monotonic()
                 except LaunchError as exc:
                     # A covered point is refused before input. Re-read it only once.
                     if exc.code != "POINT_BLOCKED" or blocked:
@@ -251,6 +302,16 @@ class Live:
         scene = self.go("event", (774, 233), "GIFTS_DONE", "EVENT_UNKNOWN")
         status = "seven_claimed" if scene == "GIFTS_DONE" else "review_event"
         if scene == "EVENT_UNKNOWN":
+            # The illustration changes each season. The title, caption and
+            # all seven reward labels can still agree on the two new frames.
+            from visual_processing.games.menu_ocr import for_image
+            from visual_processing.games.nte_menu import sign_in
+
+            if len(self.s.pair) == 2 and all(
+                sign_in(for_image(f.pixels)).get("signin_tiles") == ["已领取"] * 7
+                for f in self.s.pair
+            ):
+                return self.leave_event("seven_claimed")
             ocr = WindowsOCR()
             first, second = [asyncio.run(daily_gift(f.pixels, ocr)) for f in self.s.pair]
             if first and first == second:
@@ -357,18 +418,42 @@ class Live:
         return self.go("teleport", (579, 431), "CLOCK")
 
     def process_drops(self, plan, batch):
-        from .strategy import grade
+        from .strategy import GALLERY, TAPES, grade
 
         vision = self.s.vision
-        slots = self.consensus(vision.drops)
+        require(plan.key in TAPES and batch, "NOT_CASSETTE_STAGE")
+        gallery = plan.key == GALLERY
+        result_scene = "GALLERY_REWARD" if gallery else "DROPS"
+        policy = (plan.advice or {}).get("cards")
+        if not policy:
+            self.report(last_batch=batch, visible_drops=[], unseen_drops="review")
+            return {"status": "missing_policy", "items": []}
+        if (
+            not self.s.pair
+            or len(self.s.pair) != 2
+            or not all(vision.read(f.pixels) == result_scene for f in self.s.pair)
+        ):
+            self.report(last_batch=batch, visible_drops=[], unseen_drops="review")
+            return {"status": "unverified_receipt", "items": []}
+        a, b = (vision.drops(f.pixels) for f in self.s.pair)
+        if a != b:
+            self.report(last_batch=batch, visible_drops=[], unseen_drops="review")
+            return {"status": "unstable_slots", "items": []}
+        slots = a
         results = []
         for x, name in slots:
-            require(slots == self.consensus(vision.drops), "REWARDS_CHANGED")
+            if not all(slots == vision.drops(f.pixels) for f in self.s.pair):
+                self.report(last_batch=batch, visible_drops=results, unseen_drops="review")
+                return {"status": "changed_slots", "items": results}
             self.go("detail", (x, 264), "DETAIL")
-            item = self.consensus(vision.cassette)
-            require(item and item["set"] == name, "DROP_MISMATCH")
+            a, b = (vision.cassette(f.pixels) for f in self.s.pair)
+            # For a gallery the rim only identifies a possible S cassette.
+            # Both detail frames must agree on the actual set and all affixes.
+            item = b if a and a == b and (gallery or b["set"] == name) else {}
             # Only unopened slots in a fresh settlement, never the inventory.
-            record = dict(item, id=f"{batch}-{x}", new=True, batch=batch, equipped=False)
+            record = dict(new=True, batch=batch, equipped=False)
+            record.update(item)
+            record["id"] = f"{batch}-{x}"
             action = grade(plan, record, batch)
             if action in ("lock", "discard"):
                 self.report(pending=action, drop=record)
@@ -377,5 +462,7 @@ class Live:
                 require(updated == dict(item, mark=action), "CHECK_MARK")
                 self.report(pending=None)
             results.append({"item": record, "decision": action})
-            self.go("dismiss_detail", (312, 398), "DROPS")
+            self.report(last_batch=batch, visible_drops=list(results))
+            self.go("dismiss_detail", (312, 398), result_scene)
         self.report(last_batch=batch, visible_drops=results, unseen_drops="review")
+        return {"status": "visible_only" if results else "no_verified_slots", "items": results}

@@ -36,6 +36,12 @@
 执行[贡献指南](CONTRIBUTING.md)中的离线检查。明确区分模拟、局部实测和完整流程。不要为通过检查而降低识别门槛或跳过输入保护。
 
 
+## 临时分支与测试边界
+
+每次切换游戏时核对对应指南的常驻规则、手册与 `ext_context.json`。改变常驻约束后运行 `python -B -m scripts.lint_agents`，逐个检查新会话和压缩后重新加载的行为。五个会话可等待指派，一轮只有当前游戏的外部代理接手。测试时不人工代发消息或替代理执行游戏动作。
+
+普通复查仍无法恢复且没有未决输入时，按[本次请求允许的分支](docs/Adaptive-Rules.md)处理。鸣潮行迹页支持一次临时修补。先回放失败双帧，再取新双帧核实，失配即撤销，操作前交还本地执行器。复盘要区分模拟应答、真实外部回复和实机验证，不通过补丁扩大预算或跳过核账。
+
 ## 公开开发分支
 
 架构变化时同步[开发状态](docs/Development.md)、[视觉处理](docs/Visual-Levels.md)、[本地控制](docs/Local-Control.md)与[状态机图集](docs/IA-States.md)。`python -m scripts.render_ia_nodes` 从游戏配置生成节点表。`python -m scripts.render_hsm` 在装有 Microsoft YaHei UI 字体的 Windows 环境中生成主图和子图。公开测试使用合成观测，历史结果注明验证范围，所有个人配置与逐帧样本留在本地。除非明确指定，不执行实机任务。

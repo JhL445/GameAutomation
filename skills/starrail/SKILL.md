@@ -7,6 +7,14 @@ description: 在 GameAutomation 中开发、排查或复盘崩坏：星穹铁道
 
 先从[每日入口](../../apps/starrail/daily.py)确认本轮是完整每日、仅领奖还是刷新培养档案。用[主状态机](../../docs/hsm/StarRail-00.svg)定位阶段，对照[节点定义](../../apps/starrail/nodes.py)和[实际转移](../../apps/starrail/route.py)。外部请求使用[星铁上下文](../../apps/starrail/ext_context.json)。
 
+## Ext Agent 常驻规则
+
+当轮进入旅情事记时，联网核对国服当期免费签到活动名和公告日期，回复准确名称与来源域名。LA 用新帧找同名活动，有明确的「领取」就领，「获得物品」弹窗直接确认。七日卡片辅助核账，红点不能证明已领。查不到或未匹配时留记，不翻遍所有活动，不代领付费或补签项目。
+
+列车补给与领取结果分开核对，未点领取且任意地图 HUD 稳定 5 秒可通过。登录网络弹窗由 LA 确认最多三次，每次隔两秒复读双帧。周一往下滚动找历战余响，按周剩余次数与预算最多三次，再分配普通本。好友助战优先同角色互换。自动战斗等结算，按实际次数扣预算。
+
+实训任务、500 活跃、五档领取分别核对，动画后仍有缺口就回实训，不提前切无名勋礼。勋礼满级与入口缺失分开报。主套和伴生套只评本批未标记五星 +0 遗器，完美锁定，已知规则覆盖的其余标弃，混合掉落存疑保留。
+
 ## 判断流程走到哪里
 
 - **入场 A2**　分开识别登录入口、加载、列车补给、日赠结果。连续出现的领取与关闭提示各自回读。未点领取时，任意地图稳定出现世界 HUD 满 5 秒可通过，不依赖地图名。
@@ -17,10 +25,26 @@ description: 在 GameAutomation 中开发、排查或复盘崩坏：星穹铁道
 
 ## 排错与验收
 
-[VP](../../visual_processing/levels/starrail.py) 先核提示文本与位置，再查[异常恢复](../../apps/starrail/supervision.py)。登录错误 `1001_0` 须确认唯一按钮，每轮最多确认三次，每次至少间隔两秒并重新取得双帧。资源下载失败另计，识别失败不算点击。
+[VP](../../visual_processing/levels/starrail.py) 先核提示文本与位置，再查[异常恢复](../../apps/starrail/supervision.py)。启动时核对焦点，失焦先请求前台，双帧确认登录页后可激活顶部空白处。亮色地图可用队伍数字键、状态、秘技和聊天键共同确认，进入世界后独立等待补给。登录网络提示须识别重连语义和唯一确认按钮，错误码仅记录，每轮最多确认三次，每次至少间隔两秒并重新取得双帧。资源下载失败另计，识别失败不算点击。
 
-[开发记录](../../docs/Development.md#starrail)已有周本与普通本接续实测。下一次重点验证不中断完成、活动签到、勋礼状态与完整培养快照。用[登录回归](../../tests/test_rail_supervision.py)检查首次错误仍走本地重试。
+[开发记录](../../docs/Development.md#starrail)已有周本与普通本接续实测。签到入口、领取按钮和智能装配姓名已用实机留帧回放。下次实测核对当期查名请求及来源、领奖回执和退出时完整培养快照。用[登录回放](../../docs/Development.md#offline)检查首次错误仍走本地重试。
 
 ```powershell
-python -B -m unittest tests.test_rail_supervision tests.test_daily_route tests.test_starrail_policy
+python -B -m unittest tests.test_rail_supervision tests.test_daily_route tests.test_starrail_policy tests.test_rail_offline_fixes
 ```
+
+## 异常恢复分工
+
+[常驻通道](../../docs/Claude-Channels.md)分游戏模式下由 LA 自动投递到 `starrail`。仅单款调试需要 `claude-ga starrail`。通道异常不把请求转给其他游戏。
+
+按用户要求重置时用 `claude-ga clear starrail`，重载规则后重新取得绑定。已在同一终端做真实 Channels 离线回放。无名勋礼奖励页与任务页红点分开判断。登录网络错误首帧由 LA 提出本地确认，不计入外部复核。
+
+**模型自写分支 · 仅离线**　`select_stage` 独立两段双帧复核均返回 `FIND_ECHO`。第 177 帧模拟提前求助，未验证翻页动作或最终找到周本。 见[五游戏回放](../../docs/Adaptive-Rules.md)。
+
+[自适应规则](../../docs/Adaptive-Rules.md) · 星铁用原节点的连续新帧核实出口后才保存空白关闭分支。月卡收尾、实训档位、勋礼以及遗器标记仍独立核实，断线重试沿用专用处理。
+
+**只读分支离线回放**　在 `select_stage` 下滚查找历战余响时，可绑定「生存索引」和「角色培养」的只读识别。两段独立回放都生成了继续下滚提案。原超时帧后缺图，本轮用同一搜索末段的第 177 帧模拟提前求助，未验证找到目标或完成周本。
+
+遇到新画面或预案耗尽，按[现场恢复协议](../../docs/IA-Recovery.md#delegation)交给本轮 Ext Agent。重连与周本搜索沿用专用条件，未决领奖不能跳到勋礼。本地确认新帧与原出口，Design Agent 在结束后复盘。
+
+旧日志 TIMEOUT 仍要用当前 VP 重新识别。孤立的世界 HUD 不能代替月卡阶段的连续观测。见[本地异常恢复回放](../../docs/Local-Recovery-2026-12-22.md)。

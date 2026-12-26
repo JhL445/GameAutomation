@@ -55,6 +55,8 @@ class FriendSupport(Task):
         self.members = self.row = self.slot = self.team = None
         self.fallback = False
         self.portrait = None
+        self.verified_swap_row = None
+        self.selected_slot = None
 
     def _step(self, obs):
         facts = obs.facts
@@ -126,6 +128,7 @@ class FriendSupport(Task):
                 self.portrait = facts["first_friend_portrait"]
                 return self.click(obs, "VACATE_LAST", "remove_last")
             self.row = candidates[0]
+            self.verified_swap_row = self.row
             self.phase = "confirm"
             return self.click(obs, "SWAP_FRIEND", f"swap_{self.row}")
         slot = facts.get("support_slot")
@@ -137,10 +140,20 @@ class FriendSupport(Task):
         ):
             return self.stop("未确认同名支援")
         if self.phase == "confirm":
+            # The selected row highlights and may obscure 好友. Its identity
+            # was already verified alongside the swap icon before clicking.
+            prior_swap = (
+                not self.fallback
+                and self.verified_swap_row == self.row
+                and type(self.row) is int
+                and self.row not in facts.get("swap_rows", [])
+            )
             if (
                 obs.scene != "SUPPORT"
                 or facts.get("selected_row") != self.row
-                or self.row not in facts.get("friend_rows", [])
+                or self.selected_slot is not None
+                and slot != self.selected_slot
+                or (self.row not in facts.get("friend_rows", []) and not prior_swap)
             ):
                 return self.stop("支援行与选择不符")
             self.slot = slot

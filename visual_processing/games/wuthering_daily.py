@@ -23,6 +23,8 @@ TICKS = (
 )
 CENTERS = (755, 1009, 1264, 1518, 1773)
 TASKS = {
+    "击败1次海啸级敌人": ("calamity", "1/1"),
+    "累计触发3次变奏技能": ("intro", "3/3"),
     "获得任意1个声骸": ("echo", "1/1"),
     "使用任意1个补给品": ("supply", "1/1"),
     "累计释放3次共鸣解放": ("liberation", "3/3"),
@@ -31,6 +33,7 @@ TASKS = {
 VISIBLE_TASKS = {
     **TASKS,
     "登录游戏": ("login", "1/1"),
+    "累计击败15个敌人": ("kills15", "15/15"),
     "成功闪避或逆势回击1次": ("dodge", "1/1"),
 }
 
@@ -80,16 +83,49 @@ def repeat_balance(model, im, multiplier):
     ):
         return None
     lines = for_image(im)
-    if (
+    from .human_cues import matches
+
+    if not matches("wuthering", "again", im) and (
         lines.line("success", (799, 271, 1118, 362), ("light", 150)) != "挑战成功"
         or lines.line("exit", (612, 894, 824, 946), ("dark", 120)) != "退出副本"
         or lines.line("again", (1121, 895, 1322, 946), ("dark", 120)) != "重新挑战"
     ):
         return None
+    return remaining_plates(im)
+
+
+def remaining_plates(im):
+    """Read red insufficient balances too. A zero reading is meaningful."""
+    lines = for_image(im)
     text = lines.line("left", (1110, 971, 1226, 1014), ("light", 157))
+    if not re.fullmatch(r"剩余\d{1,3}", text or ""):
+        text = lines.read("left_color", (1131, 976, 1222, 1010))
     match = re.fullmatch(r"剩余(0|[1-9]\d{0,2})", text or "")
     if match and int(match[1]) <= 240:
         return int(match[1])
+
+
+def challenge_screen(im):
+    """Read-only end-of-round classification, independent of multiplier badges."""
+    from .human_cues import matches
+
+    if matches("wuthering", "offer", im):
+        return "OFFER", None
+    if matches("wuthering", "leave_dialog", im):
+        return "LEAVE_PROMPT", None
+    if matches("wuthering", "again", im):
+        return "RESULT", remaining_plates(im)
+    lines = for_image(im)
+    message = lines.line("insufficient", (524, 465, 1400, 520), ("dark", 130))
+    shortage = re.fullmatch(
+        r"领取奖励需要消耗60点结晶波片[,，]当前拥有(0|[1-9]\d?)点[,，]是否继续[?？]", message or ""
+    )
+    if (
+        shortage
+        and int(shortage[1]) < 60
+        and lines.line("continue", (1178, 650, 1340, 705), ("light", 160)) == "确认"
+    ):
+        return "LOW_PLATES", int(shortage[1])
 
 
 def echo_objective(im, lines):
@@ -139,10 +175,63 @@ def daily_details(im, pages, score, lines):
     kind, target = VISIBLE_TASKS.get(first["title"], (None, None))
     if kind and first["ratio"] == target and first["button"] == "领取":
         facts.update(task_ready=True, ready_task=kind)
+        if hasattr(lines, "read") and kind in (
+            "calamity",
+            "intro",
+            "login",
+            "kills15",
+            "echo",
+            "waveplate",
+            "liberation",
+            "supply",
+        ):
+            # Some rotations collect several completed objectives in one press.
+            # Only count a contiguous prefix with four independent row cues.
+            totals = []
+            for i in range(4):
+                y = 140 * i
+
+                def read(field, x, a, r, b):
+                    return lines.read(f"bundle.{i}.{field}", (x, y + a, r, y + b))
+
+                row, ratio = VISIBLE_TASKS.get(read("name", 435, 220, 935, 270), (None, None))
+                value = {
+                    "calamity": 20,
+                    "intro": 10,
+                    "liberation": 10,
+                    "login": 20,
+                    "kills15": 10,
+                    "echo": 20,
+                    "waveplate": 60,
+                    "supply": 20,
+                }.get(row)
+                if (
+                    not value
+                    or (not i and row != kind)
+                    or read("count", 439, 264, 605, 310) != ratio
+                    or (
+                        read("points", 315, 232, 407, 304) != f"+{value}"
+                        and read("inner", 322, 237, 402, 298) != f"+{value}"
+                    )
+                    or read("button", 1570, 240, 1810, 292) != "领取"
+                ):
+                    break
+                totals.append((totals[-1] if totals else 0) + value)
+            if totals and (len(totals) > 1 or kind in ("calamity", "intro", "login", "kills15")):
+                facts["ready_points"] = totals
         # A single press can redeem both finished rows. This is evidence
         # for the score delta only, never a second click target.
         if kind == "waveplate" and bundled_dodge(lines):
             facts["bundled_task"] = "dodge"
+        elif (
+            kind == "waveplate"
+            and hasattr(lines, "read")
+            and lines.read("echo.1", (435, 360, 935, 410)) == "获得任意1个声骸"
+            and lines.read("echo.2", (439, 404, 605, 450)) == "1/1"
+            and lines.read("echo.3", (315, 372, 407, 444)) == "+20"
+            and lines.read("echo.4", (1570, 380, 1810, 432)) == "领取"
+        ):
+            facts["bundled_task"] = "echo"
     elif left and first["button"] == "前往" and rows[-1]["button"] == "前往":
         facts["task_ready"] = False
     return facts
@@ -158,6 +247,53 @@ def bundled_dodge(lines):
             ("points", (322, 376, 402, 439), "+10"),
         )
     )
+
+
+def signin_candidates(image):
+    """Names are research leads on the event list, never proof of a login reward."""
+    from .menu_ocr import for_image
+
+    if getattr(image, "shape", ())[:2] != (1080, 1920):
+        return []
+    lines = for_image(image)
+    found = []
+    for text in lines.candidates("events.name", (157, 119, 390, 996), ("light", 186)):
+        if (
+            re.fullmatch(r"[\u4e00-\u9fff·]{2,12}", text)
+            and any(k in text for k in ("签到", "登录", "赠礼", "之礼", "七日", "累登"))
+            and text not in found
+        ):
+            found.append(text)
+    return found
+
+
+CARD_CENTERS = (
+    (1142, 590),
+    (1352, 590),
+    (1562, 590),
+    (1772, 590),
+    (1142, 885),
+    (1352, 885),
+    (1666, 885),
+)
+
+
+def event_calendar(im):
+    """The seven-day tab replaces the preview caption with reward cards."""
+    lines = for_image(im)
+    if lines.read("events.header", (96, 46, 222, 92)) != "推荐活动":
+        return None
+    labels = []
+    for i, (x, y) in enumerate(CARD_CENTERS):
+        status = lines.read(f"events.card.{i}", (x - 70, y - 22, x + 70, y + 22))
+        labels.append(status if status in {"已领取", "可领取", "待签到"} else None)
+    if labels.count(None) <= 2 and labels.count("可领取") <= 1:
+        return dict(
+            scene="menu",
+            label="events_unknown",
+            calendar=labels,
+            event_name=lines.read("events.title", (1655, 132, 1894, 210)),
+        )
 
 
 class MenuEvidence:
@@ -190,14 +326,16 @@ class MenuEvidence:
         lines = for_image(im)
         if lines.model:
             extra = daily_details(im, self.pages, score, lines)
+            if "waveplate_task_remaining" in extra:
+                facts["waveplate_task_remaining"] = extra["waveplate_task_remaining"]
             if extra.get("ready_task") == "echo":
-                return {**facts, "task_ready": True, "ready_task": "echo", "echo_obtained": True}
-            # Login and dodge already have calibrated routes. Do not expand the
-            # dynamic controller's allowlist on the strength of a text read.
+                extra["echo_obtained"] = True
+            # Points only predict the receipt. Never drop the independently
+            # verified title, complete ratio, claim button or wave count.
             if (
-                extra.get("ready_task") not in ("login", "dodge")
+                extra.get("ready_task") != "dodge"
                 and "task_ready" in extra
-                and "waveplate_task_remaining" in extra
+                and ("waveplate_task_remaining" in extra or extra["task_ready"])
             ):
                 extra.pop("daily_task")
                 return {**facts, **extra}
@@ -226,6 +364,8 @@ class MenuEvidence:
             if kind == "waveplate" and re.fullmatch(r"(0|[1-9][0-9]{0,2})/180", value):
                 used = int(value.split("/")[0])
                 if used <= 180:
+                    if facts.get("waveplate_task_remaining", 180 - used) != 180 - used:
+                        return None
                     facts["waveplate_task_remaining"] = 180 - used
                 if used < 180 and button == "前往" and offset and not facts.get("task_ready"):
                     # The first row and the waveplate row must both be navigation.
@@ -237,11 +377,14 @@ class MenuEvidence:
 
     async def _page(self, im, scope):
         if scope == "events":
+            if receipt(for_image(im)):
+                return dict(scene="menu", label="events_reward")
             if (
-                await self._text(im, (70, 35, 260, 105)) == "推荐活动"
-                and await self._text(im, (1720, 780, 1900, 860)) == "奖励预览"
-            ):
+                await self._text(im, (96, 46, 222, 92)) == "推荐活动"
+                or for_image(im).read("event_header", (70, 35, 260, 105)) == "推荐活动"
+            ) and await self._text(im, (1720, 780, 1900, 860)) == "奖励预览":
                 return dict(scene="menu", label="events_unknown")
+            return event_calendar(im)
         if scope == "radio":
             # The season break is a modal, not a max-level reward tab.
             if (
@@ -262,6 +405,14 @@ class MenuEvidence:
             panel = radio(for_image(im))
             if panel and panel.get("pass_max"):
                 return {"scene": "pass", "label": "radio_max", "pass_max": True}
+            active = active_radio(for_image(im), panel)
+            if active:
+                if active["label"] == "radio_tasks" and not active["collect_all"]:
+                    proof = radio_result(im)
+                    if not proof or not proof.get("ticks"):
+                        return None
+                    return dict(active, battle_pass="claimed", pass_rewards="check_track")
+                return active
             title = await self._text(im, (67, 30, 249, 104))
             if (
                 title.endswith(("先约电台", "电台任务"))
@@ -291,6 +442,94 @@ class MenuEvidence:
                 )
 
             a = await read(first)
-            return a if a and a == await read(second) else None
+            if not a:
+                return None
+            b = await read(second)
+            if scope == "daily" and b and a != b:
+                # Lower rows can shimmer. They are used only to explain the
+                # score after a press, never to authorize a click.
+                points = sorted(set(a.pop("ready_points", ())) & set(b.pop("ready_points", ())))
+                if points and a == b:
+                    return dict(a, ready_points=points)
+            return a if a == b else None
 
         return asyncio.run(compare())
+
+
+def active_radio(lines, panel=None):
+    """Distinguish a running season from the capped and off-air panels."""
+    panel = panel or radio(lines)
+    if not panel and hasattr(lines, "read"):
+        title = lines.read("pass.heading", (100, 37, 227, 96))
+        if title not in ("电台任务", "先约电台"):
+            return None
+        level = lines.read("pass.rank", (256, 200, 350, 266))
+        value = lines.read("pass.exp", (450, 180, 636, 230))
+        if not re.fullmatch(r"[1-9]\d?", level or "") or not re.fullmatch(
+            r"\d{1,3}/1000", value or ""
+        ):
+            return None
+        panel = dict(pass_tab=title, pass_level=int(level), pass_xp=value)
+    if (
+        not panel
+        or panel.get("pass_max")
+        or not panel["pass_xp"].endswith("/1000")
+        or not hasattr(lines, "read")
+    ):
+        return None
+    tasks = panel["pass_tab"] == "电台任务"
+    if lines.read("radio.purchase", (1590, 188, 1851, 262)) != "等级购买":
+        return None
+    section = lines.read("radio.section", (230, 336, 420, 396) if tasks else (233, 537, 392, 586))
+    claim = lines.read("radio.collect", (1200, 949, 1425, 994)) == "一键领取"
+    if (tasks and not claim and section not in ("晨间放送", "晨问放送")) or (
+        not tasks and section != "大众频道"
+    ):
+        return None
+    return dict(
+        panel,
+        scene="pass",
+        label="radio_tasks" if tasks else "radio_track",
+        collect_all=claim,
+        battle_pass="claimable" if tasks and claim else None,
+        pass_rewards=None,
+    )
+
+
+def radio_result(image):
+    """Evidence for the active free track only, including the paid upsell popup."""
+    lines = for_image(image)
+    if lines.read("pass.popup", (890, 245, 1034, 310)) == "获得":
+        if (
+            lines.read("pass.dismiss", (1194, 944, 1416, 999)) == "确定"
+            and lines.read("pass.upsell", (501, 932, 853, 1012)) == "立即解锁"
+        ):
+            return {"label": "free_receipt"}
+        return None
+    panel = active_radio(lines)
+    if not panel:
+        return None
+    if panel["label"] == "radio_tasks":
+        if lines.read("pass.up", (800, 286, 1118, 350)) == "先约电台等级":
+            return dict(panel, label="radio_level_up")
+
+        # A check has dark strokes on a light task card. Reject the dim
+        # level-up overlay and any remaining 领取 buttons.
+        def checked(y):
+            pixels = image[y : y + 47, 1692:1750, :3]
+            return (
+                pixels.mean() > 178
+                and 250 < (pixels.max(axis=2) < 170).sum() < 640
+                and lines.read(f"pass.task.{y}", (1635, y, 1816, y + 58)) != "领取"
+            )
+
+        return dict(panel, ticks=all(checked(y) for y in (370, 497, 625, 753)))
+    if not panel["collect_all"]:
+        # Only the familiar layout with the current level first. A scrolled
+        # track or a missing button by itself cannot prove collection.
+        first = lines.read("pass.first", (456, 334, 530, 393))
+        tile = image[439:480, 471:512, :3]
+        panel["current_checked"] = bool(
+            first == str(panel["pass_level"]) and 205 < (tile.min(axis=2) > 183).sum() < 470
+        )
+    return panel

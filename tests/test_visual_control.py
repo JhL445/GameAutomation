@@ -383,6 +383,9 @@ class ProbeTest(TestCase):
         spinner = patch("ext_intf.games.starrail.has_spinner", return_value=False)
         spinner.start()
         self.addCleanup(spinner.stop)
+        self.enterContext(
+            patch("visual_processing.games.starrail.party_world_hud", return_value=False)
+        )
         self.messages = printer.start()
         self.addCleanup(printer.stop)
         measure.start()

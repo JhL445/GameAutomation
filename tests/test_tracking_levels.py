@@ -22,6 +22,28 @@ def seen(game, scene, level, n=1, **facts):
 
 
 class TrackingLevels(TestCase):
+    def test_gallery_camera_sweep_requires_two_confirmed_victory_exposures(self):
+        from apps.nte.vision_policy import search_pair
+
+        for opt_in, problem in ((True, False), (False, False), (True, True)):
+            gate = PairGate("nte")
+            gate.expected = frozenset({"VICTORY", "LOOT"})
+            frames = [seen("nte", "VICTORY", "L3", i) for i in (1, 2)]
+            for o in frames:
+                o.issues.append("marker_occluded")
+            if problem:
+                frames[0].issues.append("ambiguous_banner")
+            kwargs = {"search_pair": search_pair} if opt_in else {}
+            self.assertEqual(gate.feed(frames[0], **kwargs), "confirm")
+            result = gate.feed(frames[1], **kwargs)
+            if opt_in and not problem:
+                self.assertEqual(result, "verified")
+                self.assertEqual(gate.locator.current, "seek.VICTORY")
+                self.assertTrue(gate.last.evidence["search_only"])
+                self.assertNotIn("marker", gate.last.facts)
+            else:
+                self.assertNotEqual(result, "verified")
+
     def test_continuous_stream_only_raises_depth_while_target_is_lost(self):
         policy = profile("wuthering").policy
         calls = []

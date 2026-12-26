@@ -117,6 +117,7 @@ def context(game, kind, payload):
         "levels": LEVELS.copy(),
         "nodes": {k: describe(graph[k]) for k in dict.fromkeys(keys) if k in graph},
         "references": [
+            f"skills/{game}/SKILL.md",
             f"apps/{game}/ext_context.json",
             f"apps/{game}/nodes.py",
             f"docs/hsm/{config['diagram']}-00.svg",
@@ -135,8 +136,14 @@ def context(game, kind, payload):
             "execution": "只提交本请求允许的选项，执行与核验归本地。回放永不输入。",
         },
         "limits": (
-            "仅使用本请求证据。账号、画面与私有信息不得外发。禁止购买、分解或强化。"
-            "未决领取、标记、扣费或道具使用不得重发。节点图不授予操作权限。" + PRIORITIES[kind]
+            "游戏现场只认本请求证据。账号、画面与私有信息不得外发。禁止购买、分解或强化。"
+            "未决领取、标记、扣费或道具使用不得重发。节点图不授予操作权限。"
+            + PRIORITIES[kind]
+            + (
+                "异环首要目标是流畅完成每日，核实五箱和赏令后由执行器退出游戏。"
+                if game == "nte"
+                else ""
+            )
         ),
     }
 

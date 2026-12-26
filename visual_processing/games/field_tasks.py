@@ -45,6 +45,21 @@ def _consensus(texts, pattern):
     return float(value) if "." in value else int(value)
 
 
+def _activity_score(lines, texts, pattern):
+    """The WuWa activity bar sometimes appends a speck to the gold zero."""
+    readings = list(texts)
+    for key, box in (
+        ("value", (360, 894, 528, 954)),
+        ("context", (360, 880, 528, 966)),
+        ("inset", (375, 894, 509, 960)),
+    ):
+        value = lines.read("activity." + key, box)
+        readings.append("0" if value == "0." else (value or ""))
+    score = _consensus(readings, pattern)
+    if score is not None and score <= 160:
+        return score
+
+
 class FieldTasks:
     """Wrap a Genshin or Wuthering model. Use scene() during navigation."""
 
@@ -94,6 +109,11 @@ class FieldTasks:
                 lines = await self._ocr.read(roi, scale=scale, threshold=threshold)
                 texts.append("".join("".join(line.text.split()) for line in lines))
             result[field] = _consensus(texts, pattern)
+            if gold and self.model.game == "wuthering" and result[field] is None:
+                # Windows OCR often loses a single gold 0 over the progress bar.
+                from .menu_ocr import for_image
+
+                result[field] = _activity_score(for_image(im), texts, pattern)
         return result
 
     def _empty(self, scene):

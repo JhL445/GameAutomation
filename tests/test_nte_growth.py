@@ -32,7 +32,7 @@ class GrowthTests(TestCase):
         return choose("alias", self.local.day, TARGET_PAGE, **kw)
 
     def test_history_limits(self):
-        self.assertEqual(self.local.key, STAGE)
+        self.assertEqual(self.local.key, CLOCK)
         self.assertEqual(self.pick(external=self.ext).key, CLOCK)
         self.assertEqual(self.pick(history=[self.history]).source, "history")
         self.assertEqual(self.pick(history=[self.history], bag_full=True).key, STAGE)
@@ -48,7 +48,9 @@ class GrowthTests(TestCase):
             {"version": "changed"},
             {"game": "zzz"},
         ):
-            self.assertEqual(self.pick(history=[dict(self.history, **update)]).source, "daily_only")
+            self.assertEqual(
+                self.pick(history=[dict(self.history, **update)]).source, "target_recommendation"
+            )
 
     def test_external_invalid(self):
         for update in (
@@ -69,12 +71,15 @@ class GrowthTests(TestCase):
             dict(TARGET_PAGE, source="party"),
             dict(TARGET_PAGE, verified=False),
             dict(TARGET_PAGE, name="other"),
-            dict(TARGET_PAGE, olive_missing=0),
         ):
             self.assertEqual(choose("alias", self.local.day, snapshot).key, STAGE)
 
     def test_grade(self):
-        plan = self.pick(external=self.ext)
+        cards = {
+            name: dict(main=[element], subs=["暴击率", "暴击伤害", "攻击力%", "伤害增加"])
+            for name, element in ((LIGHT, "光"), (DARK, "暗"))
+        }
+        plan = self.pick(external=dict(self.ext, advice={"cards": cards}))
         card = {
             "id": "1",
             "batch": "b",
@@ -90,7 +95,8 @@ class GrowthTests(TestCase):
         }
         self.assertEqual(grade(plan, card, "b"), "lock")
         self.assertEqual(grade(plan, dict(card, set=DARK, main="暗"), "b"), "lock")
-        self.assertEqual(grade(self.local, card, "b"), "skip")
+        self.assertEqual(grade(self.local, card, "b"), "review")
+        self.assertEqual(grade(self.pick(bag_full=True), card, "b"), "skip")
         self.assertEqual(grade(plan, dict(card, set=DARK), "b"), "discard")
         self.assertEqual(
             grade(plan, dict(card, subs=["暴击率", "暴击伤害", "攻击力%", "防御力"]), "b"),
@@ -138,7 +144,8 @@ class GrowthTests(TestCase):
         p.balance.side_effect = [200, 120, 40, 0]
         data = {}
         dove = dict(self.history, stage=DOVE[0], level=DOVE[1])
-        plan = self.pick(history=[dove])
+        self.assertEqual(self.pick(history=[dove]).key, CLOCK)
+        plan = self.pick(history=[dove], bag_full=True)
         self.assertEqual((plan.source, plan.key), ("history", DOVE))
         Routine(p, data.update, plan=plan).run()
         self.assertEqual(data["spent"], 200)

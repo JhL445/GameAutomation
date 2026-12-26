@@ -33,19 +33,82 @@ class Entry(FieldEntry):
 
     @property
     def pending(self):
-        return "blessing" in self.sent
+        return "blessing" in self.sent and "welkin_receipt" not in self.sent
 
     @property
     def startup(self):
-        return not self.pending
+        return "blessing" not in self.sent
 
     @property
     def expected(self):
-        return (
-            {"WORLD"} | (set() if "welkin_receipt" in self.sent else {"WELKIN_RECEIPT"})
-            if self.pending
-            else {"WORLD", "BLESSING"} | (set() if self.sent else {"ENTRY"})
+        if "welkin_receipt" in self.sent:
+            return {"WORLD"}
+        if self.pending:
+            return {"WORLD", "WELKIN_RECEIPT"}
+        return {"WORLD", "BLESSING", "WELKIN_RECEIPT"} | (set() if self.sent else {"ENTRY"})
+
+    def recover(self, frame, name, trigger):
+        # A free login overlay has no outstanding resin transaction. Keep the
+        # original input in sent, but let the reviewer navigate to the world.
+        if not frame or not frame.input_ready or not frame.window.is_foreground:
+            return False
+        if getattr(self, "calls", 0) >= 8 or self.owner.disposition:
+            return False
+        if self.review.attempted:
+            previous = self.review
+            self.review = self.owner.window(previous.node)
+            self.review.enable(previous.gate.delegation.controller, trace=self.trace)
+        self.calls = getattr(self, "calls", 0) + 1
+        self.run.clear()
+        self.capture(frame, self.scene(name))
+        ok = self.review.ask(
+            frame,
+            trigger,
+            scene=self.scene(name),
+            expected=self.expected,
+            startup=self.startup,
+            attempts=3,
+            trace=self.trace,
+            level="L3",
+            detail={
+                "goal": "自主处理登录、公告、空月祝福和回执直到大世界。出现空白继续可直接操作。已进入大世界可 rejoin WORLD。",
+                "submitted": sorted(self.sent),
+                "rule": "不重复领取。禁止购买或补充树脂。",
+            },
         )
+        # A timed out read submitted no input. Retry once from a fresh frame,
+        # never replay an instruction or override an explicit hold.
+        reply = self.review.gate.result or {}
+        if (
+            not ok
+            and reply.get("unavailable")
+            and reply.get("timeout_stage") != "queue"
+            and not getattr(self, "retried", False)
+        ):
+            self.retried = True
+            self.owner.disposition = None
+            self.arm(self.review.node)
+            self.review.duration = 5
+            return True
+        return ok
+
+    def resolve(self, frame, name):
+        """Accept a verified hand-back on an unfamiliar HUD without replaying a click."""
+        gate = self.review.gate
+        result = gate.result or {}
+        if not name and gate.accepted and gate.fresh(frame) and result.get("choice") == "rejoin":
+            from apps.ext_control import unchanged
+            from apps.agent_recovery import source
+
+            d = gate.delegation
+            if (
+                d
+                and d.identity == source(frame)
+                and d.trigger_pixels is not None
+                and unchanged(d.trigger_pixels, frame.pixels, {"op": "escape"})
+            ):
+                return {"WORLD": "WORLD", "WELKIN_RECEIPT": "welkin_receipt"}.get(result["scene"])
+        return name
 
     def sent_once(self, name):
         if (

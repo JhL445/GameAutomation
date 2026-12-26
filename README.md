@@ -8,9 +8,9 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 **五款游戏的接手指南**　[星铁](skills/starrail/SKILL.md) · [绝区零](skills/zzz/SKILL.md) · [鸣潮](skills/wuthering/SKILL.md) · [原神](skills/genshin/SKILL.md) · [异环](skills/nte/SKILL.md)
 
-**本轮更新**　[Channels](docs/Claude-Channels.md) 支持复用同一 Claude Code 会话。各游戏的本地 IA 选择何时请求养成建议和异常复核。外部 Agent 可按请求读取[共享帧缓存](docs/Frame-Capture.md)中的预览。星铁登录错误增加限次重试，原神 7.3.0 接入[只读培养检查](docs/Growth-Monitor.md#原神培养计划)，尚未放行新版委托和树脂消耗。
-
 **视觉处理**　五款游戏的系统界面从首帧使用 L3，目标每秒 2 帧。战斗或追踪需要快速响应时使用 L1，丢失目标再升档。[观测策略与移动对照](docs/Visual-Stream.md#tracking) · [各游戏的实测范围](docs/Development.md)
+
+**本轮更新**　[分游戏常驻通道](docs/Claude-Channels.md)按游戏加载规则。遇到异常时先做[本地恢复](docs/Local-Recovery-2026-12-22.md)，再按需交给外部代理。[临时补丁](docs/Adaptive-Rules.md)先在鸣潮行迹页接入，真实代理自主生成补丁的效果待验证。动作游戏按[队伍与起手位](docs/Combat-Routines.md)选择连招，进本与结算单独核实。
 
 **外部协助**　[Ext Agent 实机手册](docs/Ext-Agent-Handbook.md)说明何时等待、何时恢复、哪些操作必须先核账。每轮只选一个会话，可使用 [Claude Code](docs/Claude-Control.md) 或 [Terra](docs/Terra.md)。默认由本地 IA 执行。
 
@@ -20,15 +20,15 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 [星铁和鸣潮菜单实验](docs/L3-Menu-Replay.md) · [绝区零、原神和异环菜单实验](docs/L3-Menu-Three.md) · [本地异常恢复](docs/IA-Recovery.md) · [可选外部 Agent](docs/Terra.md)
 
-本页对应公开 `dev` 分支，更新于 2026-12-21。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
+公开版更新于 2026-12-25。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
 
 | 游戏 | 任务流程 | IA 与 VP | 当前证据 |
 |---|---|---|---|
 | [星穹铁道](docs/Development.md#starrail) | [实训、勋礼与养成](docs/StarRail-Control-Flow.md) | [状态机](docs/IA-States.md#星铁) · [节点](docs/IA-Nodes.md#星铁) | 五档已核实。周本与普通本分开结算，混合掉落保留 |
-| [鸣潮](docs/Development.md#wuthering) | [日常和波片](docs/Wuthering-Control-Flow.md) | [状态机](docs/IA-States.md#鸣潮) · [节点](docs/IA-Nodes.md#鸣潮) | 3.8 已核实波片、声骸补分和五档。4.0 已到维护提示，待验证完整每日 |
+| [鸣潮](docs/Development.md#wuthering) | [日常和波片](docs/Wuthering-Control-Flow.md) | [状态机](docs/IA-States.md#鸣潮) · [节点](docs/IA-Nodes.md#鸣潮) | 4.0 无音区和每日五档已分段核实，重挑和批量领奖修正已离线验证 |
 | [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [状态机](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 已分段核实四档、巡防和城募，驱动盘槽位复核已回放 |
-| [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [状态机](docs/IA-States.md#原神) · [节点](docs/IA-Nodes.md#原神) | 7.3 未完成手册已回放。正式消费和领奖等待版本校准 |
-| [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [状态机](docs/IA-States.md#异环) · [节点](docs/IA-Nodes.md#异环) | 1.6.8 三场战斗、纪念品、五档与赏令分段通过，需本地标定 |
+| [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [状态机](docs/IA-States.md#原神) · [节点](docs/IA-Nodes.md#原神) | 7.3 培养检查、秘境和领奖已分段验证，完整连续流程待复测 |
+| [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [状态机](docs/IA-States.md#异环) · [节点](docs/IA-Nodes.md#异环) | 1.6.9 雕塑展馆、纪念品与每日收尾分段通过，需本地标定 |
 
 - **Visual Processing (VP)**　[分级观测](docs/Visual-Levels.md) · [持续观测与轻量网络](docs/Visual-Stream.md) · [置信度与未知场景](docs/Visual-Quality.md) · [局部可用证据](docs/Visual-Handlers.md)
 - **Intelligent Agent (IA)**　[各游戏本地控制](docs/Local-Control.md) · [状态机图集](docs/IA-States.md) · [节点与转移表](docs/IA-Nodes.md) · [默认策略](docs/Daily-Fallback.md)

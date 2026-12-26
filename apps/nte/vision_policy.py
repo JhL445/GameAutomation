@@ -40,21 +40,36 @@ def decide(o):
     return evaluate(o, select(o), STANDARD, DETAIL)
 
 
+def search_pair(a, b):
+    """A stable victory banner permits a camera sweep, even with no direction."""
+    return all(
+        o.scene == "VICTORY"
+        and o.detail == "L3"
+        and o.confidence.scene == "high"
+        and not o.confidence.reasons
+        and o.issues == ["marker_occluded"]
+        and not o.facts.get("marker")
+        for o in (a, b)
+    )
+
+
 def ready(o):
     f = o.facts
     if o.scene in (
         "COIN",
         "DOVE",
         "CLOCK",
+        "GALLERY",
         "DOVE40",
         "DOVE80",
         "SINGLE",
         "DOUBLE",
         "DROPS",
+        "GALLERY_REWARD",
     ):
         return type(f.get("energy")) is int and 0 <= f["energy"] <= 360
     if o.scene == "VICTORY":
-        return bool(f.get("marker"))
+        return bool(f.get("marker")) or o.evidence.get("search_only") is True
     if o.scene == "DAILY_DONE":
         return f.get("activity") == 100 and f.get("boxes") == 5
     if o.scene == "PASS_DONE":

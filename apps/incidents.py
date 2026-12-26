@@ -22,6 +22,7 @@ TITLES = {
     "signin": "签到待核实",
     "build": "培养信息不完整",
     "retry": "本地重试",
+    "revive": "鸣潮队员低血或倒下，退本恢复",
 }
 STATUS = {"open": "处理中", "recovered": "已恢复", "unresolved": "待复核"}
 SIGNALS = {

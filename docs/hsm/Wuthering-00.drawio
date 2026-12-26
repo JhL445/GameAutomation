@@ -8,8 +8,8 @@
         <mxCell id="tag-2" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=33;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="鸣潮   /   本地 IA 主状态机">
           <mxGeometry x="44" y="12" width="516" height="42" as="geometry" />
         </mxCell>
-        <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="用上轮培养快照并行规划。只在首次挑战前取答复，每批结算都回到日常复核。">
-          <mxGeometry x="44" y="69" width="716" height="29" as="geometry" />
+        <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="启动时并行规划。首次挑战前复核培养目标，换人则重选。同本重挑先核账，结束后再查行迹。">
+          <mxGeometry x="44" y="69" width="856" height="29" as="geometry" />
         </mxCell>
         <mxCell id="tag-4" vertex="1" parent="1" style="text;align=right;fontStyle=1;fontSize=21;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="HSM    /    任务层">
           <mxGeometry x="1107" y="22" width="243" height="30" as="geometry" />
@@ -64,10 +64,10 @@
         <mxCell id="tag-19" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="按任务缺口执行">
           <mxGeometry x="72" y="545" width="170" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-20" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="首次选本时冻结方案。没有及时答复就查成功历史和本地保底。">
-          <mxGeometry x="395" y="549" width="520" height="27" as="geometry" />
+        <mxCell id="tag-20" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="首次选本核对目标再冻结。同条件复用，目标不明只做每日保底。">
+          <mxGeometry x="377" y="549" width="538" height="27" as="geometry" />
         </mxCell>
-        <mxCell id="03" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#5D4B91&quot;&gt;&lt;b&gt;03   选本与预算&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#5D4B91&quot;&gt;已校准材料本 · 波片 · 奖励份数&lt;/span&gt;">
+        <mxCell id="03" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#F1EEFC;strokeColor=#5D4B91;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#5D4B91&quot;&gt;&lt;b&gt;03   选本与预算&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#5D4B91&quot;&gt;无音区或材料本 · 波片 · 奖励份数&lt;/span&gt;">
           <mxGeometry x="1016" y="600" width="328" height="110" as="geometry" />
         </mxCell>
         <mxCell id="04" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:24px;color:#22587B&quot;&gt;&lt;b&gt;04   编队、连招与战斗&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:18px;color:#22587B&quot;&gt;连招库匹配 · 战斗时连续控制&lt;/span&gt;">
@@ -179,8 +179,8 @@
         <mxCell id="tag-52" vertex="1" parent="1" style="text;align=center;fontStyle=1;fontSize=17;fontColor=#A43E42;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="无法确认">
           <mxGeometry x="898" y="1063.0" width="84" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="tag-53" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="鸣潮   /   波片和行迹一起核算，五档齐后再查电台。休播单独记录，无音区入口仍需校准。">
-          <mxGeometry x="44" y="1207" width="782" height="27" as="geometry" />
+        <mxCell id="tag-53" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="鸣潮   /   无音区每份 60 波片，余烬终课每份 40。按行迹缺口重挑，五档齐后再查电台。">
+          <mxGeometry x="44" y="1207" width="792" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

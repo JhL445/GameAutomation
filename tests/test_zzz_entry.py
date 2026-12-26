@@ -68,6 +68,58 @@ class EntryTests(TestCase):
         self.experiment.assert_not_called()
         self.installed.assert_not_called()
 
+    def test_recording_never_discards_a_claim_or_a_sent_event_click(self):
+        from apps.zzz.resume import entry_only
+
+        login = dict(scene="READY", intent="enter_world")
+        proposal = dict(decision=dict(choice="control", scene="SIGN_IN"), operation="scene_changed")
+        record = dict(
+            runs={"daily": {"actions": [login]}},
+            pending=login,
+            rewards={},
+            incidents=[{"delegation": proposal}],
+        )
+        entry_only(record)
+        with self.assertRaises(LaunchError):
+            entry_only(dict(record, rewards={"claims": ["daily"]}))
+        with self.assertRaises(LaunchError):
+            entry_only(dict(record, pending={"intent": "claim_all"}))
+        proposal.update(operation="click_element", completed_ns=500)
+        with self.assertRaises(LaunchError):
+            entry_only(record)
+
+    def test_only_previous_day_free_fund_receipt_is_archived(self):
+        from apps.zzz.monitor import archive_prior_free_levels, game_day, read
+        from datetime import timedelta
+
+        claim = dict(
+            intent="claim_levels",
+            scene="FUND_LEVELS_READY",
+            frame=3,
+            command=dict(operation="click_element", frame_id=3, session_id="z", captured_ns=1),
+            receipt=dict(
+                state="SENT", action="reviewed_click", frame_id=3, session_id="z", completed_ns=2
+            ),
+        )
+        row = dict(
+            run_id="f" * 32,
+            game="zzz",
+            mode="production",
+            state="review",
+            free_fund=True,
+            daily_verified=True,
+            farm_pending=False,
+            rewards={"pending": claim},
+            fund_steps=[claim],
+            campaign={"day": self.day},
+        )
+        self.assertFalse(archive_prior_free_levels(self.root, row))
+        row["campaign"]["day"] = str(game_day() - timedelta(days=1))
+        for altered in (dict(farm_pending=True), dict(free_fund=False), dict(pending=claim)):
+            self.assertFalse(archive_prior_free_levels(self.root, dict(row, **altered)))
+        self.assertTrue(archive_prior_free_levels(self.root, row))
+        self.assertEqual(read(self.root / "unverified" / ("f" * 32 + ".json")), row)
+
     def test_free_daily_does_not_overwrite_a_v2_claim(self):
         live_v2.LEDGER.write_text('{"pending":{"intent":"claim"}}', encoding="utf8")
         with (

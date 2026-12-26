@@ -54,6 +54,23 @@ def permissions(pid: int) -> dict:
 
 
 FIELD_GAMES = ("genshin", "wuthering", "nte")
+# Combat-only gestures, available solely to a bound, pre-armed loop.
+WU_FLURRIES = ("wu_flurry", "wu_advance", "wu_return", "wu_strafe_left", "wu_strafe_right")
+WU_PREPARED = (
+    "wu_charge",
+    "wu_sustain",
+    "wu_lock",
+    "wu_pair",
+    "wu_series",
+    "wu_link",
+    *WU_FLURRIES,
+)
+PULSED = {
+    "wuthering": WU_PREPARED,
+    "nte": ("nte_chain", "nte_extend"),
+    "genshin": ("gi_pair", "gi_triple", "gi_series", "gi_charge"),
+}
+PULSED_ACTIONS = frozenset(op for group in PULSED.values() for op in group)
 FIELD_COMBAT = (
     "field_heavy",
     "field_echo",
@@ -65,8 +82,10 @@ FIELD_COMBAT = (
     "field_attack",
     "field_burst",
 )
+GENSHIN_KEYS = ("genshin_events", "genshin_pass")
 FIELD_KEYS = (
     *FIELD_COMBAT,
+    *GENSHIN_KEYS,
     "nte_guide",
     "field_left",
     "field_right",
@@ -124,6 +143,8 @@ class Command:
             frame.captured_ns,
         ):
             raise LaunchError("STALE_FRAME", "指令与依据帧不匹配。")
+        if self.operation in PULSED.get(frame.window.game, ()) and self.box_client is None:
+            return None
         if (
             self.operation
             in (
@@ -269,6 +290,8 @@ class InputController:
     def perform(self, frame: Frame, command: Command) -> Receipt:
         """Translate one bounded decision. Existing foreground/age checks still apply."""
         point = command.point(frame)
+        if command.operation in PULSED_ACTIONS:
+            raise LaunchError("ACTION_DENIED", "连续战斗手势必须由预热控制器复核。")
         if point is not None:
             return self.reviewed_click(frame, *point)
         if command.operation in FIELD_KEYS:
@@ -276,6 +299,7 @@ class InputController:
                 self._profile.game not in FIELD_GAMES
                 or self._profile.game != frame.window.game
                 or (command.operation == "nte_guide" and self._profile.game != "nte")
+                or (command.operation in GENSHIN_KEYS and self._profile.game != "genshin")
                 or (
                     self._profile.game == "wuthering"
                     and command.operation
@@ -390,7 +414,12 @@ class InputController:
                     "zzz_launcher",
                     "nte_launcher",
                 ) and target.client_size in ((1280, 720), (2240, 1260))
-                if not is_hyp and (
+                publisher = (
+                    self._profile.game == "wuthering_launcher"
+                    and target.client_size == (2289, 1372)
+                    and target.window_class.startswith("HwndWrapper[launcher_main;;")
+                )
+                if not (is_hyp or publisher) and (
                     self._profile.game not in ("starrail", "zzz", *FIELD_GAMES)
                     or (target.client_size != (1920, 1080) and not self._scaled_game(frame))
                     or target.window_mode != "fullscreen_like"
@@ -421,6 +450,13 @@ class InputController:
 
     def activate_genshin_entry(self, frame):
         """Focus this confirmed login window, never click through an overlay."""
+        self._activate_genshin(frame, "genshin_entry_focus")
+
+    def activate_genshin_guide(self, frame):
+        """Only for the held guide after the local IA has recognized its page twice."""
+        self._activate_genshin(frame, "genshin_guide_focus")
+
+    def _activate_genshin(self, frame, operation):
         target = self._check_target(frame, for_input=False)
         if (
             self._profile.game != "genshin"
@@ -428,10 +464,10 @@ class InputController:
             or target.window_mode != "fullscreen_like"
             or not target_matches(target, self._profile.monitor)
         ):
-            raise LaunchError("ACTION_DENIED", "原神登录页窗口不匹配")
+            raise LaunchError("ACTION_DENIED", "原神窗口不匹配")
         if not target.is_foreground:
             try:
-                self._invoke_target(frame, target, "genshin_entry_focus", 0, 0)
+                self._invoke_target(frame, target, operation, 0, 0)
             finally:
                 self._focus_changed_ns = time.perf_counter_ns()
 
@@ -502,6 +538,9 @@ class InputController:
         return Receipt(frame.session_id, frame.frame_id, action, time.perf_counter_ns(), elevated)
 
     def _invoke_checked(self, current, action, x, y, deadline, safety=None, *, warm=None):
+        pulsed = warm is not None and action in PULSED.get(self._profile.game, ())
+        if action in PULSED_ACTIONS and not pulsed:
+            raise LaunchError("ACTION_DENIED", "连续输入仅限对应游戏的预热战斗动作。")
         levels = permissions(current.pid)
         need = levels["needs_elevation"]
         if need is None:
@@ -532,9 +571,10 @@ class InputController:
                 and exe == "launcher_main.exe"
                 and current.window_class.startswith("HwndWrapper[launcher_main;;")
                 and (width, height) == (2289, 1372)
-                and action == "click"
-                and 1900 <= x <= 2040
-                and 1200 <= y <= 1235
+                and (
+                    action == "focus"
+                    or (action == "click" and 1900 <= x <= 2040 and 1200 <= y <= 1235)
+                )
             )
             launcher = launcher or (
                 game == "nte_launcher"
@@ -590,9 +630,13 @@ class InputController:
                         current.client_size in ((1920, 1080), (3840, 2160))
                         and current.window_mode == "fullscreen_like"
                         and (
-                            action in ("escape", "focus", "reviewed_click", *FIELD_KEYS)
+                            pulsed
+                            or action in ("escape", "focus", "reviewed_click", *FIELD_KEYS)
                             or (game == "nte" and action == "nte_entry_focus")
-                            or (game == "genshin" and action == "genshin_entry_focus")
+                            or (
+                                game == "genshin"
+                                and action in ("genshin_entry_focus", "genshin_guide_focus")
+                            )
                             or (
                                 game == "wuthering"
                                 and action
@@ -637,6 +681,7 @@ class InputController:
         if warm is not None:
             if not (
                 (self._profile.game == "zzz" and action in _ZZZ_KEYS and action.startswith("zzz_"))
+                or pulsed
                 or (self._profile.game in FIELD_GAMES and action in FIELD_COMBAT)
             ):
                 raise LaunchError("ACTION_DENIED", "预热仅限固定战斗操作。")

@@ -12,9 +12,46 @@ def supply(port, kind):
     return values[0]
 
 
+def reconcile_gallery(port, state, report):
+    """Resume only the receipt and stock checks. Never submit another use."""
+    kind = state["refill_source"]
+    count, stock, before = (state[k] for k in ("quantity", "stock_before", "balance"))
+    require(
+        kind in ("RESERVE", "VIAL")
+        and state.get("pending") == "refill"
+        and all(type(n) is int for n in (count, stock, before))
+        and 0 < count <= stock
+        and 0 <= before < 200
+        and not state.get("spent"),
+        "REFILL_CONTEXT",
+    )
+    gain = count if kind == "RESERVE" else 60 * count
+    scene = port.s.observe(10, expected=("RESTORED", "GALLERY", "RESERVE", "VIAL"))
+    left = None
+    if scene == "RESTORED":
+        port.go("close_supply", (480, 476), "GALLERY")
+    elif scene in ("RESERVE", "VIAL"):
+        if scene == kind:
+            left, _ = supply(port, kind)
+            require(left == stock - count, "CHECK_DEBIT")
+        port.go("cancel_supply", (324, 461), "GALLERY")
+    else:
+        require(scene == "GALLERY", "CHECK_REFILL_BALANCE")
+    after = port.balance("GALLERY")
+    require(type(after) is int and after - before in (gain, gain + 1), "CHECK_REFILL_BALANCE")
+    if left is None:
+        port.go("sources", (874, 35), "RESERVE")
+        if kind == "VIAL":
+            port.go("choose_vial", (483, 225), "VIAL")
+        left, _ = supply(port, kind)
+        require(left == stock - count, "CHECK_DEBIT")
+        port.go("cancel_supply", (324, 461), "GALLERY")
+    report(pending=None, balance=after, stock_after=left, refill_reconciled=True)
+
+
 def refill(port, scene, needed, report):
     require(
-        scene in ("DOVE", "CLOCK", "COIN") and type(needed) is int and 0 < needed <= 200,
+        scene in ("DOVE", "CLOCK", "COIN", "GALLERY") and type(needed) is int and 0 < needed <= 200,
         "REFILL_CONTEXT",
     )
 
@@ -43,6 +80,8 @@ def refill(port, scene, needed, report):
             kind = "RESERVE"
             count = min(stock, missing)
             if amount != count:
+                # Slider spans total stock even when the initial selection
+                # is clipped to the missing capacity.
                 x = round(351 + 372 * (count - 1) / max(1, stock - 1))
                 step("adjust", (max(351, min(723, x)), 390), kind)
                 left, amount = supply(port, kind)

@@ -3,13 +3,13 @@
 import argparse
 import hashlib
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from dataset_paths import DATASET
 from apps.field_policy import GAMES
 from apps.field_routine import NotSent, Review, Routine
+from dataset_paths import DATASET
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS = (
@@ -17,6 +17,7 @@ SCENARIOS = (
     "no_echo",
     "waveplate_120",
     "waveplate_180",
+    "tacet_180",
     "no_points",
     "already_done",
     "bad_settlement",
@@ -55,7 +56,10 @@ def scenario(game, name):
 
     if (
         name not in SCENARIOS
-        or (name in ("no_echo", "waveplate_120", "waveplate_180") and game != "wuthering")
+        or (
+            name in ("no_echo", "waveplate_120", "waveplate_180", "tacet_180")
+            and game != "wuthering"
+        )
         or (name == "no_points" and game != "genshin")
     ):
         raise ValueError("unsupported scenario for game")
@@ -76,9 +80,15 @@ def scenario(game, name):
         view("open_signin", "signin", signin="claimable")
         view("claim_signin", "signin", signin="claimed")
         view("return_world", "world")
-    if name in ("waveplate_120", "waveplate_180"):
+    if name in ("waveplate_120", "waveplate_180", "tacet_180"):
         # Explicit fixture evidence, independent of the live choice function.
-        goal, payments = (120, (80, 40)) if name == "waveplate_120" else (180, (80, 80, 40))
+        goal, payments = {
+            "waveplate_120": (120, (80, 40)),
+            "waveplate_180": (180, (80, 80, 40)),
+            "tacet_180": (180, (120, 60)),
+        }[name]
+        if name == "tacet_180":
+            ctx.update(prefer_echo=True, available={policy.DEFAULT: 40, policy.FARM: 60})
         ctx.update(budget=sum(payments), double_claim=True)
         initial, one, *_, activity, tiers = data["observations"]
         data["observations"] = [dict(initial, balance=240, waveplate_task_remaining=goal)]
@@ -101,6 +111,8 @@ def scenario(game, name):
         ack = s.pop("ack", "open_daily")
         if game == "wuthering":
             s.setdefault("task_ready", False)
+            if name == "tacet_180" and ack == "challenge":
+                s.update(stage=policy.FARM, echo_obtained=True)
         if game == "genshin":
             s["long_term_points"] = 0 if name == "no_points" else None
         elif name == "no_echo":
@@ -129,7 +141,7 @@ def scenario(game, name):
                 balance_after=s["balance"],
             )
             if game == "wuthering":
-                rows[-1]["multiplier"] = rows[-1]["cost"] // 40
+                rows[-1]["multiplier"] = rows[-1]["cost"] // (60 if name == "tacet_180" else 40)
         previous = s["balance"]
     if name != "missing_pass":
         if name == "pass_task":
@@ -150,7 +162,7 @@ def simulate(game, name="normal"):
 
 
 def game_day(offset, now=None):
-    local = (now or datetime.now(timezone.utc)).astimezone(timezone(timedelta(hours=offset)))
+    local = (now or datetime.now(UTC)).astimezone(timezone(timedelta(hours=offset)))
     return (local - timedelta(hours=4)).date().isoformat()
 
 
@@ -158,6 +170,7 @@ class Journal:
     """Atomic per-account checkpoints. Never continue past an unresolved input."""
 
     def __init__(self, root, game, account):
+        self.game, self.account = game, account
         path = root / game / hashlib.sha256(account.encode()).hexdigest()[:24]
         path.mkdir(parents=True, exist_ok=True)
         self.file = path / "daily.json"
@@ -167,8 +180,15 @@ class Journal:
     def prepare(self, day, limit):
         spent = 0
         history = []
-        for r in self.log.values():
+        for run_id, r in self.log.items():
             if r.get("pending") or r.get("stop") == "running":
+                if self.game == "wuthering" and r.get("account") == self.account:
+                    from apps.wuthering.revive import prior_unpaid_defeat
+
+                    if prior_unpaid_defeat(r, run_id, day, DATASET / self.game / "daily"):
+                        # Old evidence stays immutable. Never reuse this failed
+                        # challenge as a successful plan or a current-day debit.
+                        continue
                 raise Review("previous_action_needs_review")
             if r["day"] == day:
                 spent += r["spent"]
@@ -266,6 +286,7 @@ def live(
     provider=None,
 ):
     from contextlib import nullcontext
+
     from apps.field_live import LivePort
     from ext_intf.windows import launch_lock
 
@@ -281,7 +302,18 @@ def live(
     with launch_lock(game):
         guard()
         journal = Journal(ROOT / "state" / "field", game, args.account)
+        if getattr(args, "resume_commission", False):
+            from apps.genshin import live_daily
+
+            if game != "genshin" or not live_daily.enabled(getattr(args, "advisor", None)):
+                raise Review("missing_commission_session")
+            return live_daily.run(args, journal, 0, guard, progress, ready)
         budget, history = journal.prepare(day, args.budget)
+        if game == "genshin" and not getattr(args, "demo_default", False):
+            from apps.genshin import live_daily
+
+            if live_daily.enabled(getattr(args, "advisor", None)):
+                return live_daily.run(args, journal, budget, guard, progress, ready)
         if (
             game == "genshin"
             and ready is None
@@ -320,7 +352,7 @@ def live(
             "account": args.account,
             "version": p.VERSION,
             "budget": budget,
-            "available": {p.DEFAULT: 40},
+            "available": p.live_routes() if game == "wuthering" else {p.DEFAULT: 40},
             "target": {},
         }
         startup = nullcontext()
@@ -339,7 +371,7 @@ def live(
                 startup = planning.starting()
         ctx.update(progress_guard=journal.progress_guard(day))
         if game == "wuthering":
-            ctx.update(double_claim=True, prefer_echo=True)
+            ctx.update(double_claim=not getattr(args, "single_rewards", False), prefer_echo=True)
         if proposal:
             ctx["target"] = proposal["snapshot"]
         folder = DATASET / game / "daily" / journal.run_id
@@ -376,6 +408,8 @@ def live(
                     events=[],
                     node="login",
                 )
+                if game == "wuthering":
+                    startup_report["launch_owner"] = list(port.owner)
 
                 def startup_changed():
                     port.supervisor.archive(startup_report)
@@ -412,6 +446,15 @@ def live(
             planning=planning,
             farm=farm,
         )
+        if game == "wuthering" and getattr(port, "owner", None):
+            if planning:
+                planning.prior_runs = tuple(journal.log.values())
+            routine.report["launch_owner"] = list(port.owner)
+            if getattr(port, "resume_daily", None):
+                routine.report["resumed_from"], routine.report["signin"] = port.resume_daily
+                if getattr(port, "resume_radio", None):
+                    routine.report.update(daily=True, activity=port.resume_radio, node="B1.pass")
+                    port.supervisor.context.update(phase="B1.pass", intent="inspect_radio")
         port.supervisor.on_change = routine.checkpoint
         return routine.run(port)
 
@@ -477,6 +520,12 @@ def main(argv=None):
         or args.require_points
     ):
         cli.error("实机参数只适用于 --execute")
+        ok = report["evidence"]["stop"] == "verified_segments" and all(
+            report[k]["daily"]
+            and report[k]["spent"] == 0
+            and report[k]["stop"] == "missing_evidence_open_pass"
+            for k in ("daily", "after_daily")
+        )
     else:
         try:
             report = simulate(args.game, args.scenario or "normal")

@@ -155,6 +155,7 @@ class LivePort:
         scope=None,
         navigation=False,
         progress=None,
+        controller=None,
     ):
         from visual_processing.demonstration import Trace
 
@@ -170,7 +171,16 @@ class LivePort:
         )
         try:
             return self._read_menu(
-                cam, trace, context, receipt, before, expected, scope, navigation, progress
+                cam,
+                trace,
+                context,
+                receipt,
+                before,
+                expected,
+                scope,
+                navigation,
+                progress,
+                controller,
             )
         except Exception as exc:
             self.menu_failure = context.copy()
@@ -186,13 +196,26 @@ class LivePort:
             raise
 
     def _read_menu(
-        self, cam, trace, context, receipt, before, expected, scope, navigation, progress
+        self,
+        cam,
+        trace,
+        context,
+        receipt,
+        before,
+        expected,
+        scope,
+        navigation,
+        progress,
+        controller=None,
     ):
+        from apps.local_recovery import PairTail
         from apps.recovery import Supervisor
         from ext_intf.feedback import validate_after
 
         if progress:
             progress.segment(trace, "DAILY")
+
+        tail = PairTail(1_000_000_000)
         until = time.monotonic() + 12
         uncertain_pairs = 0
         owner = vars(self).get("supervisor") or Supervisor(
@@ -206,6 +229,7 @@ class LivePort:
             gate = PairGate("genshin")
             phase = owner.context.get("phase", "daily.DAILY")
         window = owner.window(phase)
+        window.enable(controller, trace=trace)
         context["phase"] = phase
         if self.game == "wuthering":
             context["node"] = phase
@@ -245,7 +269,20 @@ class LivePort:
             )
 
         while True:
-            if time.monotonic() >= until:
+            if time.monotonic() >= until and not (
+                previous
+                and expected
+                and not scope
+                and not window.attempted
+                and tail.allow(
+                    previous[0],
+                    previous[1],
+                    (expected,),
+                    now_ns=time.perf_counter_ns(),
+                    receipt=receipt,
+                    trace=trace,
+                )
+            ):
                 if not window.attempted and escalate("timeout"):
                     until = time.monotonic() + window.duration
                     previous = None
@@ -253,7 +290,7 @@ class LivePort:
                 break
             frame = cam.read()
             self._check(frame)
-            if not window.fresh(frame):
+            if not window.admit(frame):
                 continue
             if receipt:
                 validate_after(receipt, before, frame)
@@ -372,6 +409,12 @@ class LivePort:
                         context.update(node=gate.locator.current, status=status)
                         trace.append("node", **context)
                         if status in ("external_review", "blocked", "stop"):
+                            if status != "stop" and not window.attempted and escalate("timeout"):
+                                gate.previous = gate.signature = gate.started = None
+                                gate.locator.resume_observation()
+                                previous = None
+                                until = time.monotonic() + window.duration
+                                continue
                             raise Review("unverified_genshin_page")
                         if status != "verified":
                             previous = None
@@ -401,6 +444,15 @@ class LivePort:
                             label,
                             scope,
                         )
+                    # The old track can remain visible while the tasks tab is loading.
+                    if (
+                        scope == "radio"
+                        and expected
+                        and expected.startswith(("wu_radio_", "radio_tasks"))
+                        and (facts or {}).get("label") == "radio_track"
+                    ):
+                        previous = None
+                        continue
                     if not facts or (
                         expected
                         and not echo_found
@@ -408,7 +460,11 @@ class LivePort:
                         and not (scope == "tier_popup" and facts.get("label") == "tier_popup")
                         and not (
                             scope == "radio"
-                            and (facts.get("pass_max") is True or facts.get("pass_off_air") is True)
+                            and (
+                                facts.get("label") in ("radio_track", "radio_tasks")
+                                or facts.get("pass_max") is True
+                                or facts.get("pass_off_air") is True
+                            )
                         )
                     ):
                         previous = None
@@ -420,7 +476,18 @@ class LivePort:
                             continue
                         facts["defeated"] = count
                     if facts["scene"] != "unknown":
-                        if not window.agrees(facts["scene"]):
+                        decision = window.gate.result or {}
+                        observed = facts.get("label") if scope == "radio" else label
+                        agreed_page = (
+                            observed
+                            and (
+                                window.gate.reading_receipt
+                                or decision.get("choice")
+                                in ("rejoin", "rescan", "dismiss_blank", "control")
+                            )
+                            and window.agrees(observed)
+                        )
+                        if not agreed_page and not window.agrees(facts["scene"]):
                             window.unresolved()
                             raise Review("external_review_disagreement")
                         # Re-observe ambiguous counters, never retry the input.
@@ -437,6 +504,46 @@ class LivePort:
                             action = planned_action(
                                 self.game, facts, self.assume_points, farm=self.farm
                             )
+                            repair = vars(self).get("daily_repair")
+                            if repair and (
+                                receipt
+                                or scope
+                                or action != "inspect_activity"
+                                or phase != "B1.daily"
+                            ):
+                                vars(self).pop("daily_repair", None)
+                                repair = None
+                            if repair and self.game == "wuthering":
+                                if a.captured_ns <= repair.after_ns:
+                                    previous = None
+                                    continue
+                                fixed = repair.pair(a, frame, facts, self.steps.pages)
+                                trace.append(
+                                    "temporary_recheck",
+                                    ref=repair.ref,
+                                    passed=bool(fixed),
+                                    **context,
+                                )
+                                if fixed:
+                                    facts = fixed
+                                    action = planned_action(self.game, facts, self.assume_points)
+                                if not fixed:
+                                    vars(self).pop("daily_repair", None)
+                            if (
+                                self.game == "wuthering"
+                                and action == "challenge"
+                                and facts.get("claimed_tiers") is None
+                                and uncertain_pairs < 2
+                            ):
+                                uncertain_pairs += 1
+                                trace.append(
+                                    "recheck",
+                                    reason="unknown_tiers",
+                                    attempt=uncertain_pairs,
+                                    **context,
+                                )
+                                previous = None
+                                continue
                             if action in (
                                 "inspect_activity",
                                 "inspect_commissions",
@@ -467,10 +574,33 @@ class LivePort:
                                         until = time.monotonic() + window.duration
                                         previous = None
                                         continue
+                                    if (
+                                        self.game == "wuthering"
+                                        and phase == "B1.daily"
+                                        and not scope
+                                        and not receipt
+                                        and action == "inspect_activity"
+                                        and window.attempted
+                                        and not window.gate.reading_receipt
+                                    ):
+                                        from apps.wuthering.temporary import attempt
+
+                                        if attempt(self, owner, decision, a, frame, facts, trace):
+                                            self.guard()
+                                            previous = None
+                                            until = time.monotonic() + 12
+                                            continue
                                     window.unresolved()
                                     raise Review("unverified_activity")
                         owner.record(phase, facts["scene"].upper())
-                        owner.confirm(frame, facts["scene"].upper(), phase)
+                        owner.confirm(
+                            frame,
+                            facts["scene"].upper(),
+                            phase,
+                            verified_label=label
+                            if agreed_page and window.gate.adaptation
+                            else None,
+                        )
                         trace.append("observation", facts=facts, **context)
                         emit(
                             "field",
@@ -487,12 +617,28 @@ class LivePort:
     def start(self, *, progress=None):
         from ext_intf import FrameCapture
 
+        if self.game == "wuthering" and vars(self).pop("resume_balance", False):
+            from apps.field_single import read_balance
+
+            self.guard()
+            read_balance(
+                self.profile,
+                self.owner,
+                self.model,
+                self.path("return-balance"),
+                supervisor=self.supervisor,
+                from_guide=True,
+            )
         with FrameCapture(
             self.profile,
             reference_1080=True,
             shared=getattr(self, "advisor", None) is not None,
             fps=3 if self.game == "genshin" else 4,
         ) as cam:
+            if self.game == "wuthering" and vars(self).pop("resume_events", False):
+                return self._observe(cam, scope="events", navigation=True, progress=progress)[0]
+            if self.game == "wuthering" and vars(self).pop("resume_radio", False):
+                return self._observe(cam, scope="radio", expected="radio_tasks", navigation=True)[0]
             return self._observe(cam, progress=progress)[0]
 
     def training_target(self, last):
@@ -512,10 +658,20 @@ class LivePort:
             ) as cam,
             InputController(self.profile, allow_elevation=True) as ctrl,
         ):
+            track = last.get("label") == "radio_track"
             view, frame, trace = self._observe(
-                cam, scope="radio" if last.get("pass_max") or last.get("pass_off_air") else None
+                cam,
+                scope="radio"
+                if track or last.get("pass_max") or last.get("pass_off_air")
+                else None,
             )
-            if view != last:
+            if (not track and view != last) or (
+                track
+                and any(
+                    view.get(k) != last.get(k)
+                    for k in ("scene", "label", "pass_level", "pass_xp", "collect_all")
+                )
+            ):
                 raise Review("pass_changed_before_refresh")
             self._check(frame)
             receipt = trace.send(ctrl, Command.for_frame(frame, "escape"), "leave_pass")
@@ -538,6 +694,24 @@ class LivePort:
         )
         self._check(final)
         return self.model.target(final.pixels)
+
+    def inspect_farm(self):
+        """Read the target from the same two guide frames as the waveplate count."""
+        from apps.field_single import read_balance
+
+        self.guard()
+        target = []
+        balance = read_balance(
+            self.profile,
+            self.owner,
+            self.model,
+            self.path("balance"),
+            supervisor=vars(self).get("supervisor"),
+            on_training=target.append,
+            inspect_tacet=True,
+        )
+        self.tacet_rows = (target[0] or {}).get("guide_rows", [])
+        return balance, target[0]
 
     def balance(self):
         from apps.field_single import read_balance
@@ -569,18 +743,27 @@ class LivePort:
             from apps.wuthering import menus
 
             if vars(self).get("supervisor"):
+                from apps.wuthering.strategy import tacet_name
+
                 phase = (
                     "B1.events"
                     if "signin" in action
                     else "B1.pass"
                     if "pass" in action
+                    else "B5"
+                    if action == "challenge" and tacet_name(plan.stage)
                     else "B6.domain"
                     if action == "challenge"
                     else "B1.daily"
                 )
                 self.supervisor.context.update(phase=phase, intent=action)
                 self.supervisor.record(phase, before.get("scene"), action)
-            if action == "open_signin" and before.get("label") in (None, "wu_world"):
+            if action == "open_signin" and before.get("label") in (
+                None,
+                "wu_world",
+                "events_unknown",
+                "wu_events",
+            ):
                 return menus.check_events(self, before)
             if action == "free_clear":
                 return menus.free_clear(self, before)
@@ -596,6 +779,13 @@ class LivePort:
                 return {"ack": action, "view": view}
             if before.get("label") == "wu_tasks" and action in ("claim_activity", "claim_tiers"):
                 return menus.dynamic_claim(self, action, before)
+            if (
+                action in ("claim_battle_pass", "claim_pass_rewards")
+                and before.get("label") == "radio_tasks"
+            ):
+                from apps.wuthering.radio import collect
+
+                return collect(self, before)
             if (
                 action == "open_pass"
                 and not before.get("label")
@@ -622,15 +812,46 @@ class LivePort:
         if action == "challenge":
             from apps.field_single import run_one
 
-            if (plan.stage, plan.cost) != (self.agent_stage, 40):
+            from apps.wuthering.strategy import live_routes
+
+            available = dict(live_routes()) if self.game == "wuthering" else {self.agent_stage: 40}
+            direct = {}
+            if self.game == "wuthering":
+                from apps.wuthering import strategy as wu
+
+                rows = vars(self).get("tacet_rows", ())
+                if rows and wu.tacet_name(plan.stage):
+                    if (
+                        available.get(wu.FARM) != wu.stage_unit(plan.stage)
+                        or wu.resolve_tacet(plan.stage, rows)[1] != "direct"
+                    ):
+                        raise NotSent("unverified_tacet_entry")
+                    available[plan.stage] = wu.stage_unit(plan.stage)
+                    direct["tacet_rows"] = rows
+            if plan.stage not in available or available[plan.stage] != plan.cost:
                 raise NotSent("needs_calibration")
-            check = self.start(progress=progress) if progress else self.start()
-            if (
-                check != before
-                or planned_action(self.game, check, self.assume_points, farm=self.farm)
-                != "challenge"
-            ):
-                raise NotSent("daily_changed")
+            previous = getattr(plan, "previous_multiplier", None)
+            if previous is not None:
+                ticket = vars(self).pop("_repeat", None)
+                if (
+                    self.game != "wuthering"
+                    or not progress
+                    or not ticket
+                    or ticket[:4] != (self.owner, plan.stage, balance, previous)
+                ):
+                    raise Review("missing_rechallenge_evidence")
+                direct.update(rejoin=ticket[4], previous_multiplier=previous)
+            else:
+                check = self.start(progress=progress) if progress else self.start()
+                if (
+                    check != before
+                    or planned_action(self.game, check, self.assume_points, farm=self.farm)
+                    != "challenge"
+                ):
+                    raise NotSent("daily_changed")
+                vars(self).pop("daily_repair", None)
+            if self.game == "wuthering" and progress and getattr(plan, "budget", None) is not None:
+                direct["repeat_budget"] = plan.budget
             self.guard()
             result = run_one(
                 self.profile,
@@ -642,11 +863,23 @@ class LivePort:
                 cost=plan.cost,
                 multiplier=plan.multiplier,
                 guard=self.guard,
-                task_remaining=check.get("waveplate_task_remaining"),
+                task_remaining=plan.remaining
+                if previous
+                else before.get("waveplate_task_remaining"),
                 read_task=self.start if self.game == "wuthering" else None,
                 supervisor=vars(self).get("supervisor"),
                 progress=progress,
+                **direct,
             )
+            if result.get("at_settlement"):
+                self._repeat = (
+                    self.owner,
+                    plan.stage,
+                    result["balance_after"],
+                    plan.multiplier,
+                    result.pop("repeat_combo"),
+                )
+                return dict(**result, ack=action)
             if self.game == "wuthering" and vars(self).get("supervisor"):
                 self.supervisor.context.update(phase="B1.daily", intent="verify_after_payment")
             # Persist a reconciled payment even if the daily tab is still animating.
@@ -677,7 +910,7 @@ class LivePort:
             ) as cam,
             InputController(self.profile, allow_elevation=True) as ctrl,
         ):
-            view, f, trace = self._observe(cam, expected=keys[0])
+            view, f, trace = self._observe(cam, expected=keys[0], controller=ctrl)
             if view != before:
                 raise NotSent("menu_changed")
             for expected, move in zip(keys[1:], moves):
@@ -695,9 +928,13 @@ class LivePort:
                         else None
                     )
                     view, f, trace = self._observe(
-                        cam, receipt, f, expected, scope=scope, navigation=True
+                        cam, receipt, f, expected, controller=ctrl, scope=scope, navigation=True
                     )
-                    if view.get("pass_max") is True or view.get("pass_off_air") is True:
+                    if (
+                        view.get("pass_max") is True
+                        or view.get("pass_off_air") is True
+                        or view.get("label") == "radio_tasks"
+                    ):
                         break
                 elif (
                     self.game == "wuthering"
@@ -707,11 +944,15 @@ class LivePort:
                 ):
                     # Reward contents vary. Only clear a confirmed reward overlay
                     # after a tier receipt. Still require the target checkmarks.
-                    view, f, trace = self._observe(cam, receipt, f, expected, scope="tier_popup")
+                    view, f, trace = self._observe(
+                        cam, receipt, f, expected, controller=ctrl, scope="tier_popup"
+                    )
                 elif self.game == "wuthering" and action == "scan_tasks":
                     # Scrolling only changes the visible rows. A reviewer may
                     # request a new pair without authorizing an inventory use.
-                    view, f, trace = self._observe(cam, receipt, f, expected, navigation=True)
+                    view, f, trace = self._observe(
+                        cam, receipt, f, expected, controller=ctrl, navigation=True
+                    )
                     if view.get("label") == "echo_gap":
                         break
                 else:
@@ -722,6 +963,6 @@ class LivePort:
                         "open_daily",
                     )
                     view, f, trace = self._observe(
-                        cam, receipt, f, expected, navigation=safe_navigation
+                        cam, receipt, f, expected, controller=ctrl, navigation=safe_navigation
                     )
             return {"ack": action, "view": view}

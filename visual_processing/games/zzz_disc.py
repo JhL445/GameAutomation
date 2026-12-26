@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from visual_processing import Region, WindowsOCR
 
-from .field import Templates
+from .field import SampleTemplates as Templates
 
 # 960 x 540 template coordinates. Confirm separate controls, not the backdrop.
 SCREENS = {
@@ -77,6 +77,18 @@ def power(image, page, ocr, *, readback=None):
     if image.shape[:2] != (1080, 1920) or page not in METERS:
         return None
     x, y, r, b = METERS[page]
+    # A single red digit centres the counter and shifts the blue battery
+    # into the left edge. Trim only across a dark gutter, never a digit.
+    edge = image[y:b, x - 36 : x + 38, :3].astype("int16")
+    low = (
+        page in ("RESULT", "STAGE")
+        and (edge[:, :36, 0] - edge[:, :36, 2] > 65).sum() >= 40
+        and edge[:, 44:51, 2].max() < 110
+        and ((edge[:, 51:, 2] > 160) & (edge[:, 51:, 1] < 85)).sum() >= 40
+        and not ((edge[:, 36:44, 2] > 160) & (edge[:, 36:44, 1] < 85)).any()
+    )
+    if low:
+        x += 12
     # The energy icon shifts right when the balance is only two digits.
     # Narrow the aperture only on the blue icon plus a clear gap, never
     # truncate a third digit. A shifted reading cannot authorize payment.
@@ -121,6 +133,8 @@ def power(image, page, ocr, *, readback=None):
             readings.append(value)
         readings = [v for v in readings if v is not None]
     if readings[0] is None or len(set(readings)) != 1:
+        return None
+    if low and readings[0] >= 10:
         return None
     if red and readings[0] >= 60:
         return None

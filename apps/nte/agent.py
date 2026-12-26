@@ -15,7 +15,7 @@ class Login:
     entered: bool = False
     entry_retry: bool = False
 
-    def decide(self, scene, *, owned, pending=False, seconds=0):
+    def decide(self, scene, *, owned, pending=False, seconds=0, entry_confirmed=False):
         if scene == "RECONNECT" and seconds >= 60:
             if not owned or pending or self.restarts >= 3:
                 return "review"
@@ -26,7 +26,7 @@ class Login:
             if not self.entered:
                 self.entered = True
                 return "enter"
-            if seconds >= 35 and not self.entry_retry:
+            if (entry_confirmed or seconds >= 35) and not self.entry_retry:
                 self.entry_retry = True
                 return "enter"
         return "wait"
@@ -224,7 +224,8 @@ class Routine:
                 self.port.review_trial(scene, after, sum(costs[batch:]))
             if book == "CLOCK":
                 self.advance("new_items")
-                self.port.process_drops(self.plan, str(batch))
+                checked = self.port.process_drops(self.plan, str(batch))
+                self.report(screening=checked)
             self.advance(
                 "next_batch" if batch < len(costs) else "checked" if book == "CLOCK" else "settled"
             )

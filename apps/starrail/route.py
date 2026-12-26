@@ -284,6 +284,35 @@ class DailyRoute(Task):
             or "uncertain_milestone" in obs.issues
         ):
             return self.stop("活跃度或奖励状态不明")
+        if (
+            self.snapshot.get("login_claim_readback")
+            and activity == 0
+            and not self.pending
+            and any(
+                t.get("button") == "领取"
+                and t.get("title") == "登录游戏"
+                and t.get("reward_activity") == 100
+                and t.get("progress") == {"current": 1, "target": 1}
+                for t in f.get("tasks", [])
+            )
+        ):
+            self.snapshot.pop("login_claim_readback")
+            self.event("LOGIN_CLAIM_AVAILABLE", "新实训页仍有免费登录奖励，按当前按钮领取")
+        if proof := self.snapshot.get("login_claim_readback"):
+            if (
+                activity != 100
+                or proof.get("expected") != activity
+                or self.pending
+                or any(
+                    t.get("button") == "领取" and t.get("title") == "登录游戏"
+                    for t in f.get("tasks", [])
+                )
+                or f.get("milestones_claimed", []) + f.get("milestones_claimable", []) != [100]
+            ):
+                return self.stop("上次登录任务已点击，未核实 100 活跃，禁止重发")
+            self.snapshot["claims"].append(["task", activity])
+            self.snapshot["verified_login_claim"] = self.snapshot.pop("login_claim_readback")
+            self.event("LOGIN_CLAIM_VERIFIED", "新实训页已核实上次登录任务的 100 活跃")
         if self.pending:
             kind, value = self.pending
             if (kind == "task" and activity != value) or (
@@ -536,31 +565,9 @@ class DailyRoute(Task):
         return self._key(obs, "to_guide", "CLOSE_HONOR")
 
     def _travel_log(self, obs):
-        """Optional after the core rewards. A calibrated menu verifier owns any claim."""
-        report = self.snapshot["rewards"]
-        if obs.scene in ("PHONE", "WORLD"):
-            # The menu verifier can return directly to the world after a receipt.
-            if report.get("signin") not in ("claimed", "absent"):
-                return self.stop("活动页未核实，不能假定已签到")
-            self.phase = "to_guide"
-            return self._step(obs)
-        if obs.scene != "TRAVEL_LOG" or obs.issues or report.get("pending"):
-            return self.stop("旅情事记或签到回执不明确")
-        detail = obs.facts.get("activity") == "巡星之礼"
-        if (
-            self.phase == "events"
-            and not detail
-            and obs.facts.get("gift_listed")
-            and sum(e["id"] == "gift_event" and e.get("label") == "巡星之礼" for e in obs.elements)
-            == 1
-        ):
-            return self._click(obs, "event_detail", "OPEN_GIFT_EVENT", "gift_event")
-        reason = "已进入巡星之礼，未校准签到状态" if detail else "未核实完整活动列表"
-        report.update(
-            signin="unverified", signin_evidence="gift_detail" if detail else "travel_log"
-        )
-        incidents.record(self, obs, "signin", "no_verified_slot", reason=reason, unresolved=True)
-        return self._key(obs, "to_guide", "CLOSE_EVENTS")
+        from .signin import step
+
+        return step(self, obs)
 
     def _build(self, obs):
         f = obs.facts
@@ -1047,9 +1054,9 @@ class DailyRoute(Task):
             return None
         if obs.facts.get("resource_retry") is True:
             return "resource_retries" if not obs.facts.get("error_code") else None
-        if obs.facts.get("error_code") == "1001_0":
-            return "login_retries"
-        return None
+        # VP already verified the login-network message and unique button.
+        # Numeric codes are diagnostic only and may be missing or change.
+        return "login_retries" if len(obs.elements) == 1 else None
 
     def local_network_action(self, obs):
         if obs.scene == "LOGIN_NETWORK_ERROR":
@@ -1138,14 +1145,19 @@ class DailyRoute(Task):
                 return self.stop("登录或下载重试计数异常")
             if attempts == LOGIN_RETRY_LIMIT:
                 if login and self.build_first:
-                    return Step("NETWORK_FAILURE", reason="登录异常 1001_0 确认三次后仍未恢复")
+                    return Step("NETWORK_FAILURE", reason="登录网络异常确认三次后仍未恢复")
                 return self.stop("登录或下载重试已达上限，保留错误现场")
             self.snapshot[field] = attempts + 1
             if login:
-                self.snapshot["network_retry"] = "1001_0"
+                self.snapshot["network_retry"] = obs.facts.get("error_code", "login_network")
+            detail = (
+                ("登录异常 " + str(obs.facts.get("error_code") or "")).rstrip()
+                if login
+                else "资源下载失败"
+            )
             self.event(
                 "LOGIN_RETRY" if login else "RESOURCE_RETRY",
-                f"{'登录异常 1001_0' if login else '资源下载失败'}，确认重试 {attempts + 1}/{LOGIN_RETRY_LIMIT}",
+                f"{detail}，确认重试 {attempts + 1}/{LOGIN_RETRY_LIMIT}",
             )
             return self._click(obs, "entry", "ACK_NETWORK", "network_ack")
         if self.phase in ("entry", "world") and obs.scene == "TRAIN_SUPPLY":
@@ -1268,34 +1280,40 @@ class DailyRoute(Task):
             return self._key(obs, "daily", "CLOSE_CHARACTER")
         if self.phase in ("select_stage", "echo_list"):
             return self._select_stage(obs)
-        if self.phase in ("events", "event_detail"):
+        if self.phase in ("events", "event_detail", "signin_result", "signin_return"):
             return self._travel_log(obs)
         if self.phase in ("to_guide", "to_stage"):
             if self.snapshot.get("rewards", {}).get("pending"):
                 return self.stop("奖励回执未决，禁止继续导航")
             phase = "build" if self.phase == "to_guide" else "select_stage"
+            report = self.snapshot.get("rewards", {})
+            check_event = (
+                self.phase == "to_guide"
+                and self.closing_build
+                and self.snapshot.get("core_verified")
+                and report.get("signin") in ("unverified", "unchecked")
+                and not report.get("pending")
+                and not self.snapshot.get("pending_battle")
+                and not self.pending
+                and not report.get("signin_evidence")
+            )
             if obs.scene == "PHONE":
-                report = self.snapshot.get("rewards", {})
                 if (
-                    self.phase == "to_guide"
-                    and self.closing_build
-                    and self.snapshot.get("core_verified")
-                    and report.get("signin") == "unverified"
-                    and not report.get("pending")
-                    and not self.snapshot.get("pending_battle")
-                    and not self.pending
-                    and "needs_calibration_open_signin" in report.get("review", [])
-                    and not report.get("signin_evidence")
+                    check_event
                     and sum(
                         e.get("id") == "events" and e.get("label") == "旅情事记"
                         for e in obs.elements
                     )
                     == 1
                 ):
+                    report["signin"] = "unverified"
                     report["signin_evidence"] = "phone_entry"
                     return self._click(obs, "events", "OPEN_EVENTS", "events")
                 return self._click(obs, phase, "OPEN_GUIDE", "guide")
             if obs.scene == "WORLD":
+                if check_event and not report.get("phone_requested"):
+                    report["phone_requested"] = True
+                    return self._key(obs, "to_guide", "OPEN_PHONE")
                 return self._key(obs, phase, "OPEN_GUIDE", "f4")
         if self.phase in ("build", "build_tab", "panel", "panel_back", "equip", "return_build"):
             step = self._build(obs)
@@ -1307,7 +1325,10 @@ class DailyRoute(Task):
                 and not self.snapshot.get("pending_battle")
                 and not self.snapshot.get("rewards", {}).get("pending")
                 and obs.scene in ("BUILD_PLAN", "CHARACTER", "EQUIPPED_RELIC")
-                and any(i.startswith("incomplete_") for i in obs.issues)
+                and any(
+                    i.startswith("incomplete_") or i == "inconsistent_character_name"
+                    for i in obs.issues
+                )
             ):
                 # Closing is read-only. Keep the diagnostic, not a new timestamp
                 # or a partial replacement for the last verified build.

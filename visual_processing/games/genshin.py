@@ -57,14 +57,38 @@ class Genshin(Templates):
         # controls must still agree independently before opening the guide.
         (left, avatar), (right, icons) = self.templates["WORLD"]
         region = patch(image, right)
-        return cv2.matchTemplate(patch(image, left), avatar, cv2.TM_CCOEFF_NORMED)[
-            0, 0
-        ] >= 0.90 and all(
+        face = patch(image, left)
+        portrait = cv2.matchTemplate(face, avatar, cv2.TM_CCOEFF_NORMED)[0, 0]
+        if not portrait >= 0.85:
+            return False
+        if portrait >= 0.90 and all(
             cv2.matchTemplate(region[:, x : x + 48], icons[:, x : x + 48], cv2.TM_CCOEFF_NORMED)[
                 0, 0
             ]
             >= 0.81
             for x in (100, 150, 200, 250)
+        ):
+            return True
+        # 7.3 notification dots and the FPS overlay can obscure the top edge.
+        # Require a bright Paimon portrait and independent icon interiors.
+        if (face.min(axis=2) >= 228).mean() < 0.05:
+            return False
+
+        def inner_score(x):
+            def core(a):
+                return cv2.cvtColor(a[14:51, x : x + 37], cv2.COLOR_BGR2GRAY)
+
+            return cv2.matchTemplate(core(region), core(icons), cv2.TM_CCOEFF_NORMED)[0, 0]
+
+        if portrait < 0.90:
+            # A bright sky weakens the portrait correlation. Compensate with
+            # the portrait silhouette and *all* five independent HUD icons.
+            return 0.38 <= (face.min(axis=2) >= 228).mean() <= 0.62 and all(
+                inner_score(x) >= 0.88 for x in (105, 158, 210, 260, 315)
+            )
+        return (
+            inner_score(260) >= 0.91
+            and sum(inner_score(x) >= 0.80 for x in (105, 158, 210, 315)) >= 2
         )
 
     def __init__(self, root=None):
@@ -161,7 +185,16 @@ class Genshin(Templates):
 
     def slot(self, im):
         active = [i for i in range(1, 5) if self.match(im, i, 0.77)]
-        return active[0] if len(active) == 1 else None
+        if len(active) == 1:
+            return active[0]
+        if active or im.shape[:2] != (1080, 1920):
+            return None
+        # The Steel roster has a different third portrait. On the battle HUD
+        # the active number key alone loses its white background.
+        keys = [im[y - 9 : y + 9, 1860:1884, :3].min(2).mean() for y in (276, 366, 458, 549)]
+        first, second = sorted(keys)[:2]
+        if 55 < first < 198 and second > 204 and second - first >= 26:
+            return keys.index(first) + 1
 
     def after_clear(self, im):
         import cv2

@@ -60,6 +60,22 @@ FIELDS = dict.fromkeys(
 )
 
 
+def free_receipt(image):
+    """Only a centered obtained-items dialog, never the bottom claim or upgrade CTA."""
+    from .menu_ocr import for_image
+
+    lines = for_image(image)
+    if lines.line("reward.title", (850, 365, 1070, 475)) not in {"获得", "获得奖励", "获得物品"}:
+        return None
+    choices = list(lines.centered("reward.ack", (710, 645, 1210, 828), ("light", 182)))
+    if len(choices) != 1 or choices[0] not in {"确认", "领取"}:
+        return None
+    for key, item in lines.lines.items():
+        if key.startswith("reward.ack.") and item.get("text") == choices[0]:
+            return choices[0], tuple(map(int, item["box"]))
+    return None
+
+
 def fund(lines):
     """Rank and XP are separate from the neon claim button and paid upgrade."""
     level = lines.line(

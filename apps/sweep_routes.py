@@ -83,6 +83,8 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
     frame = name = None
     previous = receipt = before = None
     focused = False
+    focus_retries = 0
+    post_login_timeouts = 0
     until = time.monotonic() + timeout
     update_gate = None
     if game == "wuthering" and entry:
@@ -95,6 +97,8 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
     ):
         while True:
             check()
+            if entry and not entry.review.attempted:
+                entry.review.enable(ctrl, trace=entry.trace)
             if time.monotonic() >= until:
                 if entry and entry.recover(frame, name, "timeout"):
                     until = time.monotonic() + entry.review.duration
@@ -107,6 +111,40 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                 frame = cam.read()
             except LaunchError as exc:
                 if (
+                    exc.code == "DISPLAY_RECOVERING"
+                    and update_gate
+                    and receipt
+                    and post_login_timeouts
+                    and entry.sent == {"wuthering"}
+                ):
+                    # A timed-out capture starts DisplaySafety's cooldown. Keep
+                    # the login receipt, and wait for fresh, validated frames.
+                    previous = frame = name = None
+                    entry.run.clear()
+                    time.sleep(0.15)
+                    continue
+                if (
+                    exc.code == "FRAME_TIMEOUT"
+                    and update_gate
+                    and receipt
+                    and entry.sent == {"wuthering"}
+                    and receipt.state == "SENT"
+                    and post_login_timeouts < 4
+                ):
+                    # Shader loading can stop WGC after successful login.
+                    # Keep the receipt barrier, break any partial pair and
+                    # never use a pre-stall frame for recovery or a new click.
+                    post_login_timeouts += 1
+                    previous = frame = name = None
+                    entry.run.clear()
+                    if entry.trace:
+                        entry.trace.append(
+                            "login_capture_wait",
+                            count=post_login_timeouts,
+                            basis_frame_id=receipt.frame_id,
+                        )
+                    continue
+                if (
                     exc.code not in ("FRAME_TIMEOUT", "DISPLAY_RECOVERING", "WINDOW_MOVING")
                     or receipt
                 ):
@@ -115,6 +153,15 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                 continue
             if not frame.input_ready and not receipt:
                 previous = None
+                continue
+            if (
+                not frame.input_ready
+                and update_gate
+                and post_login_timeouts
+                and entry.sent == {"wuthering"}
+            ):
+                previous = frame = name = None
+                entry.run.clear()
                 continue
             w = frame.window
             if (
@@ -156,10 +203,30 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                         time.sleep(0.75)
                     continue
             name = identify(frame) if entry else identify(frame.pixels)
+            if update_gate and name in (
+                "PRACTICE_FIGHT",
+                "PRACTICE_DEFEAT",
+                "PRACTICE_REVIVE",
+                "PRACTICE_CHEST",
+                "UNCLAIMED",
+            ):
+                if not w.is_foreground or not entry.review.admit(frame):
+                    previous = None
+                    continue
+                entry.capture(frame, name)
+                if (
+                    previous
+                    and previous[0] == name
+                    and previous[1] + 1 == frame.frame_id
+                    and 0 < frame.captured_ns - previous[2] < 1_300_000_000
+                ):
+                    return name
+                previous = name, frame.frame_id, frame.captured_ns
+                continue
             if (
                 game == "genshin"
                 and entry
-                and entry.pending
+                and not name
                 and w.is_foreground
                 and "welkin_receipt" not in entry.sent
             ):
@@ -168,6 +235,8 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
 
                 if welkin_receipt(for_image(frame.pixels)):
                     name = "welkin_receipt"
+            if game == "genshin" and entry and hasattr(entry, "resolve"):
+                name = entry.resolve(frame, name)
             if entry and w.is_foreground:
                 if not entry.review.fresh(frame):
                     continue
@@ -198,7 +267,9 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                 if outcome == "wait":
                     continue
                 if outcome != "send":
-                    if outcome == "conflict" and entry.recover(frame, name, outcome):
+                    if (outcome == "conflict" or game == "genshin") and entry.recover(
+                        frame, name, outcome
+                    ):
                         until = time.monotonic() + entry.review.duration
                         continue
                     entry.review.unresolved()
@@ -218,12 +289,25 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                     ):
                         previous = name, frame.frame_id, frame.captured_ns
                         continue
-                    if game == "genshin":
+                try:
+                    if name == game and game == "genshin":
                         ctrl.activate_genshin_entry(frame)
-                    else:
+                    elif name == game and game == "wuthering":
                         ctrl.activate_wu_entry(frame)
-                else:
-                    ctrl.request_foreground(frame, via_helper=True)
+                    else:
+                        ctrl.request_foreground(frame, via_helper=True)
+                except LaunchError as exc:
+                    if (
+                        exc.code != "NOT_FOREGROUND"
+                        or game not in ("genshin", "wuthering")
+                        or focus_retries >= 3
+                        or seen
+                    ):
+                        raise
+                    focus_retries += 1
+                    previous = None
+                    time.sleep(0.4)
+                    continue
                 focused = True
                 previous = None
                 continue
@@ -296,6 +380,25 @@ def login(port, check):
             label = asyncio.run(login_prompt(source, port.steps, vp))
             if label:
                 return label
+            if check_practice and not entry.pending and unclaimed(port.model, im):
+                return "UNCLAIMED"
+            if getattr(port, "practice", False) is True:
+                # A client restarted inside an instance can bypass the city.
+                # This route only admits observations, never an action.
+                from visual_processing.games.wuthering_menu import defeat, revive_prompt
+                from visual_processing.games.menu_ocr import for_image
+                from apps.wuthering.tacet import stranded_form
+
+                if unclaimed(port.model, im):
+                    return "PRACTICE_CHEST"
+                if stranded_form(port.model, im) or (
+                    port.model.arena(im) == "tacet" and port.model.read(im)[0] == "FIGHT"
+                ):
+                    return "PRACTICE_FIGHT"
+                if defeat(for_image(im)):
+                    return "PRACTICE_DEFEAT"
+                if revive_prompt(im):
+                    return "PRACTICE_REVIVE"
         if port.reader.scene(im) == "world":
             return "WORLD"
         if model.match(im, game, 0.83):
@@ -328,15 +431,29 @@ def login(port, check):
         return Trace(port.path("entry"), game, source="local", version=port.model.version)
 
     supervisor = getattr(port, "supervisor", None) or Supervisor(game, check=check)
-    travel(
+    entry = Entry(supervisor, evidence)
+    if game == "wuthering":
+        from apps.wuthering.tacet import unclaimed
+        from apps.wuthering.tacet_daily import unfinished_practice, leave_practice
+
+        check_practice = (
+            supervisor.owned
+            and getattr(port, "practice", False) is not True
+            and unfinished_practice()
+        )
+    result = travel(
         port.profile,
         port.owner,
         identify,
         (game, "WORLD"),
         check,
         timeout=120 if game == "wuthering" else 180,
-        entry=Entry(supervisor, evidence),
+        entry=entry,
     )
+    if game == "wuthering" and result == "UNCLAIMED":
+        leave_practice(port, supervisor, check)
+        return "WORLD"
+    return result
 
 
 def training(profile, owner, root, version, check, *, toggled=None):

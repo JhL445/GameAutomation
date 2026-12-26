@@ -3,8 +3,10 @@
 import time
 from hashlib import sha256
 
-from apps.claude_brief import channel_rules, project
-from apps.claude_channel import PROTOCOL, event_hash, validate_answer, validate_event
+from apps.claude_brief import channel_rules, project, research_rules
+from apps.claude_channel import PROTOCOL, conversation, event_hash, validate_answer, validate_event
+from apps.claude_cli import full_access
+from apps.claude_owner import BLOCKED, ChannelBlocked
 from apps.growth import atomic, read
 
 
@@ -16,7 +18,7 @@ def resident(cfg):
     if mode == "cli":
         return None
     try:
-        root = active_root()
+        root = active_root(getattr(cfg, "scope_game", None))
     except RuntimeError:
         root = None
     if root is not None:
@@ -24,22 +26,30 @@ def resident(cfg):
         state = status(root, cfg)
         if state == "ready" and host.get("protocol") == PROTOCOL:
             return root
+        if state in BLOCKED:
+            raise ChannelBlocked(state)
+        if state == "permissions_changed":
+            raise BlockingIOError("Claude 工具权限已经更新，请退出旧终端并重开 claude-ga")
         if (
             state != "stopped"
-            and host.get("session") == cfg.resume
+            and (conversation(read(root / "identity.json")) or host.get("session")) == cfg.resume
             and not (root / "ended.json").exists()
         ):
             raise BlockingIOError(
                 "Claude session is occupied by an incompatible or starting channel"
             )
     if mode in ("channels", "mobile"):
+        if getattr(cfg, "scope_game", None):
+            raise ConnectionError(
+                f"{cfg.scope_game} 的通道未就绪。运行 claude-ga status 查看，claude-ga all 补开。"
+            )
         raise ConnectionError("A ready native channel was explicitly required")
     if cli_owner(cfg.resume):
         raise BlockingIOError("Another application owns this session")
     return None
 
 
-def make_event(req, image):
+def make_event(req, image, *, allow_tools=False):
     from apps.claude_control import _public, decision_fields
 
     if req["kind"] == "training":
@@ -58,11 +68,25 @@ def make_event(req, image):
     suffix = "·回放" if req["mode"] == "replay" else ""
     if image is not None and req["kind"] != "review":
         data["evidence"] = "optional"
-    rules = (
-        channel_rules(req["kind"], image is not None)
-        + rules
-        + f"reason 以「{title}·{purpose}{suffix}」开头，依据用一句短话。"
-    )
+    prefix = channel_rules(req["kind"], image is not None)
+    if allow_tools and not data.get("control", {}).get("adaptive"):
+        if image is None:
+            prefix = "本次无附图。"
+        prefix += research_rules(req["kind"])
+        if (
+            req["mode"] == "replay"
+            and req["kind"] == "plan"
+            and req["game"] == "wuthering"
+            and req.get("candidate", {}).get("echo_route", {}).get("verify_research") is True
+        ):
+            prefix += (
+                "本次为工具验证。以当前工具列表为准。"
+                "使用 Read 阅读 docs/Ext-Agent-Handbook.md，使用 WebSearch 核实鸣潮无音区获取声骸的机制。"
+                "理由中注明来源域名或工具失败情况。"
+            )
+    if req["mode"] == "replay" and data.get("control", {}).get("simulation_only") is True:
+        prefix += "仅模拟当时可选动作，按同样的格式返回，禁止实际操作、启动或关闭任何程序。"
+    rules = prefix + rules + f"reason 以「{title}·{purpose}{suffix}」开头，依据用一句短话。"
     data.pop("ref", None)
     event = {
         "ref": "GA-CH-" + req["id"][:12].upper(),
@@ -78,7 +102,91 @@ def make_event(req, image):
     return event
 
 
+class ReadDeadline:
+    """Two timers inside one immutable, bounded channel request."""
+
+    def __init__(self, start, expires, record):
+        self.start, self.expires, self.record = start, expires, record
+        self.read_at = None
+
+    def check(self, now, read_latest):
+        if self.read_at is None and read_latest and now < self.start + 40:
+            self.read_at = now
+            self.record["first_read_s"] = round(now - self.start, 3)
+        deadline = self.start + 40 if self.read_at is None else self.read_at + 25
+        if now >= min(self.expires, deadline):
+            self.record["timeout_stage"] = "image" if self.read_at is None else "decision"
+            raise TimeoutError("Live review deadline reached")
+
+
+def queued_only(cfg, ref):
+    """Read only transport metadata on timeout. A claim is not proof of delivery to the model."""
+    import json
+    import re
+    from pathlib import Path
+    from uuid import UUID
+
+    from apps.claude_channel import BASE, REF
+
+    try:
+        if not REF.fullmatch(ref) or str(UUID(cfg.resume)) != cfg.resume:
+            return False
+        project = re.sub("[^A-Za-z0-9]", "-", str(BASE.parents[1]))
+        path = Path.home() / ".claude" / "projects" / project / (cfg.resume + ".jsonl")
+        with path.open("rb") as stream:
+            stream.seek(max(0, path.stat().st_size - 512 * 1024))
+            for line in reversed(stream.readlines()):
+                if ref.encode("ascii") not in line:
+                    continue
+                row = json.loads(line)
+                return (
+                    row.get("type") == "queue-operation"
+                    and row.get("operation") == "enqueue"
+                    and f'ref="{ref}"' in str(row.get("content", ""))
+                )
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return False
+
+
 def send_event(root, cfg, event, image, cancel, *, bridge=None):
+    from apps.claude_sessions import assert_game
+
+    assert_game(cfg, event["game"])
+    if getattr(cfg, "scope_game", None):
+        from apps.claude_guide import load_guide
+        from apps.claude_sessions import BASE as directory
+        from ext_intf.windows import launch_lock
+
+        # One active game even when several terminals are waiting. Also pin the
+        # route through the last receipt so a mode switch cannot split an event.
+        with launch_lock("claude.channel.profiles"):
+            registry = read(directory / "routes.json")
+            if (
+                registry.get("mode") != "games"
+                or registry.get("sessions", {}).get(event["game"]) != cfg.resume
+            ):
+                raise BlockingIOError("Game's configured channel has changed")
+            # The independent patch experiment seals its exact prompt before
+            # dispatch. Do not add hints or alter that evidence binding.
+            if "kind" not in event or "propose_patch" in event["options"]:
+                return _send_event(root, cfg, event, image, cancel, bridge=bridge)
+            guide = load_guide(cfg.scope_game)
+            identity = read(root / "identity.json")
+            if conversation(identity) != cfg.resume or not identity.get("started"):
+                raise BlockingIOError("Unverified game session")
+            source = guide.source(root, identity)
+            if not source:
+                event = guide.refresh(event)
+            answer, stats = _send_event(root, cfg, event, image, cancel, bridge=bridge)
+            if not source:
+                guide.acknowledge(root, identity)
+            stats.update(guide_revision=guide.revision, guide_refreshed=not source)
+            return answer, stats
+    return _send_event(root, cfg, event, image, cancel, bridge=bridge)
+
+
+def _send_event(root, cfg, event, image, cancel, *, bridge=None):
     from scripts.claude_channel_host import status
 
     validate_event(event)
@@ -90,7 +198,10 @@ def send_event(root, cfg, event, image, cancel, *, bridge=None):
     preview = root / (ref + ".png")
     reply = root / (ref + ".json")
     occupied = read(pending)
-    if status(root, cfg) != "ready" or occupied.get("expires", 0) > time.time():
+    initial = status(root, cfg)
+    if initial in BLOCKED:
+        raise ChannelBlocked(initial)
+    if initial != "ready" or occupied.get("expires", 0) > time.time():
         raise BlockingIOError("Channel is busy or closed")
     if cancel and cancel.is_set():
         raise InterruptedError("Cancelled before dispatch")
@@ -111,13 +222,33 @@ def send_event(root, cfg, event, image, cancel, *, bridge=None):
                 preview.write_bytes(image)
         requested = time.time()
         atomic(pending, event)
+        check_owner_at = time.monotonic() + 1
+        clock = None
+        if (
+            bridge is not None
+            and event["game"] in ("nte", "genshin")
+            and event["mode"] == "live"
+            and event["kind"] == "review"
+        ):
+            clock = ReadDeadline(start, until, bridge.record)
         while time.monotonic() < until and time.time() < event["expires"]:
             if cancel and cancel.is_set():
                 raise InterruptedError("Channel request cancelled")
+            if clock:
+                latest = False
+                if clock.read_at is None and bridge.served:
+                    fetched = read(root / "fetched.json")
+                    latest = fetched.get("binding") == key and "latest" in fetched.get("views", [])
+                clock.check(time.monotonic(), latest)
             receipt = read(reply)
             if not receipt:
                 if (root / "ended.json").exists():
                     raise ConnectionError("Host stopped during request")
+                if time.monotonic() >= check_owner_at:
+                    state = status(root, cfg)
+                    if state in BLOCKED:
+                        raise ChannelBlocked(state)
+                    check_owner_at = time.monotonic() + 1
                 if bridge is not None:
                     bridge.service(root, event, key, cancel)
                 time.sleep(0.025 if bridge is not None else 0.04)
@@ -144,14 +275,31 @@ def send_event(root, cfg, event, image, cancel, *, bridge=None):
                 raise ValueError("Frame not fetched")
             answer = validate_answer(event, receipt["response"]).copy()
             answer.pop("ref")
-            return answer, {
+            timing = {
                 "transport": "channels",
                 "channel_ref": ref,
                 "frame_read": fetched,
                 "session_verified": True,
                 "cli_wall_ms": round((time.monotonic() - start) * 1000),
             }
+            if "kind" in event:
+                from apps.claude_context import observe
+
+                accounting = observe(root, cfg.resume, event)
+                if accounting:
+                    timing["context_usage"] = accounting
+            return answer, timing
         raise TimeoutError("No bound response before deadline")
+    except TimeoutError:
+        if (
+            bridge is not None
+            and not bridge.served
+            and event["mode"] == "live"
+            and event["game"] == "genshin"
+            and queued_only(cfg, ref)
+        ):
+            bridge.record["timeout_stage"] = "queue"
+        raise
     finally:
         if read(pending).get("ref") == ref:
             pending.unlink(missing_ok=True)
@@ -210,6 +358,9 @@ def _plan_exchange(root, cfg, event, image, cancel, recapture, record):
 
 def exchange(cfg, req, payload, cli, *, image=None, cancel=None, recapture=None, record=None):
     """Select one transport for this event. Never redispatch a timeout or rejection."""
+    from apps.claude_sessions import assert_game
+
+    assert_game(cfg, req.get("game"))
     if cancel and cancel.is_set():
         raise InterruptedError("Cancelled")
     root = resident(cfg)
@@ -219,7 +370,10 @@ def exchange(cfg, req, payload, cli, *, image=None, cancel=None, recapture=None,
     from ext_intf import LaunchError
     from ext_intf.windows import launch_lock
 
-    event = make_event(req, image)
+    event = make_event(req, image, allow_tools=full_access(cfg))
+    from apps.claude_context import narrow
+
+    narrow(event, read(root / "context.json"))
     # Hosts started before optional planning evidence support still own the
     # session. Negotiate before dispatch. Never resend or change the writer.
     if (
@@ -227,7 +381,7 @@ def exchange(cfg, req, payload, cli, *, image=None, cancel=None, recapture=None,
         and read(root / "mcp.json").get("plan_preview") is not True
     ):
         image = None
-        event = make_event({**req, "preview_sha256": None}, None)
+        event = make_event({**req, "preview_sha256": None}, None, allow_tools=full_access(cfg))
     try:
         with launch_lock("channel.replay." + cfg.resume):
             if recapture is not None and image is not None:

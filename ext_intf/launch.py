@@ -197,6 +197,7 @@ class Manager:
         self.p = profile
         self.os = backend
         self.on_state = None
+        self.launcher_review = None
 
     @classmethod
     def for_display(
@@ -403,6 +404,7 @@ class Manager:
         )
         hyp_sent = False
         hyp_since = None
+        restore_at = None
         if self.p.game == "nte" and self.p.mode == "launcher" and action == "launched":
             from .nte_launch import advance, launcher_profile
 
@@ -451,6 +453,23 @@ class Manager:
                         win = self.os.find_window(hyp_pid, hyp.window_class) if hyp_pid else None
                         if not win or win.minimized:
                             hyp_since = None
+                            # NTE can leave a visible but iconic Qt window behind
+                            # after exiting the game. It cannot supply button frames.
+                            if self.p.game == "nte" and (win or restore_at is not None):
+                                if self.os.displays() != displays:
+                                    raise LaunchError("LAYOUT_CHANGED", "启动器等待时布局变化。")
+                                if cancel and cancel.is_set():
+                                    continue
+                                if restore_at is None:
+                                    self.os.restore_launcher(hyp_pid, win.hwnd, hyp)
+                                    restore_at = time.monotonic()
+                                elif time.monotonic() - restore_at >= 12:
+                                    raise LaunchError("LAUNCHER_PENDING", "异环启动器仍未还原。")
+                                elif time.monotonic() - restore_at >= 3 and not tray_requested:
+                                    if self.os.find_pid(self.p.executable) is None:
+                                        self.os.start(self.p.launcher, [])
+                                        tray_requested = True
+                                        activated = time.monotonic()
                             # Steam sometimes starts HYP in the tray on cold launch.
                             # Restore it once, never click an unverified game button.
                             if self.p.game == "zzz" and hyp_pid and not tray_requested:
@@ -476,7 +495,16 @@ class Manager:
                         elif time.monotonic() - hyp_since >= 3:
                             if self.os.displays() != displays:
                                 raise LaunchError("LAYOUT_CHANGED", "启动器等待时布局变化。")
-                            advance(self.p, cancel)
+                            if self.p.game == "nte":
+
+                                def notify(label):
+                                    if self.on_state:
+                                        self.on_state(label, round(time.monotonic() - start, 2))
+
+                                advance(self.p, cancel, notify=notify, review=self.launcher_review)
+                                deadline = time.monotonic() + self.p.timeout_seconds
+                            else:
+                                advance(self.p, cancel)
                             hyp_sent = True
                     time.sleep(0.5)
                     continue

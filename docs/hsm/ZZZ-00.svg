@@ -18,7 +18,7 @@
   </a>
   <g id="plan">
     <rect x="536" y="282" width="328" height="110" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
-    <text x="700.0" y="332.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="22" fill="#1B3045">Ext Agent   /   一次规划</text>
+    <text x="700.0" y="332.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="22" fill="#1B3045">Ext Agent   /   养成规划</text>
     <text x="700.0" y="361.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="18" fill="#885919">养成分析 · 副本 · 筛选规则</text>
   </g>
   <g id="select">

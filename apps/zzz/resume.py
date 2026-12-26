@@ -113,7 +113,46 @@ def after_closed_navigation(ledger, runs, monitor, base, profile):
     return {"closed_navigation_from": old["run_id"]}
 
 
-def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=False):
+def entry_only(old):
+    """Only a supervised login can be discarded for a new recording."""
+    rows = old["runs"]["daily"]["actions"]
+    require(
+        rows
+        and rows[-1] == old["pending"]
+        and not old["rewards"].get("claims")
+        and not old["rewards"].get("actions")
+        and not old.get("fund_steps")
+        and all(
+            (r["scene"], r["intent"]) in {("ENTRY", "enter"), ("READY", "enter_world")}
+            for r in rows
+        )
+    )
+    for incident in old.get("incidents", []):
+        audit = incident.get("delegation") or {}
+        decision = audit.get("decision") or {}
+        if decision.get("choice") == "control":
+            require(
+                audit.get("operation") == "scene_changed"
+                and not audit.get("completed_ns")
+                or (
+                    decision.get("scene") == "DATA_UPDATE_DIALOG"
+                    and audit.get("operation") == "click_element"
+                    and audit.get("completed_ns")
+                )
+            )
+
+
+def ticket(old, window):
+    return dict(
+        prior=old["run_id"],
+        day=game_day().isoformat(),
+        pid=window.pid,
+        hwnd=window.hwnd,
+        process_started=window.process_started,
+    )
+
+
+def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=False, recording=False):
     """Only a previous production hold for this profile, game day and exact process."""
     old = json.loads(ledger.read_text(encoding="utf8"))
     current = monitor.view().get("current") or {}
@@ -163,8 +202,11 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
         and not current.get("spent")
         and re.fullmatch("[a-f0-9]{32}", old["run_id"])
         and Path(old["executable"]) == profile.executable
-        and (old["pid"], old["hwnd"], old["process_started"])
-        == (window.pid, window.hwnd, window.process_started)
+        and (
+            recording
+            or (old["pid"], old["hwnd"], old["process_started"])
+            == (window.pid, window.hwnd, window.process_started)
+        )
         and old["client_size"] == list(window.client_size)
         and old["monitor"] == window.monitor
     )
@@ -202,6 +244,16 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
     else:
         require(not old.get("pending") and not old["rewards"].get("claims"))
     check_entries(monitor.root, ledger=ledger, retained=old)
+    if recording:
+        require(
+            not probe
+            and (old["pid"], old["process_started"]) != (window.pid, window.process_started)
+        )
+        entry_only(old)
+        stamp = ticket(old, window)
+        require(json.loads((monitor.root / "recording.json").read_text("utf8")) == stamp)
+        # A fresh HSM and fresh evidence. Never import the preceding login commands.
+        return {**stamp, "resumed_from": old["run_id"], "saved_plan": old.get("saved_plan")}
     return {
         "resumed_from": old["run_id"],
         "pending": rows[-1] if rows else None,

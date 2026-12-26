@@ -30,6 +30,7 @@ RULES = {
     "wuthering": {"GUIDE>DAILY": TAB, "GUIDE>TARGET": TAB},
     "genshin": {"BOOK>DAILY": TAB, "BOOK>DOMAINS": TAB, "DOMAINS>TARGET": TAB},
     "nte": {
+        "DAILY_DONE>exit_guide": Rule(retries=1),
         "PHONE>event": TAB,
         "PASS>tasks": TAB,
         "TASKS_OPEN>to_daily": TAB,

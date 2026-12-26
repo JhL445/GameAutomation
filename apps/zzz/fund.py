@@ -3,7 +3,7 @@
 import asyncio
 import re
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -278,7 +278,8 @@ def reconcile(o, rows, report, fields, segment):
         r["after"] = fields
         report["battle_pass"] = "claimed"
     elif r["intent"] == "claim_levels" and o.scene == "FUND_PRIZE":
-        report["pass_rewards"] = "claimed"
+        # Unlock only the acknowledgement. An overlay is not a verified return.
+        r["prize_seen"] = True
     elif not (
         r["intent"] == "ack_levels"
         and o.scene == "CITY_FUND_LEVELS"
@@ -288,6 +289,8 @@ def reconcile(o, rows, report, fields, segment):
         and fields == rows[-2]["meter"]
     ):
         return False
+    else:
+        report["pass_rewards"] = "claimed"
     r.update(verified=True, result_frame=o.frame.frame_id, result_segment=segment)
     report["pending"] = None
     return True
@@ -326,7 +329,53 @@ def no_new_level(rows, report, fields, first, last):
     return {"before": xp["meter"], "after": fields, "new_level": False}
 
 
-def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None):
+def after_level_click(first, current, rows, report):
+    """The generic reward overlay is meaningful only after this exact level claim."""
+    if not rows or report.get("pending") != rows[-1] or rows[-1]["intent"] != "claim_levels":
+        return False
+    rc = rows[-1].get("receipt") or {}
+    return (
+        rc.get("state") == "SENT"
+        and rc.get("action") == "reviewed_click"
+        and rc.get("frame_id") == rows[-1].get("frame")
+        and rc.get("session_id") == first.frame.session_id == current.frame.session_id
+        and first.frame.frame_id < current.frame.frame_id
+        and type(rc.get("completed_ns")) is int
+        and rc["completed_ns"] < first.frame.captured_ns < current.frame.captured_ns
+    )
+
+
+def level_receipt(first, current, rows, report):
+    return after_level_click(first, current, rows, report) and all(
+        o.scene == "DAILY_REWARD" and o.facts.get("reward_prompt") == "确认"
+        for o in (first, current)
+    )
+
+
+def reviewed_prize(first, current, rows, report, recovery):
+    """After passive review, independently locate a free receipt on two fresh frames."""
+    from visual_processing.games.zzz_menu import free_receipt
+
+    if (
+        not recovery
+        or not recovery.gate.reading_receipt
+        or recovery.gate.result.get("scene") != "FUND_PRIZE"
+        or not after_level_click(first, current, rows, report)
+        or any(
+            not recovery.fresh(o.frame)
+            or o.facts.get("dialog")
+            or o.scene not in {"UNKNOWN", "DAILY_REWARD", "BOX_REWARD", "FUND_PRIZE"}
+            for o in (first, current)
+        )
+    ):
+        return None
+    a, b = (free_receipt(o.frame.pixels) for o in (first, current))
+    if a and b and a[0] == b[0] and max(abs(x - y) for x, y in zip(a[1], b[1])) <= 5:
+        return b[1]
+    return None
+
+
+def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None, supervisor=None):
     """Share the claim sequence between a retained probe and an optional full run."""
     day = game_day().isoformat()
     ocr = WindowsOCR()
@@ -343,6 +392,7 @@ def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None):
     after = time.perf_counter_ns()
     prev = receipt = before = None
     meter_misses = 0
+    recovery = None
     try:
         while time.monotonic() < deadline:
             guard()
@@ -354,6 +404,9 @@ def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None):
             require(f.input_ready and f.window.is_foreground)
             if receipt:
                 validate_after(receipt, before, f)
+            if recovery and not recovery.admit(f):
+                prev = None
+                continue
             if prev is None or not stable(prev.observation, o, "daily"):
                 prev = item
                 continue
@@ -385,6 +438,16 @@ def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None):
                 and not o.issues
                 and not prev.observation.issues
             )
+            ack_box = None
+            if trusted and level_receipt(prev.observation, o, rows, report):
+                o = replace(o, scene="FUND_PRIZE")
+                rows[-1]["receipt_source"] = "DAILY_REWARD"
+            elif recovery:
+                ack_box = reviewed_prize(prev.observation, o, rows, report, recovery)
+                if ack_box:
+                    o = replace(o, scene="FUND_PRIZE")
+                    trusted = True
+                    rows[-1]["receipt_source"] = "external_and_l3"
             if trusted and reconcile(o, rows, report, fields, folder.name):
                 persist()
             choice = (
@@ -400,6 +463,41 @@ def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None):
                 complete = bool(
                     rows and rows[-1]["intent"] == "ack_levels" and rows[-1].get("verified")
                 )
+                if (
+                    not complete
+                    and not unchanged
+                    and supervisor
+                    and supervisor.advisor
+                    and recovery is None
+                ):
+                    recovery = supervisor.window("fund")
+                    recovery.enable(ctrl)
+                    supervisor.context.update(intent=(rows[-1]["intent"] if rows else "open_fund"))
+                    expected = (
+                        ["FUND_PRIZE", "DAILY_REWARD"]
+                        if report.get("pending") and rows and rows[-1]["intent"] == "claim_levels"
+                        else ["CITY_FUND_LEVELS", "FUND_TASKS", "FUND_LEVELS_READY", "WORLD"]
+                    )
+                    if recovery.ask(
+                        f,
+                        "timeout",
+                        scene=o.scene,
+                        expected=expected,
+                        detail=(
+                            "城募免费等级已点过。若画面为已获得物品的免费确认弹窗，"
+                            "用 hold + FUND_PRIZE 标明，本地新帧核实后仅关闭弹窗。"
+                            "购买、解锁、付费选择均不得确认。"
+                            if "FUND_PRIZE" in expected
+                            else None
+                        ),
+                        pending=bool(report.get("pending")),
+                        level="L3 / 城募",
+                    ):
+                        after = time.perf_counter_ns()
+                        deadline = time.monotonic() + recovery.duration
+                        prev = None
+                        persist()
+                        continue
                 log.record(
                     assessed(item),
                     handling={
@@ -416,6 +514,8 @@ def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None):
                 persist()
                 return verified_steps(rows[-5:]) if complete else unchanged
             intent, box = choice
+            if intent == "ack_levels" and ack_box:
+                box = ack_box
             if intent == "claim_task_xp":
                 require(fields and fields[2] < 10000)
             if intent == "claim_levels":
@@ -490,6 +590,7 @@ def from_daily(live, stream, ctrl, menu, campaign):
         live.check,
         live.persist,
         hud=menu.hud,
+        supervisor=live.supervisor,
     )
     if report["pending"]:
         raise LaunchError("PENDING", "城募回执未核实，禁止再领")

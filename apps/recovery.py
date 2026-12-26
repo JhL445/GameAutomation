@@ -1,4 +1,4 @@
-"""One read-only recovery window, shared by game-specific control policies.
+"""One scoped recovery window shared by game-specific control policies.
 
 The request carries admissible destinations, not executable actions. Only the
 local IA can accept a fresh observation or advance its transaction ledger.
@@ -7,9 +7,9 @@ local IA can accept a fresh observation or advance its transaction ledger.
 import time
 from dataclasses import dataclass, field
 
+from . import incidents as ledger
 from .state_watch import Limits, StateWatch
 from .terra import Recheck
-from . import incidents as ledger
 
 
 @dataclass
@@ -25,12 +25,17 @@ class Supervisor:
     context: dict = field(default_factory=dict)
     incidents: list = field(default_factory=list)
     on_change: object = None
+    adaptations: list = field(default_factory=list, repr=False)
 
     def changed(self):
         if self.on_change:
             self.on_change()
 
-    def confirm(self, frame, scene, node):
+    def confirm(self, frame, scene, node, *, recovery_node=None, verified_label=None):
+        for trial in self.adaptations:
+            if frame is not None and scene and trial.pattern.node == (recovery_node or node):
+                trial.confirm(frame, (verified_label or scene).upper())
+        self.adaptations[:] = [t for t in self.adaptations if not t.closed]
         if self.incidents:
             before = sum(r["status"] == "open" for r in self.incidents)
             ledger.verified(self.incidents, frame, scene, node, restarted=self.restarts > 0)
@@ -38,7 +43,13 @@ class Supervisor:
                 self.changed()
 
     def finish(self):
+        self.end_trials("unverified_exit")
         ledger.finish(self.incidents)
+
+    def end_trials(self, reason):
+        for trial in self.adaptations:
+            trial.stop(reason)
+        self.adaptations.clear()
 
     def record(self, node, scene, intent=None):
         item = {"node": node, "scene": scene, "intent": intent}
@@ -48,6 +59,26 @@ class Supervisor:
 
     def window(self, node, *, unknown=8):
         return ReviewWindow(self, node, unknown)
+
+    def resume_branch(
+        self, trial, pair, continue_local, *, node, expected, pending, training=False
+    ):
+        """An authored branch proposes a location. Only a local callback can accept it."""
+        if self.game != trial.branch.game or self.preserve or self.advisor is not None:
+            raise ValueError("handoff needs an isolated local supervisor")
+        result = trial.handoff(
+            pair,
+            continue_local,
+            node=node,
+            intent=self.context.get("intent"),
+            expected=expected,
+            pending=pending,
+            training=training,
+        )
+        if result["resumed"]:
+            self.record(node, result["matched"], result["local"].get("next"))
+            self.confirm(pair[-1], result["matched"], node)
+        return result
 
     @property
     def preserve(self):
@@ -80,6 +111,26 @@ class ReviewWindow:
         self.trigger = None
         self.duration = 0
         self.interruption = ledger.Interruption(self)
+
+    def propose_branch(self, frame, cfg, *, expected, pending, folder):
+        """Escalate one offline incident. No fallback to live, CLI or the old candidate list."""
+        from apps.claude_authoring import request
+
+        if (
+            self.attempted
+            or self.owner.preserve
+            or pending is not False
+            or not expected
+            or frame.origin != "REPLAY"
+            or frame.input_ready
+            or self.owner.game != frame.window.game
+        ):
+            raise ValueError("ineligible authoring window")
+        self.attempted = True
+        self.trigger = frame.frame_id
+        return request(
+            cfg, self.owner.game, self.node, self.owner.context["intent"], expected, frame, folder
+        )
 
     def context(self, frame, scene, expected, targets, pending, startup, level):
         allowed = ["hold", "escalate"]
@@ -120,19 +171,38 @@ class ReviewWindow:
         attempts=None,
         trace=None,
         incident=None,
+        detail=None,
+        replay_rules=None,
     ):
         if (
             self.attempted
             or frame is None
             or frame.window.game != self.owner.game
-            or frame.origin != "WGC"
-            or not frame.input_ready
-            or not frame.window.is_foreground
+            or (
+                replay_rules is None
+                and (
+                    frame.origin != "WGC" or not frame.input_ready or not frame.window.is_foreground
+                )
+            )
+            or (
+                replay_rules is not None
+                and (frame.origin != "REPLAY" or frame.input_ready or replay_rules.mode != "replay")
+            )
         ):
             return False
+        self.owner.end_trials("new_incident")
         self.attempted = True
         self.trigger = trigger
         ctx = self.context(frame, scene, expected, targets or {}, pending, startup, level)
+        if detail:
+            # Per-incident instruction, never inherited by the next game or node.
+            ctx["detail"] = detail
+        if replay_rules is not None:
+            ctx["simulation_only"] = True
+        if self.gate.delegation:
+            ctx["last_intent"] = self.owner.context.get("intent") or (
+                self.owner.recent[-1].get("intent") if self.owner.recent else None
+            )
         if scene == "UPDATE_REQUIRED":
             ctx["allowed"] = ["hold", "escalate"]
         if self.owner.check:
@@ -167,7 +237,16 @@ class ReviewWindow:
             pending=pending,
             issues=issues,
             control=ctx,
+            **({"replay_rules": replay_rules} if replay_rules is not None else {}),
         )
+        trial = self.gate.adaptation
+        local = bool(trial and trial.hit)
+        if trial:
+            self.owner.adaptations.append(trial)
+            incident["rule_id"] = trial.pattern.key
+            incident["rule_source"] = trial.audit["source"]
+        if self.gate.delegation and self.gate.delegation.audit:
+            incident["delegation"] = self.gate.delegation.audit
         if self.owner.check:
             self.owner.check()
         result = self.gate.result or {
@@ -186,9 +265,13 @@ class ReviewWindow:
             session_id=frame.session_id,
             captured_ns=frame.captured_ns,
         )
-        if self.owner.advisor:
+        if trial:
+            audit.update(
+                rule_id=trial.pattern.key, choice=trial.pattern.operation, scene=trial.pattern.scene
+            )
+        if self.owner.advisor and not local:
             incident.update(
-                external=result["choice"],
+                external=audit["choice"],
                 reply_valid=self.gate.accepted,
                 reason=result.get("reason", ""),
                 elapsed_s=round(time.monotonic() - called, 3),
@@ -196,8 +279,11 @@ class ReviewWindow:
             )
             self.owner.changed()
         if trace:
-            trace.append("external_review" if self.gate.result else "self_check", result=audit)
-        if self.gate.result:
+            trace.append(
+                "local_rule" if local else "external_review" if self.gate.result else "self_check",
+                result=audit,
+            )
+        if self.gate.result and not local:
             self.owner.reviews.append(audit)
         if not ok:
             if self.owner.advisor:
@@ -206,6 +292,15 @@ class ReviewWindow:
         self.duration = 30 if result["choice"] == "wait" else 12
         self.watch.reset()
         return True
+
+    def enable(self, controller=None, *, trace=None):
+        self.gate.enable(controller, self.owner.check, trace=trace)
+
+    def admit(self, frame):
+        admitted = self.gate.admit(frame)
+        if not admitted and self.gate.delegation and self.gate.delegation.used:
+            self.owner.changed()
+        return admitted
 
     def fresh(self, frame):
         return self.gate.fresh(frame)
@@ -224,5 +319,7 @@ class ReviewWindow:
         return self.gate.agrees(scene)
 
     def unresolved(self):
+        if self.gate.adaptation:
+            self.gate.adaptation.stop("unverified_exit")
         if self.owner.advisor and self.owner.disposition is None:
             self.owner.disposition = "hold"

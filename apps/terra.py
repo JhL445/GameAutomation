@@ -1,4 +1,4 @@
-"""Opt-in desktop thread adapter. Suggestions only, no game or control dependencies."""
+"""Opt-in decision adapter and verification of scoped local recovery requests."""
 
 import json
 import re
@@ -9,6 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from apps.agent_recovery import SCOPE, SCOPED, Delegation, receipt_observation, scoped_choice
 from apps.growth import atomic, read
 
 from .terra_context import GAMES, context
@@ -17,7 +18,12 @@ PROJECT = Path(__file__).resolve().parents[1]
 MAIL = PROJECT / ".local" / "terra"
 IDENTITY = ("schema", "game", "request_id", "day", "version", "target")
 SCHEMA = "terra/v1"
-RECOVERY = (
+
+RECOVERY = SCOPED + (
+    "learn_alias",
+    "learn_branch",
+    "learn_reader",
+    "control",
     "observe",
     "hold",
     "wait",
@@ -49,6 +55,26 @@ def allowed_review(req, choice, scene):
         or choice not in allowed
     ):
         return False
+    if choice in ("learn_alias", "learn_branch", "learn_reader"):
+        from apps.adaptive_rules import valid_proposal
+
+        return valid_proposal(req, choice, scene)
+    if choice in SCOPED:
+        return scoped_choice(req, choice, scene)
+    if choice == "abort":
+        c = req.get("control", {})
+        return c.get("owned") is True and (not req["pending"] or c.get("can_close") is True)
+    if choice == "control":
+        from apps.ext_control import command_mode
+
+        c = req.get("control", {})
+        return (
+            command_mode(req.get("mode"), c)
+            and not req["pending"]
+            and c.get("scope") == SCOPE
+            and bool(c.get("control_intf"))
+            and bool(c.get("expected"))
+        )
     if req["pending"] and choice not in ("hold", "escalate"):
         return False
     if choice in ("scroll_guide", "use_cavern"):
@@ -100,11 +126,29 @@ def plan_choices(req):
     plans = tuple(req["candidate"]) if req["game"] in ("zzz", "nte") else ("adopt",)
     if req["game"] == "starrail" and req.get("candidate", {}).get("weekly_allocation"):
         plans += ("weekly_then_cavern",)
+    if req["game"] == "wuthering" and req.get("candidate", {}).get("echo_route"):
+        echo = req["candidate"]["echo_route"]
+        if echo["executable"]:
+            plans += ("echo",)
+            if req.get("budget", 0) >= req["candidate"]["cost"] + echo["cost"]:
+                plans += ("switch_after_one",)
+        else:
+            plans += ("prefer_echo_fallback",)
     return (*plans, "defer", "stop")
 
 
 def validate(req, result):
-    if not isinstance(result, dict) or set(result) != {
+    if not isinstance(result, dict):
+        raise ValueError("unexpected fields")
+    direct = result.get("choice") == "control"
+    extra = {"command"} if direct else set()
+    if "advice" in result:
+        from apps.farm_advice import valid_advice
+
+        if not valid_advice(req, result.get("choice"), result["advice"]):
+            raise ValueError("invalid farm advice")
+        extra.add("advice")
+    if set(result) != extra | {
         "id",
         "binding",
         "choice",
@@ -138,12 +182,17 @@ def validate(req, result):
             raise ValueError("invalid review")
         if not allowed_review(req, choice, scene):
             raise ValueError("unresolved action or unknown scene")
+        if direct:
+            from apps.ext_control import valid_command
+
+            if not valid_command(req["game"], result["command"], req["control"]["control_intf"]):
+                raise ValueError("invalid game command")
     else:
         raise ValueError("unknown kind")
     return result
 
 
-def submit(token, choice, reason, scene=None, *, root=MAIL):
+def submit(token, choice, reason, scene=None, *, root=MAIL, command=None, advice=None):
     """Single-use mailbox. A reply does not write to the game account or its Monitor."""
     if not re.fullmatch("[0-9a-f]{32}", token):
         raise ValueError("bad request id")
@@ -159,6 +208,8 @@ def submit(token, choice, reason, scene=None, *, root=MAIL):
             "choice": choice,
             "scene": scene,
             "reason": reason,
+            **({"command": command} if command is not None else {}),
+            **({"advice": advice} if advice is not None else {}),
         },
     )
     # Only one responder can claim this request, even before the atomic replace.
@@ -200,12 +251,21 @@ def prompt(req):
                 "无把握选 defer，明确禁止消耗选 stop。给出可核实的简短依据。"
             )
             args = "|".join([*req["candidate"], "defer", "stop"]) + " '简短中文依据'"
-        elif req["game"] == "nte":
+        elif req["game"] in ("nte", "wuthering"):
             instructions = (
-                "根据本次培养快照选择已校准的关卡。按材料缺口选本，没有可信目标可选硬币记。"
-                "只从候选中选择，保留本地卡带规则。defer 交本地保底，stop 禁止消耗。"
+                "优先目标卡带本。缺证据用当日保底。"
+                if req["game"] == "nte"
+                else "优先目标所需无音区。候选可执行不代表适配角色。若需查证，按当前目标查合鸣和副本，"
+                "用 advice.route 记录有来源的推荐。目标本暂不可执行时，明确区分真实推荐和每日保底，"
+                "优先可用的无音区保底，无音区均不可用时才用材料本。"
             )
-            args = "|".join([*req["candidate"], "defer", "stop"]) + " '简短中文依据'"
+            args = "|".join(plan_choices(req)) + " '简短中文依据'"
+            if req.get("farm"):
+                from apps.farm_advice import instructions as farm_instructions
+
+                instructions += (
+                    farm_instructions(req["farm"]) + " 补充内容通过 --advice 传入 JSON 对象。"
+                )
     else:
         instructions = (
             f"必须用 view_image 查看 {path}/evidence.png 识别画面。"
@@ -234,6 +294,13 @@ def prompt(req):
                     "不确定场景填 UNKNOWN。"
                 )
     if req["kind"] == "review" and req["game"] in GAMES:
+        if req.get("control", {}).get("adaptive", {}).get("operation") == "learn_reader":
+            instructions += "若页面证据吻合，选 learn_reader 与本次指定场景，交给本地双帧复读。不得推断完成或资源数值。"
+        elif req.get("control", {}).get("adaptive"):
+            instructions += (
+                "若图上标题与提示吻合且可安全关闭，选 adaptive.operation 和 OVERLAY "
+                "为本节点添加规则。LA 复核并接管，不代判任务完成。"
+            )
         instructions = (
             "优先在 10 秒内完成裁决。先核对请求与画面，只提交合法选项、场景和一句依据。"
             "无需进度消息，不修改代码，长时间调研留到复盘。证据不足就保留或上报。" + instructions
@@ -373,6 +440,25 @@ class Terra:
         folder.mkdir(parents=True, exist_ok=False)
         start = time.monotonic()
         timeout = review_window(game, kind, self.mode, self.timeout)
+        if (
+            game == "starrail"
+            and kind == "review"
+            and self.mode == "live"
+            and payload.get("phase") == "events"
+            and "check_signin_name" in payload.get("issues", ())
+        ):
+            # Retrieval plus reading the activity page can outlast a navigation check.
+            timeout = min(self.timeout, 35)
+        if (
+            game in ("nte", "genshin")
+            and kind == "review"
+            and self.mode == "live"
+            and getattr(self, "provider_name", None) == "Claude"
+            and recapture is not None
+        ):
+            # Reserve an outer budget without changing the bound request
+            # or extending an expired channel event while Claude is reading.
+            timeout = min(self.timeout, 65)
         req = dict(
             schema=SCHEMA,
             id=token,
@@ -438,6 +524,9 @@ class Terra:
                     record.update(status="received", choice=answer["choice"])
                     return answer
                 time.sleep(0.10)
+        except TimeoutError:
+            record["status"] = "timeout"
+            record.setdefault("timeout_stage", "transport")
         except (OSError, subprocess.SubprocessError):
             record["status"] = "unavailable"
         finally:
@@ -509,13 +598,38 @@ class Terra:
 
             training = snapshot.get("training", {})
             if (
-                req["target"] != strategy.TARGET
+                not isinstance(training, dict)
                 or training.get("source") != strategy.SOURCE
                 or training.get("name") != req["target"]
-                or len(req["options"]) != 1
+                or not isinstance(req.get("options"), list)
             ):
                 return None
-            option = dict(req["options"][0], screening="game_managed")
+            from apps.field_policy import RULES
+
+            routes = {
+                row["stage"]: row
+                for row in req["options"]
+                if isinstance(row, dict)
+                and row.get("stage") in strategy.STAGES
+                and row.get("rules") == RULES
+                and type(row.get("cost")) is int
+                and row["cost"] == strategy.STAGES[row["stage"]][1]
+            }
+            if strategy.DEFAULT not in routes or len(routes) != len(req["options"]):
+                return None
+            default = routes[strategy.DEFAULT]
+            if default.get("executable", True) is not True:
+                return None
+            option = dict(
+                stage=strategy.DEFAULT, cost=default["cost"], rules=RULES, screening="game_managed"
+            )
+            farm = strategy.shortlist(training, routes, req["budget"])
+            echo = next(row for row in farm["routes"] if row["stage"] == strategy.FARM)
+            option["echo_route"] = dict(
+                stage=strategy.FARM, cost=echo["cost"], executable=echo["executable"]
+            )
+            if self.mode == "replay" and req.get("verify_research") is True:
+                option["echo_route"]["verify_research"] = True
             fields = ("target", "training")
         else:
             raise ValueError("no adapter")
@@ -526,6 +640,8 @@ class Terra:
                 "snapshot": {k: snapshot[k] for k in fields if k in snapshot},
                 "candidate": option,
             }
+            if game == "wuthering":
+                payload["farm"] = farm
             if frame is None:
                 answer = self._ask(game, "plan", payload)
             else:
@@ -539,10 +655,33 @@ class Terra:
                 )
         except ValueError:
             return {}  # PlanningJob rejects malformed replies instead of paying a fallback.
-        if not answer or answer["choice"] == "defer":
+        if not answer:
             return None
         if answer["choice"] == "stop":
             return {}
+        if answer["choice"] == "defer":
+            if game == "wuthering" and answer.get("advice"):
+                from apps.farm_advice import proposals
+
+                return {
+                    **ident,
+                    "deferred": True,
+                    "analysis": answer["reason"],
+                    "stage_candidates": proposals(game, farm, answer["advice"]),
+                }
+            return None
+        if game == "wuthering":
+            from apps.farm_advice import proposals
+
+            rows = proposals(game, farm, answer.get("advice"))
+            option["stage_candidates"] = rows
+            echo = option.pop("echo_route", None)
+            if answer["choice"] == "prefer_echo_fallback" or not echo["executable"]:
+                option.update(preferred_stage=rows[0]["stage"], fallback=rows[0]["status"])
+            elif answer["choice"] == "switch_after_one":
+                option["next_stage"] = echo["stage"]
+            elif answer["choice"] == "echo":
+                option.update(stage=echo["stage"], cost=echo["cost"])
         if game == "starrail":
             option.pop("weekly_allocation", None)
             if answer["choice"] == "weekly_then_cavern":
@@ -570,7 +709,7 @@ class Terra:
         control=None,
         frames=None,
     ):
-        """One terminal escalation per observed failure. Never returns a controller command."""
+        """Return the validated disposition, including a typed input only when offered."""
         if (
             local not in ("exhausted", "timeout", "unknown", "conflict", "invariant", "network")
             or (
@@ -602,6 +741,14 @@ class Terra:
             from ext_intf.frame_capture import Frame
 
             evidence = None
+            if (control or {}).get("simulation_only") is True and (
+                self.mode != "replay"
+                or not isinstance(pixels, Frame)
+                or pixels.origin != "REPLAY"
+                or pixels.input_ready
+                or pixels.window.game != game
+            ):
+                raise ValueError("A simulated decision requires an archived game frame")
             if isinstance(pixels, Frame):
                 trigger, pixels = pixels, pixels.pixels
                 if self.provider_name == "Claude":
@@ -648,7 +795,20 @@ class Terra:
                 **({"recapture": evidence} if evidence else {}),
             )
             if result:
-                return {k: result[k] for k in ("id", "choice", "scene", "reason")}
+                return {
+                    k: result[k]
+                    for k in ("id", "choice", "scene", "reason", "command")
+                    if k in result
+                }
+            if self.records and self.records[-1].get("timeout_stage"):
+                stage = self.records[-1]["timeout_stage"]
+                return {
+                    "choice": "hold",
+                    "scene": "UNKNOWN",
+                    "reason": f"{self.provider_name} timeout ({stage})",
+                    "timeout_stage": stage,
+                    "unavailable": True,
+                }
         except (OSError, ValueError, LookupError):
             pass
         return {
@@ -671,7 +831,7 @@ def live_advisor(game, *, claude=False, session=None, cancel=None):
 
 
 class Recheck:
-    """One additional read-only observation window for a daily controller."""
+    """A fresh observation window, optionally bound to one local UI recovery."""
 
     def __init__(self, advisor):
         self.advisor = advisor
@@ -679,45 +839,151 @@ class Recheck:
         self.accepted = False
         self.after = -1
         self.session = None
+        self.delegation = None
+        self.replaying = False
 
-    def ask(self, frame, phase, trigger, attempts, *, pending=False, issues=(), control=None):
-        if (
-            not self.advisor
-            or self.result is not None
-            or frame is None
+    @property
+    def adaptation(self):
+        return getattr(self.delegation, "adaptive", None)
+
+    def enable(self, controller=None, check=None, *, trace=None):
+        if self.result is None:
+            self.delegation = Delegation(controller, check, trace=trace)
+
+    def admit(self, frame):
+        if not self.fresh(frame):
+            return False
+        return (
+            not self.delegation
+            or not self.result
+            or self.delegation.admit(frame, self.result["choice"])
+        )
+
+    def ask(
+        self,
+        frame,
+        phase,
+        trigger,
+        attempts,
+        *,
+        pending=False,
+        issues=(),
+        control=None,
+        replay_rules=None,
+    ):
+        if self.result is not None or frame is None:
+            return False
+        if replay_rules is not None:
+            if (
+                replay_rules.mode != "replay"
+                or replay_rules.game != frame.window.game
+                or frame.origin != "REPLAY"
+                or frame.input_ready
+                or not self.delegation
+                or self.delegation.controller is not None
+                or (self.advisor is not None and getattr(self.advisor, "mode", None) != "replay")
+            ):
+                return False
+            self.replaying = True
+        elif (
+            self.replaying
             or frame.origin != "WGC"
             or not frame.input_ready
             or not frame.window.is_foreground
         ):
             return False
-        self.result = self.advisor.review(
-            frame.window.game,
-            phase,
-            trigger,
-            attempts,
-            3,
-            frame if getattr(self.advisor, "provider_name", None) == "Claude" else frame.pixels,
-            pending=pending,
-            issues=issues,
-            **({"control": control} if control is not None else {}),
-        )
+        if not self.advisor and replay_rules is None:
+            from apps.adaptive_rules import AdaptiveRuleManager
+
+            if (
+                not self.delegation
+                or not control
+                or frame.window.game not in GAMES
+                or not AdaptiveRuleManager(frame.window.game).has_rules()
+            ):
+                return False
+        trial = None
+        if self.delegation and control:
+            control.pop("adaptive", None)
+            self.delegation.offer(frame, control, pending, trigger)
+            if (
+                getattr(self.advisor, "mode", None) == "live"
+                and getattr(getattr(self.advisor, "cfg", None), "tool_access", None) == "full"
+            ):
+                self.delegation.offer_control(frame, control, pending, trigger)
+            if (
+                control.get("scope") == SCOPE
+                and control.get("state") == phase
+                and frame.window.game in GAMES
+                and (trigger == "timeout" or (type(attempts) is int and attempts >= 3))
+            ):
+                from apps.adaptive_rules import AdaptiveRuleManager
+
+                manager = replay_rules or AdaptiveRuleManager(frame.window.game)
+                trial = manager.prepare(
+                    frame, control, self.delegation, pending=pending, trigger=trigger
+                )
+        self.result = trial.lookup() if trial else None
+        if not self.result:
+            if not self.advisor:
+                return False
+            self.result = self.advisor.review(
+                frame.window.game,
+                phase,
+                trigger,
+                attempts,
+                3,
+                frame if getattr(self.advisor, "provider_name", None) == "Claude" else frame.pixels,
+                pending=pending,
+                issues=issues,
+                **({"control": control} if control is not None else {}),
+            )
         self.accepted = bool(self.result) and not self.result.get("unavailable")
         self.result = self.result or {
             "choice": "hold",
             "scene": "UNKNOWN",
             "reason": "duplicate or missing advice",
         }
-        scope = {"pending": pending, "game": frame.window.game}
+        scope = {
+            "pending": pending,
+            "game": frame.window.game,
+            "mode": getattr(self.advisor, "mode", None),
+        }
         if control is not None:
             scope["control"] = control
         choice = self.result.get("choice")
-        if not allowed_review(scope, choice, self.result.get("scene")):
+        from apps.ext_control import valid_command
+
+        if (
+            not allowed_review(scope, choice, self.result.get("scene"))
+            or (
+                choice in ("learn_alias", "learn_branch", "learn_reader")
+                and (
+                    not trial
+                    or (not trial.hit and not self.result.get("id"))
+                    or not self.accepted
+                    or "command" in self.result
+                )
+            )
+            or (
+                choice == "control"
+                and not valid_command(
+                    frame.window.game,
+                    self.result.get("command"),
+                    (control or {}).get("control_intf"),
+                )
+            )
+        ):
             self.accepted = False
             self.result = {"choice": "hold", "scene": "UNKNOWN", "reason": "unsupported recovery"}
             return False
-        if choice in ("hold", "escalate", "abort", "restart"):
+        if self.delegation:
+            self.delegation.record(self.result)
+        if choice in ("learn_alias", "learn_branch", "learn_reader"):
+            self.result = trial.accept(self.result)
+        if choice in ("hold", "escalate", "abort", "restart") and not self.reading_receipt:
             return False
-        self.after = time.perf_counter_ns()
+        self.after = frame.captured_ns if self.replaying else time.perf_counter_ns()
         self.session = frame.session_id
         return True
 
@@ -726,12 +992,30 @@ class Recheck:
             self.after >= 0
             and frame.session_id == self.session
             and frame.captured_ns > self.after
-            and frame.origin == "WGC"
-            and frame.input_ready
-            and frame.window.is_foreground
+            and (
+                (frame.origin == "REPLAY" and not frame.input_ready)
+                if self.replaying
+                else (
+                    frame.origin == "WGC"
+                    and frame.input_ready
+                    and frame.window.is_foreground
+                    and (not self.adaptation or not frame.window.is_minimized)
+                )
+            )
         )
 
+    @property
+    def reading_receipt(self):
+        return self.delegation and receipt_observation(self.delegation.audit, self.result)
+
     def agrees(self, scene):
+        if self.reading_receipt and self.after >= 0 and self.result["scene"] == "SETTLING":
+            return bool(
+                self.delegation and scene.upper() in self.delegation.audit.get("expected", ())
+            )
+        if self.result and self.result["choice"] in ("rescan", "dismiss_blank", "control"):
+            expected = self.delegation.audit.get("expected", ()) if self.delegation else ()
+            return self.after >= 0 and (not expected or scene.upper() in expected)
         return self.result is None or (
             self.after >= 0
             and (self.result["choice"] == "wait" or self.result["scene"] == scene.upper())

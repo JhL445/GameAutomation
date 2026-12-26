@@ -10,7 +10,7 @@ from pathlib import Path
 
 from apps.nte.agent import COSTS, STAGE, VERSION, Login, Routine, require
 from apps.nte.session import ROOT, TRACES, Session
-from apps.nte.strategy import DOVE, choose
+from apps.nte.strategy import DOVE, GALLERY_REFERENCE, choose, gallery_compatible
 from ext_intf import FrameCapture, Manager, WindowManager, load_profile
 from ext_intf.control import InputController
 
@@ -34,11 +34,39 @@ def check_version(profile):
 class Journal:
     """Leave uncertain claims pending across crashes, even across a reset."""
 
-    def __init__(self, folder, *, resume_signin=False, resume_tasks=False):
+    def __init__(self, folder, *, resume_signin=False, resume_tasks=False, resume_city=False):
         self.path = folder / "latest.json"
         self.previous = (
             json.loads(self.path.read_text(encoding="utf8")) if self.path.exists() else {}
         )
+        if resume_city:
+            if self.previous.get("pending") == "refill":
+                require(
+                    self.previous.get("gallery_step") == "book"
+                    and not self.previous.get("spent")
+                    and self.previous.get("node") == "supply",
+                    "CHECK_REFILL_OWNER",
+                )
+                self.data = dict(self.previous)
+                return
+            require(
+                self.previous.get("pending")
+                in (
+                    None,
+                    "collect_income",
+                    "send_present",
+                    "city_points",
+                    "claim_80",
+                    "claim_40",
+                    "collect_points",
+                    "all_boxes",
+                    "claim_pass",
+                    "free_levels",
+                ),
+                "PENDING_CLAIM",
+            )
+            self.data = dict(self.previous)
+            return
         if resume_signin:
             require(gift_checkpoint(self.previous), "GIFT_CHECKPOINT")
             self.data = dict(self.previous)
@@ -73,6 +101,21 @@ class Journal:
         folder.mkdir(exist_ok=True, parents=True)
 
     def __call__(self, **fields):
+        if "pending" in fields and fields["pending"] is None and self.data.get("pending"):
+            # Reaching the receipt screen is not yet reconciliation.
+            for row in self.data.get("incidents", ()):
+                proof = row.get("delegation", {})
+                if (
+                    row.get("status") == "open"
+                    and proof.get("verified_pair")
+                    and proof.get("awaiting_ledger") == self.data["pending"]
+                ):
+                    row.update(
+                        status="recovered",
+                        result=proof["verified_pair"][-1],
+                        ended_at=datetime.now(UTC).isoformat(),
+                    )
+                    proof["settled"] = True
         self.data.update(fields, updated=datetime.now(UTC).isoformat())
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf8")
@@ -200,6 +243,10 @@ def already_complete(row, account, day):
         "boxes": 5,
         "pass_tasks": 4,
     }
+    if row.get("gallery_step") and (
+        row["gallery_step"] != "done" or row.get("pass_rewards") != "verified"
+    ):
+        return False
     return (
         row.get("signin") in ("seven_claimed", "today_claimed")
         and row.get("pending") is None
@@ -240,7 +287,7 @@ def resume_entry(manager, vision, advisor, journal):
         and prev.get("status") == "review"
         and not prev.get("pending")
         and prev.get("spent") == 0
-        and prev.get("scene") in (None, "MONTHLY", "MONTHLY_RECEIPT")
+        and prev.get("scene") in (None, "ENTRY", "MONTHLY", "MONTHLY_RECEIPT", "WORLD", "DOOR")
         and live["pid"] == prev.get("owned_pid")
         and psutil.Process(live["pid"]).create_time() == prev.get("owned_started"),
         "ENTRY_OWNER",
@@ -252,8 +299,11 @@ def resume_entry(manager, vision, advisor, journal):
             scene = scene or vision.read(a.pixels)
             possible = {
                 None: ("ENTRY", "MONTHLY", "WORLD", "DOOR"),
+                "ENTRY": ("MONTHLY", "MONTHLY_RECEIPT", "WORLD", "DOOR"),
                 "MONTHLY": ("MONTHLY_RECEIPT", "WORLD", "DOOR"),
                 "MONTHLY_RECEIPT": ("WORLD", "DOOR"),
+                "WORLD": ("WORLD", "DOOR"),
+                "DOOR": ("WORLD", "DOOR"),
             }
             require(scene in possible[prev.get("scene")], "ENTRY_UNKNOWN")
             require(
@@ -273,6 +323,32 @@ def resume_entry(manager, vision, advisor, journal):
             return b, scene
 
         f, scene = pair()
+        # No claim was sent. The normal login loop will check a fresh pair,
+        # including the free prompt, before it can perform an input.
+        if (
+            prev.get("scene") == "ENTRY"
+            and scene in ("MONTHLY", "MONTHLY_RECEIPT", "WORLD", "DOOR")
+            and prev.get("day") == game_day()
+            and prev.get("package") == check_version(manager.p)
+            and (prev.get("trace_point") or {}).get("event") == "stop"
+            and prev.get("reason") == "UNVERIFIED"
+        ):
+            journal.data.update(entry_review="reobserved_login_panel", entry_source=prev["trace"])
+            return live
+        # A prior verified world observation may be resumed locally. The normal
+        # login guard still requires eight continuous seconds before navigation.
+        prior = (prev.get("external_reviews") or [{}])[-1]
+        if (
+            scene in ("WORLD", "DOOR")
+            and prev.get("scene") == scene
+            and prev.get("day") == game_day()
+            and prev.get("package") == check_version(manager.p)
+            and prior.get("choice") == "observe"
+            and prior.get("scene") == scene
+            and prior.get("session_id") == prev.get("trace_point", {}).get("session_id")
+        ):
+            journal.data.update(entry_review="reobserved_world", entry_source=prev["trace"])
+            return live
         result = advisor.review(
             "nte",
             "login",
@@ -634,7 +710,17 @@ def resume_free_tasks(manager, vision, advisor, previous, account, team_plan=Non
 
 
 def attempt(
-    manager, vision, policy, journal, account, external, *, trial=False, advisor=None, resume=None
+    manager,
+    vision,
+    policy,
+    journal,
+    account,
+    external,
+    *,
+    trial=False,
+    advisor=None,
+    resume=None,
+    city=False,
 ):
     import psutil
 
@@ -659,8 +745,13 @@ def attempt(
     try:
         require(start["state"] == "ON_TARGET", "CHECK_WINDOW")
         journal(
-            package=check_version(p), reference_version=VERSION, owned_pid=pid, owned_started=born
+            package=check_version(p),
+            reference_version=GALLERY_REFERENCE if city else VERSION,
+            owned_pid=pid,
+            owned_started=born,
         )
+        if city:
+            require(gallery_compatible(journal.data["package"]), "UNSUPPORTED_CITY_PACKAGE")
         w = WindowManager(p).get_info()
         require(
             (w.pid, w.process_started, w.monitor) == (pid, born, start["target"]),
@@ -705,7 +796,9 @@ def attempt(
                 reviews=journal.data.setdefault("external_reviews", []),
             )
             s.supervisor.on_change = lambda: journal()
-            s.supervisor.context.update(spent=journal.data["spent"], recovery="当前节点只读重查")
+            s.supervisor.context.update(
+                spent=journal.data["spent"], recovery="现场复核后回到原节点，未决操作只核账"
+            )
             journal.data.pop("trace_point", None)
             gift = resume is not None and journal.data.get("gift_receipt") is True
             journal(trace=str(s.folder), node="world" if gift else "login")
@@ -753,7 +846,10 @@ def attempt(
                     row = dict(asdict(plan), mode="production", settled=True, pending=False)
                     journal(history=(journal.data["history"] + [row])[-32:])
                 return "complete"
-            if not gift and port.login(policy) == "restart":
+            continuing = bool(resume and resume.get("city"))
+            if city:
+                s.vision.city = adapter.model.city = True
+            if not continuing and not gift and port.login(policy) == "restart":
                 return "restart"
             journal(node="world")
             day = game_day()
@@ -761,7 +857,27 @@ def attempt(
             s.supervisor.check = s.guard
             if trial:
                 return dove_trial(port, journal, day, account)
-            if gift:
+            if continuing and (
+                journal.data.get("gallery_step")
+                or (
+                    journal.previous.get("node") == "supply"
+                    and journal.previous.get("plan")
+                    and journal.previous.get("city_phase") == "inspect_gallery"
+                    and not journal.previous.get("pending")
+                    and not journal.previous.get("spent")
+                )
+            ):
+                from apps.nte.gallery import Gallery
+
+                plan = choose(account, day, journal.data["target"], external=journal.data["plan"])
+                Gallery(port, journal, plan=plan).run_city()
+                s.guard()
+                row = dict(journal.data["plan"], mode="production", settled=True, pending=False)
+                journal(history=(journal.data["history"] + [row])[-32:])
+                return "complete"
+            if continuing:
+                pass
+            elif gift:
                 require(s.observe(8, expected=("GIFT_RECEIPT",)) == "GIFT_RECEIPT", "GIFT_CHANGED")
                 port.finish_gift("GIFT_RECEIPT", journal.previous["gift"]["day"])
             elif (
@@ -782,7 +898,14 @@ def attempt(
                 )
             else:
                 port.signin()
-            target = port.snapshot()
+            if city:
+                from apps.nte.city import prepare, city_memory
+
+                if not continuing:
+                    journal(**city_memory(journal.previous, account, day, journal.data["package"]))
+                target = dict(prepare(port, continuing), package=journal.data["package"])
+            else:
+                target = port.snapshot()
             history = journal.previous.get("history", [])
             plan = choose(
                 account,
@@ -803,6 +926,7 @@ def attempt(
                         target,
                         plan,
                         bag_full=journal.previous.get("reason") == "BAG_FULL",
+                        report=journal,
                         **port.plan_evidence,
                     )
                 finally:
@@ -818,18 +942,48 @@ def attempt(
             )
             # Planning can outlive the input frame. Reacquire without
             # repeating the navigation or relaxing the freshness guard.
-            require(
-                s.observe(12, expected=("WORLD", "DOOR")) in ("WORLD", "DOOR"), "PLAN_VIEW_CHANGED"
-            )
-            Routine(port, journal, plan=plan).run()
+            if city:
+                from apps.nte.gallery import Gallery
+
+                Gallery(port, journal, plan=plan).run_city()
+            else:
+                require(
+                    s.observe(12, expected=("WORLD", "DOOR")) in ("WORLD", "DOOR"),
+                    "PLAN_VIEW_CHANGED",
+                )
+                Routine(port, journal, plan=plan).run()
             s.guard()
             if journal.data["spent"] > 0:
                 row = dict(asdict(plan), mode="production", settled=True, pending=False)
                 journal(history=(history + [row])[-32:])
             return "complete"
     except Exception as exc:
-        if s and s.supervisor and s.review and s.review.attempted:
+        if city and s and journal.data.get("city_phase"):
+            keep = True
+            journal(preserved=True, city_error=getattr(exc, "code", type(exc).__name__))
+        if (
+            city
+            and journal.data.get("city_phase")
+            and (
+                not advisor
+                or journal.data.get("calibration_needed")
+                or getattr(exc, "code", None) in ("INCOME_UNVERIFIED", "BOND_UNVERIFIED")
+            )
+        ):
+            # Do not ask the reviewer to send a second gift or collect income again.
+            journal(disposition="calibrate")
+        elif s and s.supervisor and s.review and s.review.attempted:
             keep = bool(advisor) and s.supervisor.disposition != "abort"
+            journal(preserved=keep, disposition=s.supervisor.disposition or "hold")
+        elif (
+            advisor
+            and s
+            and s.observed is not None
+            and s.supervisor
+            and journal.data.get("external_reviews")
+            and journal.data["external_reviews"][-1].get("frame_id") == s.observed.frame_id
+        ):
+            keep = s.supervisor.disposition != "abort"
             journal(preserved=keep, disposition=s.supervisor.disposition or "hold")
         elif advisor and s and s.observed is not None:
             f = s.observed
@@ -909,6 +1063,7 @@ def run(
     resume_signin=False,
     resume_tasks=False,
     team_plan=None,
+    city=False,
 ):
     from ext_intf.windows import launch_lock
     from visual_processing.games.nte_growth import GrowthVision
@@ -927,8 +1082,13 @@ def run(
             "TASK_CONFLICT",
         )
         require(team_plan is None or resume_tasks, "TRIAL_SCOPE")
+        city_resume = city and not resume_login and manager.status()["state"] != "NOT_RUNNING"
+        if city:
+            require(advisor is not None, "CITY_ADVISOR")
+            require(not (trial or resume_tasks or resume_signin or team_plan), "CITY_CONFLICT")
         require(
-            resume_tasks
+            city_resume
+            or resume_tasks
             or resume_login
             or resume_signin
             or manager.status()["state"] == "NOT_RUNNING",
@@ -937,7 +1097,12 @@ def run(
         require(not (trial and external is not None), "TRIAL_PLAN")
         root = ROOT / "state" / "nte"
         daily, experiment = (
-            Journal(root, resume_signin=resume_signin, resume_tasks=resume_tasks),
+            Journal(
+                root,
+                resume_signin=resume_signin,
+                resume_tasks=resume_tasks,
+                resume_city=city_resume,
+            ),
             Journal(root / "dove"),
         )
         journal = experiment if trial else daily
@@ -952,8 +1117,63 @@ def run(
             journal(launch_state=label, launch_times=timeline)
 
         manager.on_state = milestone
+        if advisor:
+
+            def launcher_review(frame, observed):
+                # A publisher launcher is not a valid recipient of in-game commands.
+                result = advisor.review(
+                    "nte",
+                    "login",
+                    "timeout",
+                    1,
+                    1,
+                    frame.pixels,
+                    issues=["LAUNCHER_PENDING"],
+                    control={
+                        "episode": frame.session_id,
+                        "state": "login.launcher",
+                        "observed": observed,
+                        "allowed": ["wait", "hold", "escalate"],
+                        "targets": {},
+                        "detail": "异环启动器。开始更新和开始游戏均由本地执行。下载或加载中选 wait。独立弹窗可能不在截图内。",
+                    },
+                )
+                journal(launcher_review=result, launcher_observed=observed)
+                return bool(result and result["choice"] == "wait")
+
+            manager.launcher_review = launcher_review
         vision = GrowthVision(TRACES)
         resume = resume_entry(manager, vision, advisor, journal) if resume_login else None
+        if city and not city_resume and not resume_login:
+            from apps.nte.city import city_memory
+
+            # Refuse to overwrite an outstanding same-day ledger before starting the client.
+            daily.data.update(
+                city_memory(daily.previous, account, game_day(), check_version(manager.p))
+            )
+        if city_resume:
+            prev, live = journal.previous, manager.status()
+            require(
+                advisor
+                and prev.get("preserved")
+                and prev.get("city_phase")
+                and (not prev["spent"] or prev.get("gallery_step"))
+                and prev.get("account") == account
+                and prev["day"] == game_day()
+                and live["state"] == "ON_TARGET"
+                and live.get("pid") == prev.get("owned_pid")
+                and check_version(manager.p) == prev.get("package"),
+                "CITY_OWNER",
+            )
+            resume = dict(live, city=True)
+            journal.data = dict(
+                prev,
+                status="running",
+                reason=None,
+                preserved=False,
+                review=None,
+                resumed_from=prev["trace"],
+            )
         if resume_tasks:
             resume = resume_free_tasks(
                 manager, vision, advisor, journal.previous, account, team_plan
@@ -972,7 +1192,7 @@ def run(
         incident_history = []
         if journal.previous.get("account") == account:
             incident_history = list(journal.previous.get("incident_history", []))
-            if not resume_signin and journal.previous.get("incidents"):
+            if not (resume_signin or city_resume) and journal.previous.get("incidents"):
                 incident_history.append(
                     {"day": journal.previous.get("day"), "incidents": journal.previous["incidents"]}
                 )
@@ -996,6 +1216,7 @@ def run(
                     trial=trial,
                     advisor=advisor,
                     resume=resume,
+                    city=city,
                 )
                 == "restart"
             ):
@@ -1021,6 +1242,7 @@ def run(
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--execute", action="store_true")
+    cli.add_argument("--city", action="store_true", help="每日先核对一咖舍与羁遇，支持同实例接续")
     cli.add_argument("--trial-dove", action="store_true", help="单场小心鸽子 VII，仅结算 40")
     cli.add_argument("--account", default="local", help="本机账号别名。切换账号时使用不同别名")
     cli.add_argument("--plan", type=Path, help="当天的外部养成方案 JSON")
@@ -1037,6 +1259,8 @@ if __name__ == "__main__":
         "--resume-signin", action="store_true", help="核验保留的免费签到回执后继续，禁止重领"
     )
     args = cli.parse_args()
+    if args.city and args.execute and not (args.claude or args.terra_session):
+        cli.error("--city 需要选定一个 Ext Agent，例 --claude")
     if args.claude and (args.terra_session or not args.execute or args.plan or args.trial_dove):
         cli.error("--claude 仅用于正式每日，不能并用其他代理或方案")
     if args.execute:
@@ -1046,6 +1270,7 @@ if __name__ == "__main__":
             trial=args.trial_dove,
             terra_session=args.terra_session,
             claude=args.claude,
+            city=args.city,
             resume_login=args.resume_login,
             resume_tasks=args.resume_tasks,
             team_plan=json.loads(args.team_plan.read_text(encoding="utf-8-sig"))
@@ -1058,11 +1283,19 @@ if __name__ == "__main__":
             json.dumps(
                 {
                     "mode": "plan",
-                    "version": VERSION,
-                    "stage": DOVE if args.trial_dove else STAGE,
-                    "costs": (40,) if args.trial_dove else COSTS,
+                    "version": "installed" if args.city else VERSION,
+                    "stage": "guide_recommendation"
+                    if args.city
+                    else DOVE
+                    if args.trial_dove
+                    else STAGE,
+                    "costs": "balance / 40" if args.city else (40,) if args.trial_dove else COSTS,
                     "refill": ["reserve", "vial_60"],
-                    "strategy": "experiment" if args.trial_dove else "external/history/daily_only",
+                    "strategy": "experiment"
+                    if args.trial_dove
+                    else "verified_guide/agent"
+                    if args.city
+                    else "external/history/daily_only",
                 },
                 ensure_ascii=False,
             )

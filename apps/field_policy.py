@@ -32,7 +32,9 @@ def recommendation(game, target):
     if (
         not isinstance(target, dict)
         or target.get("source") != p.SOURCE
-        or target.get("name") != p.TARGET
+        or (game != "wuthering" and target.get("name") != p.TARGET)
+        or not isinstance(target.get("name"), str)
+        or not target["name"].strip()
     ):
         return None
     stage = p.preferred(target)
@@ -100,7 +102,7 @@ def select(ctx, *, external=None, history=()):
     def compatible(row):
         return (
             isinstance(row, dict)
-            and name == policy.TARGET
+            and (name == policy.TARGET or (game == "wuthering" and bool(name)))
             and allowed(row.get("stage"))
             and row.get("account") == account
             and row.get("target") == name
@@ -131,7 +133,12 @@ def select(ctx, *, external=None, history=()):
     # Prefer simultaneous waveplate + echo progress over repeating a prior
     # material run. Explicit today's plan and the live capability list still win.
     if game == "wuthering" and ctx.get("prefer_echo") is True and allowed(wu.FARM):
-        return freeze(wu.FARM, "daily_only")
+        budget = ctx.get("budget")
+        if type(budget) is int and budget < wu.STAGES[wu.FARM][1]:
+            if allowed(wu.DEFAULT) and budget >= wu.STAGES[wu.DEFAULT][1]:
+                return freeze(wu.DEFAULT, "daily_only")
+        else:
+            return freeze(wu.FARM, "daily_only")
     row = latest_plan(
         history, today, account=account, version=policy.VERSION, game=game, compatible=reusable
     )

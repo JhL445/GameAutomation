@@ -4,7 +4,7 @@ import argparse
 import itertools
 import json
 import time
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from threading import Event
 from uuid import uuid4
@@ -61,7 +61,7 @@ def inspect(profile, owner, probe, anchors, report, directory, guard):
         for key, action in steps:
             node = key
             report["node"] = node
-            trace = Trace(directory / node, "genshin", source="local", version=VERSION)
+            trace = Trace(directory / node, "genshin", source="local", version=report["version"])
             previous = last = None
             until = time.monotonic() + 11
             while time.monotonic() < until:
@@ -138,7 +138,8 @@ def inspect(profile, owner, probe, anchors, report, directory, guard):
 
 def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=None, frames=None):
     """Ask only for preferences among observed names. No controls or account fields."""
-    from apps.claude_cli import invoke
+    from apps.claude_cli import full_access, invoke
+    from apps.claude_brief import research_rules
     from apps.claude_control import _public
     from apps.claude_transport import exchange
     from apps.terra_context import context
@@ -156,8 +157,9 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
                     "artifact": artifact,
                 }
     text = (
-        "你是唯一的原神 Ext Agent。只处理培养选本，不调用工具，无游戏输入权限。"
-        "仅使用本次提升指南首位目标和候选，忽略历史会话中的其他角色、游戏及旧策略。"
+        "你是唯一的原神 Ext Agent。只处理培养选本，无游戏输入权限。"
+        + (research_rules("training") if full_access(binding) else "不调用工具。")
+        + "仅使用本次提升指南首位目标和候选，忽略历史会话中的其他角色、游戏及旧策略。"
         "按武器 > 天赋 > 圣遗物选组合。武器和天赋都要求有材料缺口且当天确认开放，限时开放不能证明可进。"
         "只输出单行 JSON，ref 原样回显，scene 填 TRAINING_PLAN，choice 填 choices 中的键或 defer，"
         "reason 简述优先与备选的原因，不要承诺场次、开放日期或执行结果。"
@@ -226,6 +228,10 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
         **choices[answer["choice"]],
         "reason": answer["reason"][:400],
     }
+    if "guide_revision" in stats:
+        record.update(
+            guide_revision=stats["guide_revision"], guide_refreshed=stats["guide_refreshed"]
+        )
     atomic(
         folder / "preference.json",
         {
@@ -267,6 +273,17 @@ def update_training(folder, report, store, advisor, evidence=None):
     report["recommendation"] = result["suggestion"]
     report["source"] = result["origin"]
     return result
+
+
+@contextmanager
+def preserve_failure(worker, supervisor):
+    """Propagate an unresolved outcome before the launch owner cleans up."""
+    try:
+        yield
+    except Exception:
+        if supervisor.owned and supervisor.disposition not in ("restart", "abort"):
+            worker.hold_owned = True
+        raise
 
 
 def run(
@@ -322,7 +339,10 @@ def run(
     start = time.monotonic()
     try:
         guard()
-        with nullcontext(existing) if existing is not None else worker.owned(profile, update) as w:
+        with (
+            nullcontext(existing) if existing is not None else worker.owned(profile, update) as w,
+            preserve_failure(worker, supervisor),
+        ):
             owner = (w.pid, w.hwnd, w.process_started)
             report.update(node="login", owner=owner)
             if existing is None:

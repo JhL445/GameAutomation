@@ -8,6 +8,7 @@ import time
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
+from types import SimpleNamespace
 from uuid import uuid4
 
 from apps.menu_rewards import MenuRewards, review, rewards
@@ -412,7 +413,38 @@ class Live:
                 continue
             if receipt:
                 validate_after(receipt, before, f)
-            if not watch.window.fresh(f):
+            if watch.window.gate.delegation is None:
+                watch.window.enable(ctrl)
+            window = watch.window
+            delegation = window.gate.delegation
+            control = (
+                delegation
+                and not delegation.used
+                and (window.gate.result or {}).get("choice") == "control"
+                and window.fresh(f)
+            )
+            try:
+                admitted = window.admit(f)
+            finally:
+                # The two proof frames are consumed before the locator sees them.
+                # Keep both, including a local veto or a missing input receipt.
+                if control:
+                    audit = delegation.audit
+                    marker = SimpleNamespace(
+                        node=window.node,
+                        status="control",
+                        reason="control_proof",
+                        attempts=window.watch.attempts,
+                    )
+                    log.record(
+                        item,
+                        marker,
+                        detour="control_proof",
+                        trigger_frame=audit.get("trigger_frame"),
+                        delivery=audit.get("delivery", "checking"),
+                        operation=audit.get("operation"),
+                    )
+            if not admitted:
                 continue
             if (
                 route == "daily"
@@ -470,7 +502,14 @@ class Live:
                     watch.extended = time.monotonic() + watch.window.duration
                     deadline = watch.extended
                 continue
-            trigger = watch.inspect(o, loc, time.monotonic())
+            overlay = watch.overlay(o, self.status)
+            if overlay == "observe":
+                log.record(item, loc, detour="optional_reward")
+                agent.previous = agent.offer = None
+                locator.resume_observation()
+                stream.request(vision_policy.DETAIL)
+                continue
+            trigger = overlay or watch.inspect(o, loc, time.monotonic())
             if trigger:
                 stats["last"]["trigger"] = trigger
                 log.record(item, loc, trigger=trigger)
@@ -590,7 +629,10 @@ class Live:
                 log.record(item, loc, **handling)
                 continue
             if o.scene in expected_at_read and not o.issues and loc.status != "partial":
-                self.supervisor.confirm(f, o.scene, loc.node)
+                trial = watch.window.gate.adaptation
+                self.supervisor.confirm(
+                    f, o.scene, loc.node, recovery_node=trial.pattern.node if trial else None
+                )
             if done and route == "daily":
                 # Four checks are a receipt for the free task. Meter OCR,
                 # planning and an optional dungeon must not delay this commit.
@@ -839,6 +881,32 @@ def full_task(live, vp, ctrl, campaign):
     campaign.finish(snapshot)
 
 
+def prepare_recording(account="default", budget=300):
+    """Explicit restart between recordings. Leave the new game untouched until start."""
+    from .monitor import Monitor
+    from .resume import retained, entry_only, ticket, require
+
+    with windows.launch_lock("zzz.daily"):
+        manager = Manager(load_profile("zzz"))
+        p = manager.p
+        require(installed(p) == VERSION and manager.status()["state"] == "ON_TARGET")
+        window = WindowManager(p).get_info()
+        retained(LEDGER, RUNS, Monitor(STATE, account, VERSION), BASE, p, window, budget)
+        old = json.loads(LEDGER.read_text("utf8"))
+        entry_only(old)
+        manager.close(expected_pid=window.pid)
+        require(manager.status()["state"] == "NOT_RUNNING")
+        result = manager.launch()
+        require(result.get("action") == "launched" and result.get("state") == "ON_TARGET")
+        new = WindowManager(p).get_info()
+        require(
+            (result["pid"], result["hwnd"]) == (new.pid, new.hwnd)
+            and target_matches(new, p.monitor)
+        )
+        save(STATE / "recording.json", ticket(old, new))
+        return dict(state="READY", foreground=new.is_foreground, size=new.client_size)
+
+
 def experiment(
     extra=None,
     *,
@@ -849,12 +917,17 @@ def experiment(
     budget=300,
     provider=None,
     resume_daily=False,
+    from_recording=False,
     free_fund=None,
     resume_patrol=False,
     cancel_event=None,
 ):
     if free_fund is None:
         free_fund = full
+    if from_recording:
+        if not full or not provider or resume_patrol or resume_daily:
+            raise ValueError("recording requires a supervised fresh daily")
+        resume_daily = True
     if resume_patrol:
         from .retained_patrol import supervised
 
@@ -890,7 +963,7 @@ def experiment(
             p,
             WindowManager(p).get_info(),
             budget,
-            **({} if resume_patrol else {"probe": probe_menus}),
+            **({} if resume_patrol else {"probe": probe_menus, "recording": from_recording}),
         )
     elif manager.status()["state"] != "NOT_RUNNING":
         raise LaunchError("EXISTING", "不接管已打开的游戏")
@@ -1172,6 +1245,9 @@ if __name__ == "__main__":
     parser.add_argument("--terra", action="store_true", help="由 Terra 规划养成和复核异常")
     parser.add_argument("--terra-session", help="常驻 Terra 私有会话 ID")
     parser.add_argument("--claude", action="store_true", help="用 Claude 进行养成规划和异常复核")
+    parser.add_argument(
+        "--from-recording", action="store_true", help="从本轮重录准备的登录窗口开始"
+    )
     parser.add_argument("--resume-daily", action="store_true", help="复核同一实例中保留的日常回执")
     parser.add_argument(
         "--resume-patrol", action="store_true", help="核对保留现场的巡防回执后继续观察"
@@ -1204,6 +1280,7 @@ if __name__ == "__main__":
                 budget=args.budget,
                 provider=provider,
                 resume_daily=args.resume_daily,
+                from_recording=args.from_recording,
                 resume_patrol=args.resume_patrol,
                 free_fund=args.free_fund,
             )

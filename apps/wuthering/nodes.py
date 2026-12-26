@@ -29,13 +29,13 @@ TASKS = {
         ready="B1",
         launch_failed="A8",
     ),
-    "A3": task("首次选本时取本轮答复", available="A4", missing="A5", invalid="D6"),
+    "A3": task("核对目标再取选本答复", available="A4", missing="A5", invalid="D6"),
     "A4": task("核实目标、副本和规则", specified="A6", invalid="D6"),
     "A5": task("匹配历史或本地保底", selected="A6", unavailable="D6"),
     "A6": task("冻结本轮方案", frozen="B4"),
     "A7": task("无需启动", skipped="D7"),
     "A8": task("记录启动错误", recovery=STOP, logged="D6"),
-    "A9": task("新目标仅供下轮", deferred="D7"),
+    "A9": task("退出时换目标留给下轮", deferred="D7"),
     "B1": task("活跃五档后查电台", DETAIL, recovery=VERIFY, checked="B2"),
     "B2": task(
         "核实活跃与奖励",
@@ -74,6 +74,7 @@ TASKS = {
         DETAIL,
         recovery=VERIFY,
         verified="C6",
+        rechallenge="C2",
         game_managed="C7",
     ),
     "C6": task("返回活跃页并复查", MENU, recovery=VERIFY, returned="B1"),
@@ -108,8 +109,10 @@ VIEWS = {
         "A2.monthly B1.guide B1.daily A6.target B1.events B1.pass",
         recovery=WORLD,
     ),
-    "A6.target": view("培养目标和材料", DETAIL, "B1.daily B6.domain C6.world B1.guide A2.world"),
-    "B1.guide": view("指南分类", MENU, "B1.daily A6.target B6.domain"),
+    "A6.target": view(
+        "培养目标和材料", DETAIL, "B1.daily B5.tacet B6.domain C6.world B1.guide A2.world"
+    ),
+    "B1.guide": view("指南分类", MENU, "B1.daily A6.target B5.tacet B6.domain"),
     "B1.daily": view(
         "活跃行迹",
         DETAIL,
@@ -117,7 +120,8 @@ VIEWS = {
         recovery=VERIFY,
     ),
     "B1.pass": view("电台任务", MENU, "A2.world B1.events B1.daily", recovery=VERIFY),
-    "B1.events": view("活动与签到", MENU, "A2.world B1.pass B1.daily", recovery=VERIFY),
+    "B1.events": view("活动与当期签到复核", DETAIL, "A2.world B1.pass B1.daily", recovery=VERIFY),
+    "B5.tacet": view("无音区名称与同排入口", DETAIL, "team.party B1.guide B1.daily"),
     "B6.domain": view("材料本关卡页", MENU, "team.party A6.target B1.daily"),
     "team.party": view("出战编队", MENU, "C2.ready C2.start"),
     "C2.ready": view(
@@ -128,18 +132,20 @@ VIEWS = {
         recovery=TRACK,
     ),
     "C2.start": view(
-        "挑战交互提示",
+        "挑战提示与起手位血量",
         policy.COMBAT,
-        "C4.fight C4.echo C4.seek C4.interact",
+        "C4.fight C4.echo C4.seek C4.interact C4.leave",
         recovery=TRACK,
     ),
     "C4.fight": view(
         "计时器和出战位有效",
         policy.COMBAT,
-        "C4.echo C4.seek C4.interact",
+        "C4.echo C4.seek C4.interact C4.leave",
         mode=CONTINUOUS,
         recovery=FIGHT,
     ),
+    "C4.leave": view("低血或倒下，退出副本", DETAIL, "C4.revive", recovery=VERIFY),
+    "C4.revive": view("中枢恢复并逐位验满血", DETAIL, "B1.guide A6.target", recovery=VERIFY),
     "C4.echo": view(
         "战斗声骸形态",
         policy.COMBAT,
@@ -157,7 +163,10 @@ VIEWS = {
     "C4.interact": view("通关且有领取提示", MENU, "C4.cost C4.seek C6.free", recovery=VERIFY),
     "C4.cost": view("波片与单倍双倍费用", DETAIL, "C5.result", recovery=VERIFY),
     "C5.result": view(
-        "结算奖励页", DETAIL, "C6.world B1.guide B1.daily A6.target", recovery=VERIFY
+        "结算奖励页",
+        DETAIL,
+        "C2.ready C2.start C6.world B1.guide B1.daily A6.target",
+        recovery=VERIFY,
     ),
     "C6.free": view("免费挑战离场提示", MENU, "C6.world B1.guide B1.daily", recovery=VERIFY),
     "C6.world": view("挑战后返回大世界", MENU, "B1.guide B1.daily A6.target B1.pass"),
@@ -176,6 +185,7 @@ SIMPLE = {
     "READY": "C2.ready",
     "START": "C2.start",
     "ECHO": "C4.echo",
+    "REVIVE_PROMPT": "C4.leave",
     "SETTLED": "C5.result",
     "LEAVE_FREE": "C6.free",
 }
@@ -195,6 +205,8 @@ def valid_marker(xy):
 def classify(obs, f, prior):
     scene = obs.scene
     if scene == "WORLD":
+        if prior in ("C4.leave", "C4.revive"):
+            return "C4.revive"
         return "C6.world" if prior in {"C5.result", "C6.free", "C6.world"} else "A2.world"
     if scene == "TEAM":
         party = f.get("party")
@@ -227,7 +239,8 @@ def classify(obs, f, prior):
                 and type(o.get("cost")) is int
                 for o in options
             )
-            and {(o.get("multiplier"), o.get("cost")) for o in options} == {(1, 40), (2, 80)}
+            and {(o.get("multiplier"), o.get("cost")) for o in options}
+            in ({(1, 40), (2, 80)}, {(1, 60), (2, 120)})
         ):
             return "C4.cost"
     return SIMPLE.get(scene)

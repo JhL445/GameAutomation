@@ -62,6 +62,8 @@ def claim_scope(step, index, multiplier):
             ("C5.result", {"SETTLED"}, True),
         )[index]
     phases = {
+        "UNCLAIMED": "C6.free",
+        "FREE_EXIT": "C6.free",
         "WORLD": "A2.world",
         "GUIDE": "B1.guide",
         "DAILY": "B1.daily",
@@ -69,10 +71,14 @@ def claim_scope(step, index, multiplier):
         "SUPPORTED_TARGET": "A6.target",
         "BUDGET": "A6.target",
         "DOMAIN": "B6.domain",
+        "TACET_TAB": "B1.guide",
+        "TACET": "B5.tacet",
+        "TACET_FIGHT": "C2.start",
         "TEAM": "team.party",
         "READY": "C2.ready",
         "START": "C2.start",
         "SETTLED": "C5.result",
+        "RECHALLENGE": "C5.result",
         "BALANCE": "A6.target",
     }
     return phases[step], {step}, False

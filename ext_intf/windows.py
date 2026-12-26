@@ -243,6 +243,17 @@ def _identity(pid: int, hwnd: int, profile: Profile):
         raise
 
 
+def restore_launcher(pid: int, hwnd: int, profile: Profile) -> None:
+    """Request one nonblocking restore. The launch loop verifies a fresh visible window."""
+    if profile.game != "nte_launcher" or not _identity(pid, hwnd, profile):
+        raise LaunchError("INSTANCE_CHANGED", "启动器窗口已变化。")
+    if win32gui.IsIconic(hwnd):
+        restore = ctypes.WinDLL("user32", use_last_error=True).ShowWindowAsync
+        restore.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        restore.restype = ctypes.c_int
+        restore(hwnd, win32con.SW_RESTORE)
+
+
 def matches_window(sample: WindowSample, profile: Profile) -> bool:
     return _identity(sample.pid, sample.hwnd, profile) == (
         sample.thread_id,

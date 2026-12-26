@@ -26,6 +26,7 @@ class Navigation(TestCase):
         camera, vision, ctrl = Mock(), Mock(), Mock()
         camera.read.side_effect = [
             SimpleNamespace(
+                session_id="session",
                 frame_id=i,
                 captured_ns=i * 250_000_000,
                 input_ready=True,

@@ -28,7 +28,7 @@ class Templates:
     def score(self, image, key):
         import cv2
 
-        if image.shape[:2] != (1080, 1920):
+        if image.shape[:2] != (1080, 1920) or not self.templates.get(key):
             return -1
         return min(
             float(cv2.matchTemplate(patch(image, r), p, cv2.TM_CCOEFF_NORMED)[0, 0])
@@ -39,7 +39,7 @@ class Templates:
         """Exact minimum for a passing page. One failed anchor rules it out."""
         import cv2
 
-        if image.shape[:2] != (1080, 1920) or not self.templates[key]:
+        if image.shape[:2] != (1080, 1920) or not self.templates.get(key):
             return -1.0
         minimum = 1.0
         for rect, template in self.templates[key]:

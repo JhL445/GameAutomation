@@ -76,7 +76,7 @@
   <polygon points="1103.0,417.0 1090.0,423.0 1090.0,411.0" fill="#48647A" />
   <rect x="24" y="490" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="522" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">秘境导航</text>
-  <text x="1350" y="521" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">难度选中后核对阵容，再匹配本地连招库。</text>
+  <text x="1350" y="521" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">按名称和类型核对入口。战斗连招按实战队伍与槽序匹配，换本不换连招。</text>
   <g id="daily.DAILY@entry">
     <rect x="47" y="560" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="598.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">委托进度与领取</text>

@@ -46,8 +46,11 @@ class FailureWindow:
         trace = session.trace
         if trace is None:
             # Cold-start or passive observation. Never edit a settled action segment.
+            name = f"{session.serial:03}-review"
+            if (session.folder / name).exists():
+                name += f"-{session.observed.frame_id}"
             trace = Trace(
-                session.folder / f"{session.serial:03}-review",
+                session.folder / name,
                 "nte",
                 source="local",
                 version=session.state.get("package") or VERSION,

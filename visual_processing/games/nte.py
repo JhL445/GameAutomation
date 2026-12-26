@@ -199,6 +199,13 @@ class Vision(Templates):
         self.setup_battle(root, specs)
 
     def match(self, image, key, threshold=0.87):
+        if key == "LOOT" and getattr(self, "city", False) and threshold <= 0.88:
+            from .human_cues import matches
+
+            if matches("nte", "souvenir", image):
+                return True
+        if key == "VICTORY" and hasattr(self, "gallery_start"):
+            return self.score(image, key) >= threshold
         if super().match(image, key, threshold):
             return True
         if key == "ARRIVED" and image.shape[:2] == (1080, 1920) and threshold <= 0.88:
@@ -221,8 +228,42 @@ class Vision(Templates):
                 cv2.matchTemplate(patch(image, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0]
                 for r, ref in self.world_hud
             ]
-            if min(scores) > 0.90:
+            # A translucent F4 caption can drift by ~.01 with moving reflections.
+            # Require the chat prompt, the four top key groups and high overall agreement.
+            if min(scores) > 0.90 or (min(scores) >= 0.86 and sum(scores) >= 4.56):
                 return True
+            toolbar = min(scores[1:]) > 0.65 and sum(scores[1:]) > 3.2
+            # Bright skies show through transparent toolbar icons. Use labelled
+            # shortcuts across the HUD and chat rather than the scenery behind them.
+            glare = scores[0] > 0.40 and max(scores[1:]) > 0.40
+            if (toolbar or glare) and getattr(self, "city", False):
+                from .nte_city import field, for_image
+
+                lines = for_image(image)
+                keys = [
+                    (157, 35, 182, 54),
+                    (667, 34, 690, 54),
+                    (710, 34, 732, 54),
+                    (747, 35, 773, 54),
+                    (786, 33, 820, 54),
+                    (911, 34, 945, 55),
+                ]
+                labels = [field(lines, box) for box in keys]
+                if (
+                    toolbar
+                    and sum(a == b for a, b in zip(labels, ("F5", "F1", "F2", "F3", "F4", "ESC")))
+                    >= 5
+                ):
+                    return True
+                if (
+                    glare
+                    and labels[0] == "F5"
+                    and labels[-1] == "ESC"
+                    and labels[1] in ("F1", "F")
+                    and field(lines, (8, 494, 70, 522)) == "Enter"
+                    and (labels[4] == "F4" or field(lines, (789, 35, 815, 53)) == "F4")
+                ):
+                    return True
             # Post-battle rooftops show through the chat bar. Require all four
             # quick-access controls and the separate right-hand icons.
             if (
@@ -465,7 +506,16 @@ class Vision(Templates):
                 cv2.matchTemplate(patch(image, b), ref, cv2.TM_CCOEFF_NORMED)[0, 0]
                 for b, ref in self.templates[key]
             ]
-            return title >= 0.83 and prompt >= 0.65 and ticket >= 0.94 and threshold <= 0.88
+            if title < 0.83 or ticket < 0.94 or threshold > 0.88:
+                return False
+            if prompt >= 0.65:
+                return True
+            # The animated button can lose template contrast even when both
+            # the card and the L3 claim text are stable on consecutive frames.
+            from .menu_ocr import for_image
+            from .nte_menu import free_prompt
+
+            return bool(free_prompt(for_image(image), "MONTHLY"))
         if key == "LOGIN_TASK" and threshold <= 0.88 and image.shape[:2] == (1080, 1920):
             import cv2
             from .field import patch
@@ -549,7 +599,29 @@ class Vision(Templates):
             im[2 * y - 8 : 2 * y + 9, 1874:1890, :3].mean(axis=2).max()
             for y in (125, 190, 256, 323)
         ]
-        return all(p < 190 if n == slot else p > 205 for n, p in enumerate(peaks, 1))
+        # JPEG ringing can add one bright pixel to a dim key. Accept a
+        # borderline key only if every other number is at least 40 brighter.
+        if not 1 <= slot <= len(peaks):
+            return False
+        active = peaks[slot - 1]
+        other = min(p for n, p in enumerate(peaks, 1) if n != slot)
+        if (active < 190 and other > 205) or (active < 195 and other - active >= 40):
+            return True
+        if max(peaks) < 180 or active >= 175 or sum(v < 195 for v in peaks) < 2:
+            return False
+        # A just-departed character can be dimmed by swap cooldown too.
+        # Its number still has contrast. Abstain if several badges are fading.
+        import numpy as np
+
+        keys = np.stack([im[y - 9 : y + 9, 1873:1891, :3].mean(2) for y in (250, 380, 512, 646)])
+        low, high = np.percentile(keys, (10, 95), axis=(1, 2))
+        delta = high - low
+        return bool(
+            40 <= delta[slot - 1] <= 85
+            and all(
+                d >= max(94, delta[slot - 1] + 23) for j, d in enumerate(delta) if j != slot - 1
+            )
+        )
 
     @staticmethod
     def balance(reader, scene, images):
@@ -562,6 +634,12 @@ class Vision(Templates):
     def score(self, image, key):
         """The 1.6 challenge counter moved. The top-left exit did not."""
         score = super().score(image, key)
+        if key == "VICTORY" and hasattr(self, "gallery_start") and 0.45 < score < 0.74:
+            # A bright floor or billboard leaks through the translucent result banner.
+            from .menu_ocr import for_image
+
+            if for_image(image).read("nte.victory", (870, 208, 1040, 264)) == "挑战成功":
+                return 0.9
         if (
             key != "FIGHT"
             or score > 0.70
@@ -586,6 +664,12 @@ class Vision(Templates):
 
         if not self.team(im):
             return False
+        if hasattr(self, "gallery_start"):
+            return self.score(im, "FIGHT") > 0.70 and any(
+                cv2.matchTemplate(patch(im, (41, 168, 70, 185)), ref, cv2.TM_CCOEFF_NORMED)[0, 0]
+                > 0.75
+                for ref in self.gallery_start
+            )
         if (
             cv2.matchTemplate(patch(im, (42, 159, 71, 177)), self.start, cv2.TM_CCOEFF_NORMED)[0, 0]
             > 0.8

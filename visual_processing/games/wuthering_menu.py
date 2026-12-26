@@ -5,6 +5,33 @@ import re
 from .menu_ocr import exception_hint, menu
 
 
+def active_health(image):
+    """L3 on a validated 1080p world/combat HUD. A zero numerator is meaningful."""
+    from .menu_ocr import for_image
+
+    if getattr(image, "shape", ())[:2] != (1080, 1920):
+        return None
+    text = for_image(image).read("party.hp", (876, 1026, 1024, 1047), pad=3, min_score=0.95)
+    match = re.fullmatch(r"(0|[1-9][0-9]{0,5})/([1-9][0-9]{3,5})", text or "")
+    if match:
+        hp, maximum = map(int, match.groups())
+        if hp <= maximum:
+            return hp, maximum
+    return None
+
+
+def zero_health(image):
+    """Do not put OCR on the normal combat path. A dark bar alone proves nothing."""
+    if (
+        getattr(image, "shape", ())[:2] == (1080, 1920)
+        and image[1033:1040, 817:828, :3].mean() < 150
+    ):
+        hp = active_health(image)
+        if hp and hp[0] == 0:
+            return hp
+    return None
+
+
 def material_count(image, counter):
     """Called only after target, material family and price anchors have matched."""
     from .menu_ocr import for_image
@@ -31,7 +58,7 @@ def progress(value):
 def daily_rows(lines):
     """Locate the waveplate objective by title, never by its position yesterday."""
     rows = []
-    for i in range(3):
+    for i in range(5):
         dy = i * 140
         title = lines.line(f"daily.{i}.title", (439, 222 + dy, 935, 267 + dy), ("dark", 125))
         if i and title != WAVE:
@@ -42,6 +69,8 @@ def daily_rows(lines):
             ("dark", 151),
             score=0.94,
         )
+        if title == WAVE and not progress(ratio) and hasattr(lines, "read"):
+            ratio = lines.read(f"daily.{i}.wide", (439, 264 + dy, 605, 310 + dy))
         box = (1636, 239 + dy, 1736, 293 + dy)
         light_button = lines.image[253 + dy : 280 + dy, 1600:1630, 1].mean() > 180
         ink = ("dark", 94) if light_button else ("light", 154)
@@ -84,6 +113,21 @@ def receipt(lines):
             return hint
 
 
+def revival(lines):
+    """A consumable picker interrupts a fight. Its confirmation is never a retry."""
+    return (
+        lines.line("revive.title", (300, 173, 650, 256), ("dark", 120), score=0.94)
+        == "选择复苏物品"
+        and lines.line("revive.use", (1250, 749, 1408, 818), ("light", 184), score=0.94) == "确认"
+    )
+
+
+def revive_prompt(image):
+    from .menu_ocr import for_image
+
+    return image.shape[:2] == (1080, 1920) and revival(for_image(image))
+
+
 def defeat(lines):
     """Require three independently located labels before offering the retry proof."""
     proof = []
@@ -115,6 +159,10 @@ def inspect_panel(reader):
             out.facts.update(facts)
             return
     if out.scene in ("UNKNOWN", "MENU"):
+        if revival(lines):
+            out.scene = "REVIVE_PROMPT"
+            out.facts["dialog"] = "选择复苏物品"
+            return
         hint = receipt(lines)
         if hint:
             out.scene = "REWARDS"

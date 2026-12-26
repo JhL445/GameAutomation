@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from dataset_paths import DATASET
 from apps import field_single as single
 from apps.field_policy import GAMES
 from ext_intf import LaunchError
@@ -50,6 +49,25 @@ class SingleChallenge(TestCase):
         model = Mock(game=game, version=GAMES[game].VERSION)
         model.daily.return_value = {"game": game, "complete": None}
         return profile, self.owner, model, self.folder / game
+
+    @patch.object(single, "tab_balance", return_value=240)
+    def test_target_and_waveplates_must_stabilize_together(self, counter):
+        args = self.inputs("wuthering")
+        old = dict(name="旧", source="training_target")
+        new = dict(name="新", source="training_target")
+        args[2].target.side_effect = [old, new, new]
+        seen = []
+
+        def walk(*args, decide, **kwargs):
+            a, b, c = [decide(i, 1) for i in range(3)]
+            self.assertNotEqual(a, b)
+            self.assertEqual(b, c)
+            self.assertEqual(c[2:], (240, new))
+            self.assertFalse(seen)
+
+        self.walk.side_effect = walk
+        self.assertEqual(single.read_balance(*args, on_training=seen.append), 240)
+        self.assertEqual(seen, [new])
 
     def test_reject_unreviewed_cost_version_balance_or_stage_before_io(self):
         for game, rules in GAMES.items():
@@ -164,6 +182,3 @@ class SingleChallenge(TestCase):
                         expected_balance=120,
                         guard=None,
                     )
-
-
-ROOT = DATASET

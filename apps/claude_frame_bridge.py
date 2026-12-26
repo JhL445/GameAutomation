@@ -102,6 +102,7 @@ class FrameBridge:
         self.anchor, self.reader = frame, reader
         self.fixed = isinstance(reader, FrameWindow)
         self.width = 1600
+        self.record = record
         self.served = record["frame_reads"] = []
         self.last = None
         self.attempts = 0

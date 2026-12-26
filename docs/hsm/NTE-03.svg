@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1540" viewBox="0 0 1400 1540">
-  <rect width="1400" fill="white" height="1540" />
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2714" viewBox="0 0 1400 2714">
+  <rect width="1400" fill="white" height="2714" />
   <text x="44" y="49" fill="#1B3045" font-size="33" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">异环   /   03   战斗、寻奖与结算</text>
   <text x="44" y="93" fill="#48647A" font-size="20" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">通关后停发连招。只在交互提示出现后进入支付页，未决领取不得重发。</text>
   <rect x="783" y="32" width="24" height="21" rx="6" fill="#E3F1FC" stroke="#22587B" stroke-width="1.8" />
@@ -60,128 +60,246 @@
   <polygon points="876.0,342.0 882.0,329.0 870.0,329.0" fill="#48647A" />
   <text x="888.0" y="314.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">已对账</text>
   <rect x="24" y="458" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
-  <text x="45" y="490" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">纪念品</text>
-  <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">方向标被遮挡时暂停移动。交互提示的优先级高于寻路。</text>
-  <g id="combat.FIGHT">
-    <rect x="47" y="528" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
-    <text x="172.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗与槽位</text>
-    <text x="172.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#166755">combat.FIGHT  ·  L1 / 20</text>
+  <text x="45" y="490" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">免领奖练习</text>
+  <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">只验证战斗和寻奖。确认退出后可回到大世界或展馆入口，不进入支付分支。</text>
+  <g id="entry.GALLERY@practice">
+    <rect x="47" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">雕塑展馆</text>
+    <text x="172.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">entry.GALLERY  ·  L3 / 2</text>
   </g>
-  <g id="seek.VICTORY">
-    <rect x="399" y="528" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
-    <text x="524.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">通关与方向标</text>
-    <text x="524.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#166755">seek.VICTORY  ·  L1 / 6</text>
+  <g id="entry.FREE_ENTRY">
+    <rect x="399" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">练习免领奖进入</text>
+    <text x="524.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="14" fill="#22587B">entry.FREE_ENTRY  ·  L3 / 2</text>
   </g>
-  <g id="seek.LOOT">
-    <rect x="751" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="876.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">纪念品交互</text>
-    <text x="876.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">seek.LOOT  ·  L3 / 2</text>
+  <g id="combat.FIGHT@practice">
+    <rect x="751" y="528" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
+    <text x="876.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗与槽位</text>
+    <text x="876.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#166755">combat.FIGHT  ·  L1 / 20</text>
   </g>
-  <g id="pay.PAY">
-    <rect x="1103" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="1228.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核对领取倍率</text>
-    <text x="1228.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.PAY  ·  L3 / 2</text>
+  <g id="seek.FREE_EXIT">
+    <rect x="47" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">练习确认退出</text>
+    <text x="172.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#22587B">seek.FREE_EXIT  ·  L3 / 2</text>
+  </g>
+  <g id="world.WORLD@practice">
+    <rect x="399" y="682" width="250" height="86" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
+    <text x="524.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界界面</text>
+    <text x="524.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">world.WORLD  ·  L3 / 2</text>
   </g>
   <polyline points="297.0,571.0 399.0,571.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="399.0,571.0 386.0,577.0 386.0,565.0" fill="#48647A" />
   <polyline points="649.0,571.0 751.0,571.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="751.0,571.0 738.0,577.0 738.0,565.0" fill="#48647A" />
-  <polyline points="1001.0,571.0 1103.0,571.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="1103.0,571.0 1090.0,577.0 1090.0,565.0" fill="#48647A" />
-  <rect x="24" y="644" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
-  <text x="45" y="676" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">结算分支</text>
-  <text x="1350" y="675" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">核对倍率与普通体力扣减，允许一次自然恢复。双份回执确认后才可续战。</text>
-  <g id="pay.SINGLE">
-    <rect x="47" y="714" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="172.0" y="752.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">资源单倍</text>
-    <text x="172.0" y="781.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.SINGLE  ·  L3 / 2</text>
+  <polyline points="297.0,725.0 399.0,725.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,725.0 386.0,731.0 386.0,719.0" fill="#48647A" />
+  <rect x="24" y="798" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="830" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">纪念品</text>
+  <text x="1350" y="829" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">双帧胜利无标时沿原方向转镜。交互提示淡入就停步，完整提示连续两帧才拾取。</text>
+  <g id="combat.FIGHT">
+    <rect x="47" y="868" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
+    <text x="172.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗与槽位</text>
+    <text x="172.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#166755">combat.FIGHT  ·  L1 / 20</text>
   </g>
-  <g id="pay.PAY@resource">
-    <rect x="399" y="714" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="524.0" y="752.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核对领取倍率</text>
-    <text x="524.0" y="781.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.PAY  ·  L3 / 2</text>
+  <g id="seek.VICTORY">
+    <rect x="399" y="868" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
+    <text x="524.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">通关与方向标</text>
+    <text x="524.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#166755">seek.VICTORY  ·  L1 / 6</text>
   </g>
-  <g id="pay.DOUBLE">
-    <rect x="751" y="714" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="876.0" y="752.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">资源双倍</text>
-    <text x="876.0" y="781.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.DOUBLE  ·  L3 / 2</text>
-  </g>
-  <g id="pay.DOVE40">
-    <rect x="47" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="172.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">材料单倍</text>
-    <text x="172.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.DOVE40  ·  L3 / 2</text>
-  </g>
-  <g id="pay.PAY@material">
-    <rect x="399" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="524.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核对领取倍率</text>
-    <text x="524.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.PAY  ·  L3 / 2</text>
-  </g>
-  <g id="pay.DOVE80">
+  <g id="seek.LOOT">
     <rect x="751" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="876.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">材料双倍</text>
-    <text x="876.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.DOVE80  ·  L3 / 2</text>
+    <text x="876.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">纪念品交互</text>
+    <text x="876.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">seek.LOOT  ·  L3 / 2</text>
   </g>
-  <g id="pay.DROPS">
-    <rect x="399" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="524.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">卡带结算</text>
-    <text x="524.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.DROPS  ·  L3 / 2</text>
+  <g id="pay.PAY">
+    <rect x="1103" y="868" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核对领取倍率</text>
+    <text x="1228.0" y="935.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.PAY  ·  L3 / 2</text>
   </g>
-  <g id="drops.DETAIL">
-    <rect x="751" y="1022" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="876.0" y="1060.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">卡带与标记</text>
-    <text x="876.0" y="1089.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">drops.DETAIL  ·  L3 / 2</text>
-  </g>
-  <polyline points="399.0,757.0 297.0,757.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="297.0,757.0 310.0,751.0 310.0,763.0" fill="#48647A" />
-  <polyline points="649.0,757.0 751.0,757.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="751.0,757.0 738.0,763.0 738.0,751.0" fill="#48647A" />
-  <polyline points="399.0,911.0 297.0,911.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="297.0,911.0 310.0,905.0 310.0,917.0" fill="#48647A" />
+  <polyline points="297.0,911.0 399.0,911.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,911.0 386.0,917.0 386.0,905.0" fill="#48647A" />
   <polyline points="649.0,911.0 751.0,911.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="751.0,911.0 738.0,917.0 738.0,905.0" fill="#48647A" />
-  <polyline points="524.0,954.0 524.0,1022.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="524.0,1022.0 530.0,1009.0 518.0,1009.0" fill="#48647A" />
-  <polyline points="649.0,1065.0 751.0,1065.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="751.0,1065.0 738.0,1071.0 738.0,1059.0" fill="#48647A" />
-  <rect x="24" y="1138" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
-  <text x="45" y="1170" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">资源本续战与收尾</text>
-  <text x="1350" y="1169" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">同一方案内逐笔核账。余额未明不得重领，预算已用完只做免费收尾。</text>
-  <g id="combat.FIGHT@again">
-    <rect x="47" y="1208" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
-    <text x="172.0" y="1246.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗与槽位</text>
-    <text x="172.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#166755">combat.FIGHT  ·  L1 / 20</text>
+  <polyline points="1001.0,911.0 1103.0,911.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,911.0 1090.0,917.0 1090.0,905.0" fill="#48647A" />
+  <rect x="24" y="984" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="1016" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">结算分支</text>
+  <text x="1350" y="1015" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">核对倍率与普通体力扣减，允许一次自然恢复。双份回执确认后才可续战。</text>
+  <g id="pay.SINGLE">
+    <rect x="47" y="1054" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="1092.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">资源单倍</text>
+    <text x="172.0" y="1121.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.SINGLE  ·  L3 / 2</text>
   </g>
-  <g id="pay.DOUBLE@ok">
+  <g id="pay.PAY@resource">
+    <rect x="399" y="1054" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="1092.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核对领取倍率</text>
+    <text x="524.0" y="1121.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.PAY  ·  L3 / 2</text>
+  </g>
+  <g id="pay.DOUBLE">
+    <rect x="751" y="1054" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="1092.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">资源双倍</text>
+    <text x="876.0" y="1121.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.DOUBLE  ·  L3 / 2</text>
+  </g>
+  <g id="pay.DOVE40">
+    <rect x="47" y="1208" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="1246.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">材料单倍</text>
+    <text x="172.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.DOVE40  ·  L3 / 2</text>
+  </g>
+  <g id="pay.PAY@material">
     <rect x="399" y="1208" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="524.0" y="1246.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">资源双倍</text>
-    <text x="524.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.DOUBLE  ·  L3 / 2</text>
+    <text x="524.0" y="1246.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核对领取倍率</text>
+    <text x="524.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.PAY  ·  L3 / 2</text>
   </g>
-  <g id="world.WORLD@back">
-    <rect x="751" y="1208" width="250" height="86" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
-    <text x="876.0" y="1246.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界界面</text>
-    <text x="876.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">world.WORLD  ·  L3 / 2</text>
+  <g id="pay.DOVE80">
+    <rect x="751" y="1208" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="1246.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">材料双倍</text>
+    <text x="876.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.DOVE80  ·  L3 / 2</text>
   </g>
-  <g id="daily.PASS@check">
-    <rect x="1103" y="1208" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="1228.0" y="1246.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">赏令入口</text>
-    <text x="1228.0" y="1275.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.PASS  ·  L3 / 2</text>
+  <g id="pay.DROPS">
+    <rect x="399" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">卡带结算</text>
+    <text x="524.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.DROPS  ·  L3 / 2</text>
   </g>
-  <g id="pay.SINGLE@ok">
+  <g id="drops.DETAIL">
     <rect x="751" y="1362" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
-    <text x="876.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">资源单倍</text>
-    <text x="876.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.SINGLE  ·  L3 / 2</text>
+    <text x="876.0" y="1400.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">卡带与标记</text>
+    <text x="876.0" y="1429.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">drops.DETAIL  ·  L3 / 2</text>
   </g>
+  <polyline points="399.0,1097.0 297.0,1097.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="297.0,1097.0 310.0,1091.0 310.0,1103.0" fill="#48647A" />
+  <polyline points="649.0,1097.0 751.0,1097.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,1097.0 738.0,1103.0 738.0,1091.0" fill="#48647A" />
   <polyline points="399.0,1251.0 297.0,1251.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="297.0,1251.0 310.0,1245.0 310.0,1257.0" fill="#48647A" />
-  <text x="348.0" y="1240.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">有预算</text>
   <polyline points="649.0,1251.0 751.0,1251.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="751.0,1251.0 738.0,1257.0 738.0,1245.0" fill="#48647A" />
-  <text x="700.0" y="1240.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">本批结束</text>
-  <polyline points="1001.0,1251.0 1103.0,1251.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="1103.0,1251.0 1090.0,1257.0 1090.0,1245.0" fill="#48647A" />
-  <text x="1052.0" y="1240.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">查任务</text>
-  <polyline points="876.0,1362.0 876.0,1294.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="876.0,1294.0 870.0,1307.0 882.0,1307.0" fill="#48647A" />
-  <text x="888.0" y="1334.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">本批结束</text>
-  <text x="44" y="1512" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">每批都要核对实际余额，返回每日后重新读取进度。战斗和导航的 FPS 是采样目标。</text>
+  <polyline points="524.0,1294.0 524.0,1362.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="524.0,1362.0 530.0,1349.0 518.0,1349.0" fill="#48647A" />
+  <polyline points="649.0,1405.0 751.0,1405.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,1405.0 738.0,1411.0 738.0,1399.0" fill="#48647A" />
+  <rect x="24" y="1478" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="1510" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">展馆续战与收尾</text>
+  <text x="1350" y="1509" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">核账后按本轮规则逐张检查新卡带。未覆盖的保留，标记回执核实后才可续战。</text>
+  <g id="drops.DETAIL@tape">
+    <rect x="399" y="1548" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="1586.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">卡带与标记</text>
+    <text x="524.0" y="1615.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">drops.DETAIL  ·  L3 / 2</text>
+  </g>
+  <g id="pay.PAY@tape">
+    <rect x="47" y="1702" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="172.0" y="1740.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核对领取倍率</text>
+    <text x="172.0" y="1769.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.PAY  ·  L3 / 2</text>
+  </g>
+  <g id="pay.GALLERY_REWARD">
+    <rect x="399" y="1702" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="1740.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">展馆道具到账</text>
+    <text x="524.0" y="1769.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">pay.GALLERY_REWARD  ·  L3 / 2</text>
+  </g>
+  <g id="world.WORLD@city">
+    <rect x="751" y="1702" width="250" height="86" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
+    <text x="876.0" y="1740.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界界面</text>
+    <text x="876.0" y="1769.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">world.WORLD  ·  L3 / 2</text>
+  </g>
+  <g id="daily.CITY_POINTS@back">
+    <rect x="1103" y="1702" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="1740.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">城市任务积分</text>
+    <text x="1228.0" y="1769.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="13" fill="#22587B">daily.CITY_POINTS  ·  L3 / 2</text>
+  </g>
+  <g id="combat.FIGHT@tape">
+    <rect x="399" y="1856" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
+    <text x="524.0" y="1894.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗与槽位</text>
+    <text x="524.0" y="1923.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#166755">combat.FIGHT  ·  L1 / 20</text>
+  </g>
+  <polyline points="297.0,1745.0 399.0,1745.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,1745.0 386.0,1751.0 386.0,1739.0" fill="#48647A" />
+  <polyline points="649.0,1745.0 751.0,1745.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,1745.0 738.0,1751.0 738.0,1739.0" fill="#48647A" />
+  <polyline points="1001.0,1745.0 1103.0,1745.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,1745.0 1090.0,1751.0 1090.0,1739.0" fill="#48647A" />
+  <polyline points="524.0,1702.0 524.0,1634.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="524.0,1634.0 518.0,1647.0 530.0,1647.0" fill="#48647A" />
+  <text x="536.0" y="1674.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">查新卡带</text>
+  <polyline points="524.0,1788.0 524.0,1856.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="524.0,1856.0 530.0,1843.0 518.0,1843.0" fill="#48647A" />
+  <text x="536.0" y="1828.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">血量正常</text>
+  <rect x="24" y="1972" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="2004" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">展馆低血恢复</text>
+  <text x="1350" y="2003" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">先核账再离场。全队血条恢复后核原目标、展馆 VI 与剩余预算。无恢复通道且已消耗 180 时转每日。</text>
+  <g id="drops@hp">
+    <rect x="47" y="2042" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="172.0" y="2080.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">复核本批新卡带</text>
+    <text x="172.0" y="2109.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">drops  ·  L3 / 2</text>
+  </g>
+  <g id="heal">
+    <rect x="399" y="2042" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="524.0" y="2080.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">电话亭恢复全队</text>
+    <text x="524.0" y="2109.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">heal  ·  L3 / 2</text>
+  </g>
+  <g id="entry@hp">
+    <rect x="751" y="2042" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="876.0" y="2080.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">关卡与普通体力</text>
+    <text x="876.0" y="2109.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">entry  ·  L3 / 2</text>
+  </g>
+  <g id="combat@hp">
+    <rect x="1103" y="2042" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="1228.0" y="2080.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">队伍与战斗</text>
+    <text x="1228.0" y="2109.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">combat  ·  L1 / 20</text>
+  </g>
+  <g id="daily@hp">
+    <rect x="399" y="2196" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="524.0" y="2234.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">每日进度与领取</text>
+    <text x="524.0" y="2263.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">daily  ·  L3 / 2</text>
+  </g>
+  <polyline points="297.0,2085.0 399.0,2085.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="399.0,2085.0 386.0,2091.0 386.0,2079.0" fill="#48647A" />
+  <text x="348.0" y="2074.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">低血</text>
+  <polyline points="649.0,2085.0 751.0,2085.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,2085.0 738.0,2091.0 738.0,2079.0" fill="#48647A" />
+  <text x="700.0" y="2074.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已恢复</text>
+  <polyline points="1001.0,2085.0 1103.0,2085.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,2085.0 1090.0,2091.0 1090.0,2079.0" fill="#48647A" />
+  <polyline points="524.0,2128.0 524.0,2196.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="524.0,2196.0 530.0,2183.0 518.0,2183.0" fill="#48647A" />
+  <text x="536.0" y="2168.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">仅收尾</text>
+  <rect x="24" y="2312" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
+  <text x="45" y="2344" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">资源本续战与收尾</text>
+  <text x="1350" y="2343" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">同一方案内逐笔核账。余额未明不得重领，预算已用完只做免费收尾。</text>
+  <g id="combat.FIGHT@again">
+    <rect x="47" y="2382" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
+    <text x="172.0" y="2420.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗与槽位</text>
+    <text x="172.0" y="2449.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="15" fill="#166755">combat.FIGHT  ·  L1 / 20</text>
+  </g>
+  <g id="pay.DOUBLE@ok">
+    <rect x="399" y="2382" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="524.0" y="2420.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">资源双倍</text>
+    <text x="524.0" y="2449.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.DOUBLE  ·  L3 / 2</text>
+  </g>
+  <g id="world.WORLD@back">
+    <rect x="751" y="2382" width="250" height="86" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
+    <text x="876.0" y="2420.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">世界界面</text>
+    <text x="876.0" y="2449.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">world.WORLD  ·  L3 / 2</text>
+  </g>
+  <g id="daily.PASS@check">
+    <rect x="1103" y="2382" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="1228.0" y="2420.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">赏令入口</text>
+    <text x="1228.0" y="2449.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">daily.PASS  ·  L3 / 2</text>
+  </g>
+  <g id="pay.SINGLE@ok">
+    <rect x="751" y="2536" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
+    <text x="876.0" y="2574.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">资源单倍</text>
+    <text x="876.0" y="2603.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#22587B">pay.SINGLE  ·  L3 / 2</text>
+  </g>
+  <polyline points="399.0,2425.0 297.0,2425.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="297.0,2425.0 310.0,2419.0 310.0,2431.0" fill="#48647A" />
+  <text x="348.0" y="2414.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">有预算</text>
+  <polyline points="649.0,2425.0 751.0,2425.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,2425.0 738.0,2431.0 738.0,2419.0" fill="#48647A" />
+  <text x="700.0" y="2414.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">本批结束</text>
+  <polyline points="1001.0,2425.0 1103.0,2425.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,2425.0 1090.0,2431.0 1090.0,2419.0" fill="#48647A" />
+  <text x="1052.0" y="2414.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">查任务</text>
+  <polyline points="876.0,2536.0 876.0,2468.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="876.0,2468.0 870.0,2481.0 882.0,2481.0" fill="#48647A" />
+  <text x="888.0" y="2508.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">本批结束</text>
+  <text x="44" y="2686" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">每批都要核对实际余额，返回每日后重新读取进度。战斗和导航的 FPS 是采样目标。</text>
 </svg>

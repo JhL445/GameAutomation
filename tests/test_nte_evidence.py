@@ -135,6 +135,57 @@ class Evidence(TestCase):
                 self.assertEqual(ids, [3, 4, 6, 7])
                 self.assertEqual(log[-1]["event"], "result")
 
+    def test_one_escape_retry_requires_verified_five_boxes_and_clear_ledger(self):
+        s = self.session(
+            ["DAILY_DONE"] * 8 + ["WORLD"] * 2, predictions=["DAILY_DONE"] * 4 + ["WORLD"] * 2
+        )
+        original = s.processor.process.side_effect
+
+        async def read(f, **kw):
+            obs = await original(f, **kw)
+            if obs.scene == "DAILY_DONE":
+                obs.facts.update(activity=100, boxes=5)
+            return obs
+
+        s.processor.process.side_effect = read
+        s.state.update(activity=100, boxes=5)
+        s.guard = Mock()
+        self.assertEqual(s.observe(), "DAILY_DONE")
+        s.submit("exit_guide", "escape")
+        self.assertEqual(s.observe(10, expected=("WORLD", "DOOR")), "WORLD")
+        self.assertEqual(s.controller.perform.call_count, 2)
+        self.assertEqual(s.state["action_feedback"]["decision"], "retry")
+
+    def test_one_extra_read_at_deadline_can_complete_a_verified_pair(self):
+        s = self.session(
+            ["DOOR", "DOOR", "LOGIN_TASK", "LOGIN_TASK"],
+            predictions=["DOOR", "DOOR", "LOGIN_TASK", "LOGIN_TASK"],
+        )
+        s.guard = Mock()
+        self.assertEqual(s.observe(), "DOOR")
+        s.submit("guide", "nte_guide")
+        self.clock.perf_counter_ns.return_value = 2_700_000_000
+        self.assertEqual(s.observe(1, expected=("LOGIN_TASK",)), "LOGIN_TASK")
+        self.assertEqual([f.frame_id for f in s.pair], [5, 6])
+        s.controller.perform.assert_called_once()
+        marked = [e for e in events(self.folder / "001-guide") if e["event"] == "local_pair_tail"]
+        self.assertEqual([e["frame_id"] for e in marked], [5])
+
+    def test_extra_read_does_not_clear_pending_if_page_changed(self):
+        s = self.session(["DOOR", "DOOR", "LOGIN_TASK", "WORLD"], predictions=["DOOR", "DOOR"])
+        s.guard = Mock()
+        s.observe()
+        s.submit("guide", "nte_guide")
+        s.state["pending"] = "unverified"
+        self.clock.perf_counter_ns.return_value = 2_700_000_000
+        with self.assertRaises(LaunchError) as failure:
+            s.observe(1, expected=("LOGIN_TASK",))
+        self.assertEqual(failure.exception.code, "UNVERIFIED")
+        self.assertIsNotNone(s.receipt)
+        self.assertEqual(s.state["pending"], "unverified")
+        self.assertEqual(s.camera.read.call_count, 4)
+        s.controller.perform.assert_called_once()
+
     def test_supervised_reconnect_waits_for_new_pair_at_original_destination(self):
         from apps.recovery import Supervisor
 

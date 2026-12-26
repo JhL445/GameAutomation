@@ -549,3 +549,17 @@ class TransportTests(TestCase):
         ):
             cases.replay_binding(channels_only=True)
         self.no_process.assert_not_called()
+
+    def test_parked_after_registration_fails_before_delivery_and_is_logged(self):
+        import numpy as np
+
+        self.start()
+        agent = self.agent("nte")
+        with patch("scripts.claude_channel_host.status", return_value="parked"):
+            image = np.zeros((40, 64, 3), dtype=np.uint8)
+            response = agent.review("nte", "login", "timeout", 0, 3, image)
+            self.assertTrue(response["unavailable"])
+        self.assertEqual(agent.records[-1]["status"], "unavailable")
+        self.assertEqual(agent.records[-1]["channel_state"], "parked")
+        self.assertFalse(self.peer.events)
+        self.assertFalse((self.root / "pending.json").exists())

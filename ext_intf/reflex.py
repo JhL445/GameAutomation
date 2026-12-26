@@ -6,7 +6,7 @@ import struct
 import time
 from uuid import uuid4
 
-from .control import Receipt, _ZZZ_KEYS, FIELD_COMBAT, FIELD_GAMES
+from .control import Receipt, _ZZZ_KEYS, FIELD_COMBAT, FIELD_GAMES, PULSED
 from .frame_capture import _identity, _geometry
 from .launch import LaunchError
 from .reference import model_view
@@ -15,11 +15,16 @@ from .reference import model_view
 class PreparedGesture:
     def __init__(self, controller, frame, action):
         game = controller._profile.game
-        allowed = (game == "zzz" and action in _ZZZ_KEYS and action.startswith("zzz_")) or (
-            game in FIELD_GAMES
-            and action in FIELD_COMBAT
-            and not (game == "genshin" and action == "field_echo")
-            and not (game == "wuthering" and action == "field_4")
+        self.pulsed = action in PULSED.get(game, ())
+        allowed = (
+            (game == "zzz" and action in _ZZZ_KEYS and action.startswith("zzz_"))
+            or self.pulsed
+            or (
+                game in FIELD_GAMES
+                and action in FIELD_COMBAT
+                and not (game == "genshin" and action == "field_echo")
+                and not (game == "wuthering" and action == "field_4")
+            )
         )
         if (
             not allowed
@@ -57,7 +62,7 @@ class PreparedGesture:
             raise LaunchError("INPUT_UNCERTAIN", "助手提前退出。")
         return self.signal[0] == 1
 
-    def perform(self, frame, command):
+    def perform(self, frame, command, *, sustain=None):
         command.point(frame)
         if (
             command.operation != self.action
@@ -75,10 +80,28 @@ class PreparedGesture:
         stamp = min(frame.received_ns, frame.captured_ns)
         if not 0 <= time.perf_counter_ns() - stamp < 150_000_000:
             raise LaunchError("STALE_FRAME", "实时动作帧已过期。")
+        if self.pulsed:
+            if not sustain or not sustain():
+                raise LaunchError("STALE_FRAME", "无可确认的战斗画面")
+            struct.pack_into("<q", self.signal, 24, time.perf_counter_ns())
         struct.pack_into("<q", self.signal, 8, stamp)
         self.signal[0] = 2
+        if self.pulsed:
+            # A heartbeat can only shorten the preselected mouse hold.
+            # Stop renewing it immediately on a scene change or a stalled VP.
+            try:
+                while not self.result.done():
+                    # NTE and Genshin wait for their next camera frame. WuWa has
+                    # a separate continuously running capture worker.
+                    time.sleep(0.035 if self.action in PULSED["wuthering"] else 0.005)
+                    if not sustain():
+                        break
+                    struct.pack_into("<q", self.signal, 24, time.perf_counter_ns())
+            finally:
+                struct.pack_into("<q", self.signal, 24, 0)
         elevated = self.result.result()
         self.sent_ns = struct.unpack_from("<q", self.signal, 16)[0]
+        self.tap_count = struct.unpack_from("<i", self.signal, 4)[0]
         return Receipt(
             frame.session_id, frame.frame_id, self.action, time.perf_counter_ns(), elevated
         )

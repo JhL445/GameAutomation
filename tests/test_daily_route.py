@@ -470,7 +470,9 @@ class DailyTest(TestCase):
         self.assertEqual(self.task.step(popup).intent, "REVIEW")
         for other in ("", "1001_1", "1002_0"):
             task = DailyRoute(STRATEGY)
-            invalid = replace(popup, facts=dict(network_verified=True, error_code=other))
+            verified = replace(popup, facts=dict(network_verified=True, error_code=other))
+            self.assertEqual(task.step(verified).intent, "ACK_NETWORK")
+            invalid = replace(popup, facts=dict(error_code=other))
             self.assertIsNone(task.step(invalid).command)
         task = DailyRoute(STRATEGY)
         task.phase = "missions"
@@ -483,6 +485,7 @@ class DailyTest(TestCase):
         item.elements[0]["label"] = "确认"
         for invalid in (
             replace(item, elements=item.elements * 2),
+            replace(item, elements=item.elements + [dict(id="cancel", label="取消")]),
             replace(item, elements=[dict(item.elements[0], label="取消")]),
             replace(item, issues=["unhandled_modal"]),
             replace(item, facts={"error_code": "1001_0"}),
@@ -493,6 +496,21 @@ class DailyTest(TestCase):
         task.pending = ("supply", 30)
         self.assertIsNone(task.step(item).command)
         self.assertNotIn("login_retries", task.snapshot)
+
+    def test_new_session_reads_free_login_claim_before_continuing(self):
+        info = dict(
+            title="登录游戏", button="领取", progress=dict(current=1, target=1), reward_activity=100
+        )
+        for page, key, intent in (
+            (daily(0, tasks=[info]), "claim_task_0", "CLAIM_TASK"),
+            (daily(100, claimed=[], pending=[100]), "milestone_100", "CLAIM_MILESTONES"),
+            (daily(0), "claim_task_0", "REVIEW"),
+        ):
+            task = DailyRoute(STRATEGY, now=lambda: NOW)
+            task.phase = "daily"
+            task.snapshot["login_claim_readback"] = dict(expected=100)
+            self.assertEqual(task.step(obs("DAILY_TRAINING", page, key)).intent, intent)
+            self.assertEqual(bool(task.snapshot["claims"]), intent == "CLAIM_MILESTONES")
 
     def test_login_and_download_confirmations_have_separate_budgets(self):
         login = obs(

@@ -209,6 +209,30 @@ async def _world(reader: Reader):
             )
 
 
+def party_world_hud(pixels):
+    """Bright scenery can wash out the shadows behind the top menu icons.
+
+    The numbered party hotkeys, status, technique and chat keys have their
+    own dark backing. Require evidence from all three corners of the HUD.
+    """
+    if getattr(pixels, "shape", ())[:2] != (1080, 1920) or not hasattr(pixels, "__getitem__"):
+        return False
+
+    def key(x, y, dark, low, high):
+        tile = pixels[y - 12 : y + 12, x - 12 : x + 12, :3]
+        if (tile.max(2) < 60).sum() < dark:
+            return False
+        b, g, r = tile.transpose(2, 0, 1)
+        return low <= ((r > 188) & (g > 157) & (b < 180)).sum() <= high
+
+    return (
+        key(90, 976, 295, 78, 165)
+        and key(1802, 828, 155, 20, 65)
+        and key(1873, 243, 285, 31, 93)
+        and sum(key(1873, y, 300, 23, 84) for y in (334, 428, 521, 614)) >= 3
+    )
+
+
 def field_icons(pixels):
     """Independent HUD regions, in the same normalized client space as OCR."""
 
@@ -266,6 +290,82 @@ async def train_supply(reader):
     return True
 
 
+def _signin_grid(lines, result):
+    """Read all seven cards in the 3+3+1 layout, not a substring of 已领取."""
+    # Geometry only locates candidate text in the normalized image. The live
+    # button must have both the complete verb and its light pill background.
+    cards = [(x, y, y - 182) for y in (599, 840) for x in (1052, 1217, 1382)]
+    cards.append((1585, 840, 442))
+    states = []
+    for day, (x, y, label_y) in enumerate(cards, 1):
+        label = lines.read(
+            f"travel.day.{day}", (x - 31, label_y - 11, x + 31, label_y + 11), pad=2, min_score=0.90
+        )
+        if label != f"第{day}天":
+            return
+        box = (x - 34, y - 12, x + 34, y + 12)
+        state = lines.read(f"travel.status.{day}", box, pad=3, min_score=0.92)
+        if state not in ("领取", "已领取", "待签到"):
+            return
+        bright = (lines.image[y - 12 : y + 12, x - 53 : x + 53, :3].min(axis=2) > 168).mean()
+        if (state == "领取" and bright < 0.55) or (state != "领取" and bright > 0.35):
+            return
+        states.append(state)
+    count = states.count("已领取")
+    active = states.count("领取")
+    if (
+        active > 1
+        or states != ["已领取"] * count + ["领取"] * active + ["待签到"] * (7 - count - active)
+        or not (count or active)
+    ):
+        return
+    result.facts.update(signin_cards=states, signin_claimed=count)
+    if active:
+        x, y, _ = cards[count]
+        result.facts.update(signin="claimable", signin_day=count + 1)
+        result.elements.append(
+            dict(id="signin_today", label="领取", box_client=(x - 34, y - 12, x + 34, y + 12))
+        )
+    else:
+        result.facts.update(signin="claimed", signin_day=count)
+
+
+def _event_actions(lines, result):
+    """Read whole button faces. The caller still has to match the event name."""
+    import cv2
+
+    # Locate the light action pills independently of the number of reward days.
+    image = lines.image
+    mask = cv2.inRange(image[270:1000, 330:1890, :3], (161,) * 3, (255,) * 3)
+    candidates = []
+    for left, top, width, height, area in cv2.connectedComponentsWithStats(mask)[2][1:]:
+        x, y, w, h = int(left) + 330, int(top) + 270, int(width), int(height)
+        if not (
+            84 <= w <= 440 and 26 <= h <= 78 and 2.4 * h <= w <= 10 * h and area >= w * h * 0.5
+        ):
+            continue
+        box = (x + 4, y + 3, x + w - 4, y + h - 3)
+        label = lines.read(f"travel.button.{x}.{y}", box, pad=1, min_score=0.93)
+        if label in ("领取", "点击领取", "领取奖励", "一键领取", "签到", "立即签到"):
+            candidates.append(dict(id="signin_today", label=label, box_client=box))
+    if not candidates:
+        return
+    if result.facts.get("signin_cards"):
+        # The grid and the moving pill can describe the same CTA. Do not
+        # accept a second action elsewhere on the page or on a claimed card.
+        grid = [e for e in result.elements if e["id"] == "signin_today"]
+        if len(grid) == len(candidates) == 1:
+            l, t, r, b = grid[0]["box_client"]
+            x, y, u, v = candidates[0]["box_client"]
+            if x <= (l + r) // 2 <= u and y <= (t + b) // 2 <= v:
+                return
+        result.facts["signin"] = "unverified"
+        result.issues.append("conflicting_signin_buttons")
+        return
+    result.elements.extend(candidates)
+    result.facts["signin"] = "claimable" if len(candidates) == 1 else "unverified"
+
+
 async def travel_log(reader):
     """A title or notification dot alone never identifies a claimable day."""
     lines = menu_lines(reader)
@@ -288,6 +388,20 @@ async def travel_log(reader):
         gift_listed=names.count("巡星之礼") == 1,
         signin="unverified",
     )
+    # The right-aligned heading can extend beyond the original search area.
+    # Retain complete tab labels, including events unknown to this release.
+    for index, y in enumerate(range(252, 960, 96)):
+        box = (64, y - 12, 240, y + 12)
+        label = lines.read(f"travel.tab.{index}", box, pad=1, min_score=0.90)
+        if isinstance(label, str) and label:
+            result.elements.append(dict(id="travel_entry", label=label, box_client=box))
+    title = lines.read("travel.title", (1340, 164, 1845, 227), pad=3, min_score=0.91)
+    if isinstance(title, str) and title:
+        result.facts["activity"] = title
+        detail = True
+    if result.facts.get("activity"):
+        _signin_grid(lines, result)
+        _event_actions(lines, result)
     if not detail and result.facts["gift_listed"] and len(matches) == 1:
         result.elements.append(
             dict(id="gift_event", label="巡星之礼", box_client=tuple(matches[0]["box"]))
@@ -331,9 +445,16 @@ async def extract(reader: Reader, *, brief=False):
         if feedback:
             result.facts["menu_layout"] = "feedback"
         await _phone(reader, brief)
-    elif world:
+    elif world or (
+        not (guide or entry or resumed_entry or result.issues)
+        and party_world_hud(result.frame.pixels)
+    ):
         result.scene = "WORLD"
-        result.facts["area"] = area
+        if area:
+            result.facts["area"] = area
+        else:
+            result.facts["world_hud"] = True
+            reader.note("field_icons", method="party_status_chat_technique")
         if not brief:
             await _world(reader)
     elif daily:

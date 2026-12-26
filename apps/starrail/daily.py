@@ -63,6 +63,8 @@ WAITS = {
     "OPEN_GUIDE": (60, None),
     "OPEN_EVENTS": (15, {"TRAVEL_LOG", "WORLD", "PHONE"}),
     "OPEN_GIFT_EVENT": (15, {"TRAVEL_LOG", "WORLD", "PHONE"}),
+    "CLAIM_SIGNIN": (15, {"REWARDS", "TRAVEL_LOG"}),
+    "DISMISS_SIGNIN": (15, {"TRAVEL_LOG"}),
     "CLOSE_EVENTS": (15, {"WORLD", "PHONE"}),
     "OPEN_DAILY_TAB": (60, None),
     "OPEN_CAVERN": (60, {"STAGE"}),
@@ -149,6 +151,112 @@ def resume_phone(task, saved, log, instance):
             task.snapshot[k] = saved[k]
     task.snapshot["resumed_from"] = saved["run_id"]
     task.event("PHONE_RESUME", "从已核实五档接续收尾，重新读取手机菜单")
+
+
+def resume_support(task, saved, log, instance):
+    """Rebuild a verified same-character selection, never issue another swap."""
+    from types import SimpleNamespace
+    from .agent import FriendSupport
+    from .route import check_stage
+
+    if len(log) < 8 or not instance or log[0].get("instance") != instance:
+        raise ValueError("支援原实例或记录不完整")
+    stage, _, team, _, pick, sent, stop = log[-7:]
+    receipt = sent.get("receipt") or {}
+    battle = saved.get("pending_battle") or {}
+    before, after = pick.get("facts", {}), stop.get("facts", {})
+    original = team.get("facts", {})
+    members = original.get("members") or []
+    slot, row = after.get("support_slot"), after.get("selected_row")
+    stage_facts = stage.get("facts", {})
+    count = battle.get("runs")
+    if not (
+        saved.get("status") == "REVIEW"
+        and saved.get("preserved_for_review")
+        and saved.get("account") == task.snapshot["account"]
+        and saved.get("game_day") == str(task.day)
+        and saved.get("mode") == "daily"
+        and saved.get("trial") is False
+        and saved.get("growth", {}).get("version") == task.planning.store.version
+        and saved.get("strategy") == task.strategy
+        and saved.get("run_limit") == task.limit
+        and not saved.get("battles")
+        and not saved.get("rewards", {}).get("pending")
+        and type(count) is int
+        and count == saved.get("planned_runs")
+        and 0 < count <= task.limit
+        and battle.get("origin") == task.origin == "侵蚀隧洞"
+        and "after" not in battle
+        and all(
+            stage_facts.get(k) == battle[k]
+            for k in ("origin", "stage", "difficulty", "cost", "runs")
+        )
+        and stage_facts.get("power") == battle["before"]
+        and battle.get("payment")
+        and check_stage(
+            task.strategy,
+            SimpleNamespace(scene=stage["scene"], status="ok", facts=stage_facts),
+            runs=count,
+        )
+        == battle["payment"]
+        and stage["intent"] == "OPEN_TEAM"
+        and team["scene"] == "TEAM"
+        and team["intent"] == "OPEN_SUPPORT"
+        and pick["intent"] == saved["pending_action"] == "SWAP_FRIEND"
+        and pick["scene"] == "SUPPORT"
+        and stop["intent"] == "TIMEOUT"
+        and stop["scene"] == "SUPPORT"
+        and team["follows"] == stage["action_id"]
+        and pick["follows"] == team["action_id"]
+        and stop["follows"] == pick["action_id"]
+        and receipt == saved["last_receipt"]
+        and receipt["session_id"] == pick["session_id"] == stop["session_id"]
+        and receipt["state"] == "SENT"
+        and receipt["action"] == "reviewed_click"
+        and receipt["frame_id"] == pick["frame"] < stop["frame"]
+        and 0 < time.perf_counter_ns() - receipt["completed_ns"] < 900_000_000_000
+        and len(members) == len(set(members)) == 4
+        and all(members)
+        and original.get("support") is before.get("support") is False
+        and members == before.get("members") == after.get("members")
+        and type(row) is int
+        and row == min(set(before["friend_rows"]) & set(before["swap_rows"]), default=None)
+        and after.get("support") is True
+        and type(slot) is int
+        and 1 <= slot <= 4
+        and after.get("support_name") == members[slot - 1]
+    ):
+        raise ValueError("无法核实同一实例、开战预算、好友互换和原编队")
+    task.phase, task.runs, task.planning.frozen = "friend", count, True
+    task.friend = FriendSupport()
+    task.friend.members, task.friend.team = list(members), original["team"]
+    task.friend.row = task.friend.verified_swap_row = row
+    task.friend.phase = "confirm"
+    task.friend.selected_slot = slot
+    for k in (
+        "selection",
+        "daily",
+        "daily_before",
+        "growth",
+        "rewards",
+        "restarts",
+        "supply",
+        "power_allocation",
+        "planned_runs",
+        "run_limit",
+        "claims",
+        "incidents",
+        "events",
+        "external_reviews",
+        "decisions",
+        "pending_battle",
+        "last_receipt",
+        "pending_action",
+    ):
+        if k in saved:
+            task.snapshot[k] = saved[k]
+    task.snapshot["resumed_from"] = saved["run_id"]
+    task.event("SUPPORT_RESUME", "复核原队和已选支援，禁止重发换人")
 
 
 def resume_echo_preview(task, saved, log, instance):
@@ -1159,7 +1267,9 @@ async def execute(profile, task, processor, instance, args, check_stop):
             )
         if not getattr(args, "owned", False):
             waits[None] = (ATTACH_TIMEOUT, waits[None][1])
-        if task.phase == "stage" and task.snapshot.get("resumed_from"):
+        if task.phase == "friend" and task.snapshot.get("resumed_from"):
+            waits[None] = (15, {"SUPPORT"})
+        elif task.phase == "stage" and task.snapshot.get("resumed_from"):
             waits[None] = (15, {"STAGE"})
         elif task.phase == "drops":
             # An already-settled instance can return to its stage on a timer.
@@ -1211,14 +1321,8 @@ async def execute(profile, task, processor, instance, args, check_stop):
             )
 
             def intercept(frame, scene):
-                if task.phase not in (
-                    "entry",
-                    "world",
-                    "after_supply",
-                    "supply_result",
-                    "events",
-                    "event_detail",
-                ):
+                # The event SM owns the named activity and its pending receipt.
+                if task.phase not in ("entry", "world", "after_supply", "supply_result"):
                     return False
                 return menu.signin(frame, scene)
 
@@ -1302,6 +1406,9 @@ def main(argv=None, *, cancel=None, provider=None):
         "--resume-echo", action="store_true", help="接续原实例的周本预览或结算，不重发开战操作"
     )
     parser.add_argument("--resume-phone", action="store_true", help="接续每日五档已核实的手机菜单")
+    parser.add_argument(
+        "--resume-support", action="store_true", help="核对同一实例已换入的好友，不重发换人"
+    )
     parser.add_argument("--echo-source", type=Path, help="只读复核停止后引用原开战记录")
     parser.add_argument(
         "--resume-battle", type=Path, help="用同一实例最近的开战回执续接结算，不允许再次开战"
@@ -1353,7 +1460,9 @@ def main(argv=None, *, cancel=None, provider=None):
     ):
         parser.error("--resume-supply 只用于原窗口的 --execute --record")
     args.advisor = None
-    if args.resume_phone and (
+    if args.resume_phone and args.resume_support:
+        parser.error("请选择一个续接节点")
+    if (args.resume_phone or args.resume_support) and (
         not args.execute
         or not args.record
         or args.trial
@@ -1503,12 +1612,64 @@ def prepare(args, root=ROOT, clock=None, provider=None, *, version=None):
             provider,
             local_only=args.local_only
             or getattr(args, "resume_echo", False)
-            or getattr(args, "resume_phone", False),
+            or getattr(args, "resume_phone", False)
+            or getattr(args, "resume_support", False),
             override=args.strategy,
         )
         if task.planning.job:
             selection.update(source="planning", reason="启动时并行制定养成方案")
     return task
+
+
+def login_claim_proof(previous, folder):
+    """Return a read-back obligation, never a command to replay a click."""
+    if (
+        previous.get("mode") != "daily"
+        or previous.get("trial") is not False
+        or previous.get("pending_action") != "CLAIM_TASK"
+        or previous.get("battles")
+        or previous.get("claims")
+        or previous.get("pending_battle")
+        or previous.get("rewards", {}).get("pending")
+    ):
+        return None
+    point = previous.get("trace_point") or {}
+    name = point.get("journal") or ""
+    if (
+        not name.startswith("route-")
+        or not name.endswith(".jsonl")
+        or Path(name).name != name
+        or point.get("dispatch") != "SENT"
+        or point.get("intent") != "CLAIM_TASK"
+    ):
+        return None
+    try:
+        rows = (folder / name).read_text("utf8").splitlines()
+        click, tail = map(json.loads, rows[-2:])
+        receipt = tail["receipt"]
+        page = click["facts"]
+        claimable = [t for t in page["tasks"] if t.get("button") == "领取"]
+        if (
+            receipt != previous["last_receipt"]
+            or receipt["state"] != "SENT"
+            or receipt["action"] != "reviewed_click"
+            or receipt["session_id"] != click["session_id"]
+            or receipt["frame_id"] != click["frame"]
+            or click["intent"] != "CLAIM_TASK"
+            or click["scene"] != "DAILY_TRAINING"
+            or click["action_id"] != point["action_id"]
+            or page != previous["daily"]
+            or page["activity"] != {"current": 0, "track_end": 500}
+            or len(claimable) != 1
+            or claimable[0]["title"] != "登录游戏"
+            or claimable[0]["reward_activity"] != 100
+            or claimable[0]["status_box_client"] != click["box"]
+            or claimable[0]["progress"] != {"current": 1, "target": 1}
+        ):
+            return None
+        return dict(journal=name, action_id=click["action_id"], expected=100)
+    except (OSError, KeyError, ValueError, TypeError, AttributeError):
+        return None
 
 
 def start_daily(args, root=ROOT, clock=None, provider=None):
@@ -1522,6 +1683,14 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
         selection=dict(source="manual", reason="启动检查", account=args.account),
     )
     previous = load(root / "daily.json")
+    same_day = (
+        previous.get("account") == args.account and previous.get("game_day") == day.isoformat()
+    )
+    readback = None
+    if same_day and not (args.refresh_build or args.trial or args.resume_battle):
+        readback = login_claim_proof(previous, TRACE_ROOT.parent)
+        if not readback and previous.get("pending_action") not in RISK:
+            readback = previous.get("login_claim_readback")
     supply_log = getattr(args, "resume_supply", None)
     drops_log = getattr(args, "resume_drops", None)
     if drops_log and (
@@ -1548,9 +1717,14 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
             or (
                 not args.resume_battle
                 and not getattr(args, "resume_echo", False)
+                and not getattr(args, "resume_support", False)
                 and (
                     (previous.get("pending_battle") and not drops_log)
-                    or (previous.get("pending_action") in RISK and not supply_log)
+                    or (
+                        previous.get("pending_action") in RISK
+                        and not supply_log
+                        and not (readback and previous.get("pending_action") == "CLAIM_TASK")
+                    )
                 )
             )
         )
@@ -1576,7 +1750,13 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
             else installed(profile.executable)
         )
         task = prepare(args, root, clock, provider, version=None if drops_log else version)
-        if getattr(args, "resume_echo", False) or getattr(args, "resume_phone", False):
+        if readback:
+            task.snapshot["login_claim_readback"] = readback
+        if (
+            getattr(args, "resume_echo", False)
+            or getattr(args, "resume_phone", False)
+            or getattr(args, "resume_support", False)
+        ):
             from dataset_paths import DATASET
 
             if getattr(args, "echo_source", None):
@@ -1714,7 +1894,13 @@ def run_session(args, task, profile, manager):
                 and saved.get("selection", {}).get("source") == "external_plan"
             ):
                 task.limit = task.weekly_capacity
-            resume = resume_phone if getattr(args, "resume_phone", False) else resume_echo_preview
+            resume = (
+                resume_support
+                if getattr(args, "resume_support", False)
+                else resume_phone
+                if getattr(args, "resume_phone", False)
+                else resume_echo_preview
+            )
             resume(task, *args.echo_proof, instance)
         if getattr(args, "drops_proof", None):
             from .growth import RailPlanning

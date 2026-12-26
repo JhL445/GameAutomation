@@ -52,6 +52,7 @@ def measure(lines, session, receipts):
             if body["mode"] != "replay" or receipts[ref]["session"] != session:
                 raise ValueError("Different session or mode")
             active = ref
+            research = {}
             stats = dict.fromkeys(FIELDS, 0)
             stats.update(
                 game=body["game"],
@@ -60,6 +61,7 @@ def measure(lines, session, receipts):
                 calls=0,
                 reads=0,
                 errors=0,
+                research_tools={},
             )
             continue
         if not active:
@@ -71,6 +73,10 @@ def measure(lines, session, receipts):
                 if part["type"] != "tool_result":
                     raise ValueError("Unattributed user message")
                 stats["errors"] += int(bool(part.get("is_error")))
+                tool = research.pop(part.get("tool_use_id"), None)
+                if tool and not part.get("is_error"):
+                    tools = stats["research_tools"]
+                    tools[tool] = tools.get(tool, 0) + 1
             continue
         key = entry["requestId"], message["id"]
         usage = {k: message["usage"][k] for k in FIELDS}
@@ -84,6 +90,12 @@ def measure(lines, session, receipts):
             raise ValueError("Inconsistent model usage")
         for part in blocks:
             if part["type"] == "tool_use":
+                if part["name"] in ("ToolSearch", "Read", "WebSearch", "WebFetch"):
+                    # Count only correlated successful results. Never export queries or paths.
+                    if not part.get("id") or part["id"] in research:
+                        raise ValueError("Missing or duplicate research tool ID")
+                    research[part["id"]] = part["name"]
+                    continue
                 params = part["input"]
                 if part["name"] != f"mcp__{SERVER}__current_frame" or params.get("ref") != active:
                     raise ValueError("Unexpected tool or request")
@@ -94,7 +106,8 @@ def measure(lines, session, receipts):
                 stats["reads"] += 1
             if part["type"] == "text" and active in part["text"]:
                 if (
-                    message.get("stop_reason") != "end_turn"
+                    research
+                    or message.get("stop_reason") != "end_turn"
                     or json.loads(part["text"]) != receipts[active]["response"]
                 ):
                     raise ValueError("Reply differs from channel receipt")
@@ -116,8 +129,12 @@ def usage(report_id):
     report = read(BASE / "reports" / f"{report_id}.json")
     if report.get("mode") != "replay" or report.get("game_input") is not False:
         raise ValueError("Expected an offline report")
-    session = str(UUID(read(BASE.parent / "claude-control.json")["session_id"]))
-    receipts, rows = {}, []
+    from apps.claude_sessions import routes
+
+    shared = str(UUID(read(BASE.parent / "claude-control.json")["session_id"]))
+    registry = routes(shared)
+    known = registry["sessions"]
+    receipts, rows, groups = {}, [], {}
     for row in report["records"]:
         if row.get("transport") == "local" and row.get("external_calls") == 0:
             continue
@@ -131,11 +148,21 @@ def usage(report_id):
             raise ValueError("Unverified or duplicate event")
         (receipt,) = BASE.glob(f"*/{ref}.json")
         receipts[ref] = read(receipt)
+        session = str(UUID(receipts[ref]["session"]))
+        if session not in (shared, known.get(row["game"])) and read(
+            BASE / "retired" / (session + ".json")
+        ) != {"game": row["game"], "owner": registry["owner"]}:
+            raise ValueError("Wrong game for session")
+        groups.setdefault(session, {})[ref] = receipts[ref]
         rows.append(row)
     project = re.sub("[^A-Za-z0-9]", "-", str(BASE.parents[1]))
-    path = Path.home() / ".claude" / "projects" / project / f"{session}.jsonl"
-    with path.open(encoding="utf8") as file:
-        counts = measure(file, session, receipts)
+    if not groups or (shared in groups and len(groups) > 1):
+        raise ValueError("Missing or mixed session scopes")
+    counts = {}
+    for session, subset in groups.items():
+        path = Path.home() / ".claude" / "projects" / project / f"{session}.jsonl"
+        with path.open(encoding="utf8") as file:
+            counts.update(measure(file, session, subset))
     metrics = []
     for row in rows:
         ref = row["channel_ref"]
@@ -143,11 +170,15 @@ def usage(report_id):
         expected = "training" if (row["game"], row["kind"]) == ("genshin", "plan") else row["kind"]
         if item["game"] != row["game"] or item["kind"] != expected:
             raise ValueError("Game or task mismatch")
-        metrics.append({**item, "elapsed_ms": row["elapsed_ms"]})
+        elapsed = row["elapsed_ms"] if "elapsed_ms" in row else round(row["elapsed_s"] * 1000)
+        metrics.append({**item, "elapsed_ms": elapsed})
     keys = (*FIELDS, "new_input", "chars", "calls", "reads", "errors", "elapsed_ms")
     totals = {k: sum(m[k] for m in metrics) for k in keys}
     totals["new_input_after_first"] = totals["new_input"] - metrics[0]["new_input"]
-    return {"events": metrics, "totals": totals}
+    totals["new_input_after_first_per_session"] = totals["new_input"] - sum(
+        counts[next(iter(refs))]["new_input"] for refs in groups.values()
+    )
+    return {"events": metrics, "totals": totals, "session_count": len(groups)}
 
 
 if __name__ == "__main__":

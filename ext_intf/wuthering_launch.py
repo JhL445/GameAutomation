@@ -6,16 +6,18 @@ from dataclasses import replace
 from .launch import LaunchError
 
 
+REVIEWED_LAUNCHERS = ("3.2.0.3", "3.2.0.2", "3.1.0.1")
+
+
 def launcher_profile(profile):
     # Keep the reviewed versions in sync with InputOnce.cs. Never select an
     # arbitrary launcher found in another Steam installation or version.
     root = profile.executable.parents[4]
-    current = root / "3.2.0.2" / "launcher_main.exe"
-    legacy = root / "3.1.0.1" / "launcher_main.exe"
+    candidates = [root / version / "launcher_main.exe" for version in REVIEWED_LAUNCHERS]
     return replace(
         profile,
         game="wuthering_launcher",
-        executable=current if current.is_file() else legacy,
+        executable=next((path for path in candidates if path.is_file()), candidates[0]),
         window_class="*",
     )
 
@@ -46,6 +48,7 @@ def advance(profile, cancel=None):
     launcher = launcher_profile(profile)
     previous = None
     focused = False
+    missed_focus = 0
     model = recognizer()
     fallback = WindowsOCR() if model is None else None
     with (
@@ -70,7 +73,33 @@ def advance(profile, cancel=None):
             if not w.is_foreground:
                 if focused or (cancel and cancel.is_set()):
                     raise LaunchError("NOT_FOREGROUND", "鸣潮启动器失去焦点。")
-                ctrl.request_foreground(f)
+                try:
+                    ctrl.request_foreground(f)
+                except LaunchError as exc:
+                    if exc.code != "NOT_FOREGROUND" or (cancel and cancel.is_set()):
+                        raise
+                    # The native stage revalidates the publisher path, HWND,
+                    # class and size. A new pair is still required for Start.
+                    fresh = camera.read()
+                    current = fresh.window
+                    if (
+                        not fresh.input_ready
+                        or windows.find_pid(profile.executable)
+                        or (current.pid, current.process_started, current.hwnd, current.client_size)
+                        != (w.pid, w.process_started, w.hwnd, w.client_size)
+                        or not start_button(fresh, model, fallback)
+                    ):
+                        raise
+                    try:
+                        ctrl.request_foreground(fresh, via_helper=True)
+                    except LaunchError as missed:
+                        # A denied focus request is before Start. Repeat only
+                        # the foreground check and require two new Start frames.
+                        if missed.code != "NOT_FOREGROUND" or missed_focus >= 2:
+                            raise
+                        missed_focus += 1
+                        previous = None
+                        continue
                 focused = True
                 previous = None
                 continue

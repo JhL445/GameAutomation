@@ -2,7 +2,7 @@
 
 GameAutomation 的目标是让 Windows 上的游戏日常在本地自动完成，从启动游戏、选择副本到领取奖励，每一步都用游戏画面核实结果。遇到新场景时，先让人或外部 AI 示范，再让本地系统学会处理。
 
-[模块分工](#modules) · [交互层次](#layers) · [多游戏配置](#games) · [训练流程](#learning)　｜　[快速开始](#quickstart) · [开发进度](#progress) · [接入新游戏](CONTRIBUTING.md)
+[模块分工](#modules) · [交互层次](#layers) · [多游戏配置](#games) · [训练流程](#learning)　｜　[快速开始](#quickstart) · [开发进度](#progress) · [接入新游戏](CONTRIBUTING.md) · [参考与致谢](#references)
 
 <a id="modules"></a>
 ## 01 · 哪些工作交给 AI？
@@ -131,4 +131,22 @@ $py = ".\.venv-capture\Scripts\python.exe"
 - [视觉处理](docs/Visual-Processing.md)说明不同游戏如何定义自己的观测数据。
 - [贡献指南](CONTRIBUTING.md)给出添加游戏、连招和测试的最小步骤。
 
-本项目为独立实验，与各游戏发行方无隶属关系。游戏名称用于说明兼容范围。图形排版参考 [figures4papers](https://github.com/ChenLiu-1996/figures4papers)，框架图与流程图源文件随文档提供。
+<a id="references"></a>
+## References & Acknowledgements
+
+感谢下列项目的作者和维护者。我们参考了这些工作来设计窗口采集、界面识别和操作复核。
+
+| 关注的问题 | 参考项目与借鉴内容 |
+|---|---|
+| 如何捕获正确的窗口？ | 用 [windows-capture](https://github.com/NiiightmareXD/windows-capture) 按窗口句柄取帧，参考 [MaaFramework](https://github.com/MaaXYZ/MaaFramework) 对齐窗口外框和客户区的方法。 |
+| 何时可以开始操作？ | [ok-script](https://github.com/ok-oldking/ok-script) 将窗口稳定和取消等待纳入启动流程。[StarRailAssistant](https://github.com/Shasnow/StarRailAssistant) 等待多个候选画面，并限制重试次数。 |
+| 如何让识别器共享画面？ | [BetterGI](https://github.com/babalae/better-genshin-impact) 将帧号与图像区域一起传递。[BetterNTE](https://github.com/BetterAutoFramework/BetterNTE) 优先发布最新帧。[DXcam](https://github.com/ra1nty/DXcam) 的缓冲与重复帧行为用于方案对比。 |
+| 如何适配不同游戏的菜单？ | [StarRailOneDragon](https://github.com/OneDragon-Anything/StarRailOneDragon) 按页面命名区域，再匹配文字或图标。[ZenlessZoneZero-OneDragon](https://github.com/OneDragon-Anything/ZenlessZoneZero-OneDragon) 将页面配置与通用识别步骤分开。 |
+| 怎样读清任务和资源数字？ | 参考 [StarRailCopilot](https://github.com/LmeSzinc/StarRailCopilot) 分开处理单行文字与数字的做法。可选 OCR 后端使用 [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) 的识别模型，权重由 [RapidOCR](https://github.com/RapidAI/RapidOCR) 分发。 |
+| 如何避免误点和反复点击？ | [ok-wuthering-waves](https://github.com/ok-oldking/ok-wuthering-waves) 展示了弹窗下仍能看到游戏界面的误判场景。[StarRailCopilot](https://github.com/LmeSzinc/StarRailCopilot) 分别检查长时间无进展和短时间重复点击。 |
+
+框架图和游戏流程图的分区、配色与排版参考了 Chen Liu 的 [figures4papers](https://github.com/ChenLiu-1996/figures4papers)。图中的模块、节点与连线由本项目绘制。
+
+[逐项查看上游文件、许可和本项目的对应实现](docs/References.md) · [运行依赖](requirements-capture.txt)
+
+本项目为独立实验，与各游戏发行方无隶属关系。游戏名称用于说明兼容范围。

@@ -15,6 +15,10 @@ import numpy as np
 from apps.growth import atomic, read
 
 
+class StaleBranch(ValueError):
+    """An old rule is quarantined until it is re-authored for the current LA."""
+
+
 def raster(frame, game):
     if frame.window.game != game or frame.origin != "REPLAY" or frame.input_ready:
         raise ValueError("only inert replay frames of this game")
@@ -215,11 +219,12 @@ class BranchTrial:
             or info["binding"] != binding
             or info["game"] != manager.game
             or info["node"] != node
-            or info["source"] != source_hint(manager.game)[1]
             or info["intent"] != intent
             or info["pages"] != list(pages)
         ):
             raise ValueError("invalid branch or LA revision")
+        if info["source"] != source_hint(manager.game)[1]:
+            raise StaleBranch("invalid branch or LA revision")
         k, boxes = parse(info["answer"], pages)
         height, width = info["shape"]
         if not (1 <= height <= 2048 and 1 <= width <= 1280):

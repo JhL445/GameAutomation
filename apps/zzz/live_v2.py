@@ -35,6 +35,7 @@ from .supervision import RouteWatch, pending
 ASSETS = DATASET
 BASE = ASSETS / "zzz"
 LEDGER = STATE / "live-v2.json"
+MAIL_LEDGER = STATE / "mail.json"
 RUNS = ASSETS / "zzz-v2"
 LIMIT = {"daily": 38, "material": 36, "disc": 42}
 
@@ -226,7 +227,7 @@ class Live:
         self.supervisor.archive(self.status)
         if self.campaign:
             self.supervisor.archive(self.campaign.run)
-        save(LEDGER, self.status)
+        save(MAIL_LEDGER if self.status.get("mode") == "mail_only" else LEDGER, self.status)
 
     def prepare(self, row):
         """Record before emit. A crashed running ledger always blocks restart."""
@@ -257,6 +258,14 @@ class Live:
     def run(self, vp, route, ctrl, *, batch=1, index=1):
         key = route if index == 1 else f"{route}-{index}"
         agent = LocalAgent(BASE, route, budget=60 * batch if route == "disc" else None)
+        if route == "disc" and self.campaign:
+            agent.controller.rules = self.campaign.run.get("screening", {}).get("rules")
+            agent.controller.audit = self.campaign.run.setdefault("disc_audit", [])
+            vp.prepare("zzz").patrol.inspect_three = {
+                key
+                for key, rule in (agent.controller.rules or {}).items()
+                if isinstance(rule, dict) and rule.get("hold_if") and rule["three"] != "review"
+            }
         stats = self.status.setdefault("runs", {}).setdefault(key, {"actions": []})
         self.status["active"] = key
         self.persist()
@@ -352,16 +361,31 @@ class Live:
         stale = meter_misses = 0
         last = None
         watch = RouteWatch(self.supervisor, agent)
+        from apps.executor_repair import RecoveryLane
+        from apps.repair_sites import cafe, allow_cafe
+        from dataclasses import replace
+
+        repair = RecoveryLane("zzz")
+        cafe_vision = cafe_valid = None
+
+        def audit(kind, **data):
+            stats.setdefault("executor_repairs", []).append(dict(kind=kind, **data))
+
         restoring = route in {"daily", "disc"} and bool(stats.get("inherited"))
         if restoring:
             from .resume import restore_agent
             from .retained_patrol import restore
 
+            if route == "disc":
+                # Reconstruct the cursor only. The inherited audit already holds those receipts.
+                saved_audit, agent.controller.audit = agent.controller.audit, []
             end = (
-                restore_agent(agent, actions)
+                restore_agent(agent, actions, self.status.get("extras"))
                 if route == "daily"
                 else restore(agent, actions, RUNS, self.status["resumed_from"])
             )
+            if route == "disc":
+                agent.controller.audit = saved_audit
             self.after = max(self.after, end)
             watch.sent(actions[-1]["scene"], actions[-1]["intent"])
             watch.window.node = locator.current
@@ -369,7 +393,15 @@ class Live:
             watch.preflight = route == "daily" and all(
                 row["scene"] in {"ENTRY", "READY"} for row in actions
             )
-        self.supervisor.context.update(route=route)
+        mail_only = self.status.get("mode") == "mail_only"
+        full_daily = (
+            route == "daily"
+            and self.campaign is not None
+            and self.status.get("mode") == "production"
+        )
+        if mail_only and (route != "daily" or self.campaign):
+            raise LaunchError("MAIL_SCOPE", "邮箱专项不可执行其他路线")
+        self.supervisor.context.update(route="mail_only" if mail_only else route)
         deadline = time.monotonic() + 130
 
         def read_menu():
@@ -379,6 +411,13 @@ class Live:
             ).observation.frame
             check_window(self.owner, frame)
             return frame
+
+        def extras_frame():
+            obs = stream.take(
+                after_ns=time.perf_counter_ns(), timeout=8, max_age_ms=950
+            ).observation
+            check_window(self.owner, obs.frame)
+            return obs.frame, obs.scene
 
         menu = (
             MenuRewards(
@@ -391,7 +430,7 @@ class Live:
                 self.check,
                 record=False,  # The v2 event writer already owns these images.
             )
-            if route == "daily"
+            if route == "daily" and not mail_only
             else None
         )
         while time.monotonic() < deadline:
@@ -452,7 +491,51 @@ class Live:
                 and not self.status.get("rewards", {}).get("pending")
             ):
                 agent.controller.resolve_shortcut(o)
+            if (
+                route == "daily"
+                and cafe_vision
+                and receipt
+                and actions[-1]["intent"] == "next_dialog"
+                and not self.status.get("farm_pending")
+                and not self.status.get("rewards", {}).get("pending")
+                and o.scene == "UNKNOWN"
+                and not o.issues
+                and o.detail == "L3"
+                and not set(o.confidence.reasons) - {"unrecognized_layout"}
+            ):
+                row = cafe(f.pixels, cafe_vision, agent.controller.cafe_clicks)
+                if repair.trial:
+                    candidate = repair.trial
+                    if repair.observe(f, row, pending=False, authorize=allow_cafe, log=audit):
+                        cafe_valid = (candidate, f, row)
+                    elif repair.trial:
+                        continue
+                if cafe_valid:
+                    trial, approved, prior_row = cafe_valid
+                    if (
+                        f.session_id == approved.session_id
+                        and f.frame_id in (approved.frame_id, approved.frame_id + 1)
+                        and trial.matches([prior_row, row])
+                        and allow_cafe(trial.scene, trial.operation, [prior_row, row])
+                    ):
+                        from visual_processing.levels.confidence import Confidence
+
+                        o = replace(
+                            o,
+                            scene=trial.scene,
+                            facts={"cafe_continue": True},
+                            evidence={**o.evidence, "repair_ref": trial.ref},
+                            confidence=Confidence(),
+                        )
+                        o.confidence.finish(o)
+                        item = replace(item, observation=o, decision=vision_policy.decide(o))
+                    if approved is not f:
+                        cafe_valid = None
             loc = locator.observe(o, item.decision)
+            from apps.learning import observe_vp
+
+            if loc.node != "disc.detail":
+                observe_vp(loc.node, o)
             log.begin(item, loc)
             stats["last"] = {
                 "scene": o.scene,
@@ -489,6 +572,43 @@ class Live:
                     loc.reason,
                     flush=True,
                 )
+            if (
+                full_daily
+                and watch.preflight
+                and not pending(self.status)
+                and o.scene == "UNKNOWN"
+                and "login_gift" not in self.status
+                and not o.facts.get("dialog")
+            ):
+                from apps.recheck_calendar import zzz_calendar
+
+                page = zzz_calendar(f.pixels)
+                if page.kind in ("claimable", "claimed"):
+                    from apps.daily_extras import Visit
+
+                    started = time.monotonic()
+                    stream.request(vision_policy.DETAIL)
+                    gift = self.status.setdefault("login_gift", {})
+                    visitor = Visit(
+                        "zzz",
+                        extras_frame,
+                        ctrl,
+                        self.supervisor.advisor,
+                        self.check,
+                        gift,
+                        self.persist,
+                        f,
+                    )
+                    ok = visitor.automatic_gift(page)
+                    if not ok:
+                        self.status.pop("login_gift", None)
+                    log.record(item, loc, detour="login_calendar", day=page.day)
+                    self.after = time.perf_counter_ns()
+                    deadline += time.monotonic() - started
+                    watch = RouteWatch(self.supervisor, agent)
+                    agent.previous = agent.offer = None
+                    locator.resume_observation()
+                    continue
             pause = watch.interrupt(o, self.status)
             if pause:
                 log.record(item, loc, trigger="network", recovery=pause)
@@ -511,8 +631,49 @@ class Live:
                 continue
             trigger = overlay or watch.inspect(o, loc, time.monotonic())
             if trigger:
+                if (
+                    route == "daily"
+                    and menu
+                    and o.scene in ("UNKNOWN", "EVENTS_LIST", "DAILY_REWARD", "BOX_REWARD")
+                    and menu.report.get("signin") in ("unchecked", "unverified")
+                ):
+                    from apps.learning import calendar_gap
+
+                    calendar_gap(f, o.scene)
                 stats["last"]["trigger"] = trigger
                 log.record(item, loc, trigger=trigger)
+                if (
+                    route == "daily"
+                    and not repair.attempted
+                    and self.supervisor.advisor
+                    and not restoring
+                    and not watch.window.attempted
+                    and actions
+                    and receipt
+                    and receipt.state == "SENT"
+                    and actions[-1]["intent"] == "next_dialog"
+                    and actions[-1]["scene"] == "CAFE_DIALOG"
+                    and o.scene == "UNKNOWN"
+                    and not self.status.get("farm_pending")
+                    and not self.status.get("rewards", {}).get("pending")
+                    and 0 < agent.controller.cafe_clicks < 3
+                ):
+                    from visual_processing.games.zzz import Vision
+
+                    cafe_vision = Vision.load(BASE / "model-v1/vision.npz", keycaps=True)
+                    if repair.start(
+                        self.supervisor.advisor,
+                        f,
+                        cafe(f.pixels, cafe_vision, agent.controller.cafe_clicks),
+                        pending=False,
+                        log=audit,
+                    ):
+                        self.after = repair.trial.cutoff
+                        locator.resume_observation()
+                        agent.previous = agent.offer = None
+                        stream.request(vision_policy.DETAIL)
+                        deadline = time.monotonic() + 12
+                        continue
                 if not watch.recover(o, loc, trigger, self.status):
                     raise LaunchError("LOCAL_REVIEW", trigger + " / " + loc.reason)
                 self.persist()
@@ -560,6 +721,31 @@ class Live:
             done = agent.workflow.current == "A7"
             if self.campaign and route == "disc":
                 self.campaign.observe_patrol(agent.controller.rounds, agent.controller.history)
+                if (
+                    proposal
+                    and proposal.intent == "back_to_rewards"
+                    and not agent.controller.mark
+                    and agent.controller.slots
+                ):
+                    from apps.screening_feedback import gap, publish
+
+                    if (
+                        agent.controller.audit
+                        and agent.controller.audit[-1].get("reason") == "unreadable"
+                    ):
+                        row = gap(
+                            self.supervisor.incidents,
+                            "zzz",
+                            "disc.detail",
+                            agent.controller.runs,
+                            "驱动盘属性不完整",
+                            o.frame,
+                            o.scene,
+                            item=agent.controller.index + 1,
+                            expected=len(agent.controller.slots),
+                        )
+                        publish([row])
+                        self.supervisor.changed()
             handling = {"proposal": asdict(proposal) if proposal else None}
             if route == "daily" and getattr(agent.controller, "feedback", None):
                 feedback = agent.controller.feedback
@@ -700,6 +886,75 @@ class Live:
                 handling["after_input"] = receipt.frame_id
                 self.status.pop("pending", None)
                 receipt = before = None
+            if mail_only and o.scene not in ("ENTRY", "READY"):
+                # Stop the ordinary controller before it can emit F2 or any daily action.
+                if done or o.scene != "WORLD" or proposal.operation != "f2" or pending(self.status):
+                    raise LaunchError("MAIL_SCOPE", "未到达已核实的城市入口")
+                from apps.daily_extras import Visit
+
+                log.record(item, loc, detour="mail_only", **handling)
+                stream.request(vision_policy.DETAIL)
+                visitor = Visit(
+                    "zzz",
+                    extras_frame,
+                    ctrl,
+                    self.supervisor.advisor,
+                    self.check,
+                    self.status,
+                    self.persist,
+                    f,
+                )
+                visitor.visit("mail")
+                if visitor.log["mail"] not in ("empty", "claimed"):
+                    raise LaunchError("MAIL_UNVERIFIED", "邮箱本轮未能核验")
+                return
+            if (
+                full_daily
+                and not done
+                and proposal.operation == "f2"
+                and o.scene == "WORLD"
+                and "extras" not in self.status
+                and not pending(self.status)
+            ):
+                # A verified city pair is the first safe fork. Discard the outstanding
+                # F2 offer, since the desk will be different when the visit returns.
+                from apps.daily_extras import Visit
+
+                started = time.monotonic()
+                log.record(item, loc, detour="benefits_and_mail", **handling)
+                agent.previous = agent.offer = None
+                stream.request(vision_policy.DETAIL)
+
+                visitor = Visit(
+                    "zzz",
+                    extras_frame,
+                    ctrl,
+                    self.supervisor.advisor,
+                    self.check,
+                    self.status,
+                    self.persist,
+                    f,
+                )
+                visitor.visit("signin")
+                result = visitor.log["signin"]
+                if result in ("claimed", "already_claimed", "absent"):
+                    menu.report.update(
+                        signin="claimed" if result != "absent" else result, signin_evidence="O"
+                    )
+                    menu.report["review"] = [
+                        x for x in menu.report["review"] if x != "needs_calibration_open_signin"
+                    ]
+                visitor.visit("mail")
+                self.campaign.run["extras"] = {
+                    k: visitor.log[k] for k in ("mail", "signin", "trace")
+                }
+                self.persist()
+                print("daily extras", result, visitor.log["mail"], flush=True)
+                deadline += time.monotonic() - started
+                self.after = time.perf_counter_ns()
+                locator.resume_observation()
+                watch = RouteWatch(self.supervisor, agent)
+                continue
             if done:
                 log.record(item, loc, terminal=True, **handling)
                 if menu:
@@ -749,6 +1004,8 @@ class Live:
             }
             if o.scene in {"ENTRY", "READY"} and o.facts.get("login_prompt"):
                 row["login_prompt"] = o.facts["login_prompt"]
+            if o.scene == "CAFE_DIALOG" and o.facts.get("cafe_continue") is True:
+                row["cafe_continue"] = True
             if (
                 route == "daily"
                 and proposal.operation == "interact"
@@ -807,7 +1064,7 @@ class Live:
             self.persist()
             before = f
             self.after = receipt.completed_ns
-            watch.sent(o.scene, proposal.intent)
+            watch.sent(o.scene, proposal.intent, o)
             deadline = time.monotonic() + 130
             print("  SENT", proposal.intent, receipt.action, flush=True)
         raise LaunchError("NO_PROGRESS", "未看到核准的下一步，未重发")
@@ -1029,6 +1286,8 @@ def experiment(
                 # Every attempt has its own evidence folder and window identity.
                 run_id = uuid4().hex
                 folder = RUNS / run_id
+                # Do not repeat an optional claim when the main route restarts.
+                visits = {k: status[k] for k in ("extras", "login_gift") if k in status}
                 status = {
                     k: status[k]
                     for k in (
@@ -1043,7 +1302,7 @@ def experiment(
                         "incidents",
                     )
                 }
-                status.update(run_id=run_id, state="starting")
+                status.update(run_id=run_id, state="starting", **visits)
         return _run_owned(manager, vp, ctrl, folder, status, advisor=provider)
 
 

@@ -142,7 +142,7 @@ class SteelTests(TestCase):
 
 
 class LauncherFocusTests(TestCase):
-    def attempt(self, errors, *, expected=None):
+    def attempt(self, errors, *, expected=None, buttons=None):
         ctrl, cam = Mock(), Mock()
         w = NS(
             pid=1,
@@ -161,7 +161,7 @@ class LauncherFocusTests(TestCase):
         ctrl.request_foreground.side_effect = errors
         with (
             patch("ext_intf.wuthering_launch.launcher_profile"),
-            patch("ext_intf.wuthering_launch.start_button", return_value=True),
+            patch("ext_intf.wuthering_launch.start_button", return_value=True, side_effect=buttons),
             patch("visual_processing.l3_ocr.recognizer"),
             patch("ext_intf.windows.find_pid", return_value=None),
             patch("ext_intf.frame_capture.FrameCapture") as camera,
@@ -178,6 +178,13 @@ class LauncherFocusTests(TestCase):
                 advance(Mock())
                 ctrl.click.assert_called_once_with(frames[-1], 1970, 1217)
         return ctrl.request_foreground.call_count
+
+    def test_launcher_repaint_needs_another_fresh_button(self):
+        denied = LaunchError("NOT_FOREGROUND", "denied")
+        self.assertEqual(self.attempt([denied, None], buttons=[True] + [False] * 4 + [True] * 3), 2)
+        self.assertEqual(
+            self.attempt([denied], buttons=[True] + [False] * 5, expected="LAUNCHER_PENDING"), 1
+        )
 
     def test_recheck_focus_before_any_start_click(self):
         denied = LaunchError("NOT_FOREGROUND", "13")

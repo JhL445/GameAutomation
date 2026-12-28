@@ -111,6 +111,11 @@ def world_rejoin(report, day, pid, hwnd):
         folder = DATASET / "wuthering" / "daily" / report["run_id"] / "002-entry"
         rows = events(folder)
         frames = [e["frame"] for e in rows if e["event"] == "frame"]
+        # Capture gaps while shaders load record no input. Accept only the
+        # bounded sequence from travel(), never a decision or a receipt.
+        waits = [e.get("count") for e in rows if e["event"] == "login_capture_wait"]
+        if len(waits) > 4 or waits != list(range(1, len(waits) + 1)):
+            return False
         return (
             pid
             and hwnd
@@ -121,7 +126,15 @@ def world_rejoin(report, day, pid, hwnd):
             )
             and any(f["frame_id"] == reply["frame_id"] for f in frames)
             and all(
-                e["event"] in {"begin", "frame", "entry", "delegation", "external_review"}
+                e["event"]
+                in {
+                    "begin",
+                    "frame",
+                    "entry",
+                    "delegation",
+                    "external_review",
+                    "login_capture_wait",
+                }
                 for e in rows
             )
         )

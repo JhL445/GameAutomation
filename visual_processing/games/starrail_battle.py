@@ -341,16 +341,23 @@ async def battle_panel(reader, brief):
     if "runs" not in result.facts:
         weekly = await reader.text("echo_result", (1026, 894, 1385, 940), invert=True)
         m = re.fullmatch(r"本周[「『r]?历战余响[」』]?剩余次数[:：·]([0-2])/3", weekly)
-        # At 0/3 the game removes the retry price. The label is evidence
-        # only. Never bind that button to a command.
-        if m and (
-            (
-                m[1] == "0"
-                and await reader.text("echo_finished", (1111, 953, 1301, 1005)) == "再来一次"
+        # At 0/3 the unpriced practice button must never spend a planned run.
+        if m:
+            left = int(m[1])
+            priced = left and await reader.text("echo_price", (1060, 952, 1144, 1002)) in (
+                "×30",
+                "x30",
             )
-            or await reader.text("echo_price", (1060, 952, 1144, 1002)) in ("×30", "x30")
-        ):
-            result.facts.update(runs=1, echo_after=int(m[1]))
+            if priced or (
+                not left
+                and await reader.text("echo_finished", (1111, 953, 1301, 1005)) == "再来一次"
+            ):
+                result.facts.update(runs=1, echo_after=left)
+            if priced and await reader.text("echo_retry", (1170, 950, 1344, 1003)) == "再来一次":
+                result.facts["echo_price"] = 30
+                result.elements.append(
+                    dict(id="repeat_echo", label="再来一次", box_client=(1170, 950, 1344, 1003))
+                )
     if "echo_after" in result.facts:
         result.facts["reward_layout"] = "weekly_mixed"
         result.issues.append("incomplete_drop_grid")

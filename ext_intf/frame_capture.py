@@ -115,12 +115,13 @@ class FrameCapture:
         realtime=False,
         reference_1080=False,
         shared=False,
+        history_capacity=12,
     ):
         self._history = None
         if shared:
             from .frame_buffer import FrameBuffer
 
-            self._history = FrameBuffer(profile.game)
+            self._history = FrameBuffer(profile.game, capacity=history_capacity)
         self._model_monitor = profile.monitor if reference_1080 else None
         limit = 30 if realtime is True else 5
         if type(fps) is not int or not 1 <= fps <= limit:

@@ -75,7 +75,7 @@ def local_step(sample, before, sent, trace):
     return frame, None, None
 
 
-def resume_panel(report, root, owner, day):
+def resume_panel(report, root, owner, day, *, terminal=False):
     """Reconcile only navigation to a radio tab, never an actual claim."""
     from visual_processing.demonstration import events, load_image
 
@@ -88,7 +88,7 @@ def resume_panel(report, root, owner, day):
             or report["pending"] != "open_pass"
             or report["node"] != "B1.pass"
             or report["stop"] != "missing_page_evidence"
-            or failure["scope"] != "radio"
+            or failure["scope"] != (None if terminal else "radio")
             or report["disposition"] != "hold"
             or tuple(report["launch_owner"]) != owner
             or not report["daily"]
@@ -113,6 +113,32 @@ def resume_panel(report, root, owner, day):
                 for f in pair
             )
         ):
+            return None
+        if terminal:
+            from visual_processing.games.field_steps import Steps
+            from visual_processing.games.wuthering import Wuthering
+
+            a, b = (e["frame"] for e in pair)
+            if (
+                failure.get("expected") != "wu_terminal"
+                or failure.get("input_pending") is not False
+                or rows[-1]["event"] != "stop"
+                or not all(f["is_foreground"] for f in (a, b))
+                or b["frame_id"] != a["frame_id"] + 1
+                or not 0 < b["captured_ns"] - a["captured_ns"] < 1_000_000_000
+                or not all(e.get("verified") for e in report["events"][:-1])
+                or any(e["event"] in ("recovery_input", "recovery_intent") for e in rows)
+                or not any(
+                    e["event"] == "external_review"
+                    and e["result"].get("choice") == "rejoin"
+                    and e["result"].get("scene") == "WU_TERMINAL"
+                    for e in rows
+                )
+            ):
+                return None
+            steps = Steps(root.parent, "wuthering", Wuthering.calibration_version)
+            if all(steps.identify(load_image(folder, e)) == "wu_terminal" for e in pair):
+                return {"label": "wu_terminal", "frames": [a["frame_id"], b["frame_id"]]}
             return None
         for e in report.get("external_reviews", []):
             if e.get("phase") != "B1.pass" or e.get("choice") != "control":

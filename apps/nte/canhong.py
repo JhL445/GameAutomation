@@ -220,7 +220,7 @@ def sample_effect(s, trace, pressed_ns):
         s.state["effect_trace_error"] = getattr(exc, "code", type(exc).__name__)
 
 
-def run(s, active_pair, deadline):
+def run(s, active_pair, deadline, *, targets=None, opening=None):
     """Called after the approach and a verified second slot. A fresh pair owns every send."""
     policy = Opener()
     refreshed = False
@@ -270,6 +270,12 @@ def run(s, active_pair, deadline):
                 op = policy.propose(icon, frame.captured_ns)
                 if op not in prepared:
                     break
+                if opening is not None:
+                    # Prewarming can outlast the enemy group in front of us.
+                    # Never launch the opener on the pre-warm sighting alone.
+                    opening = targets.paired(s.pair, scene=scene, planned=op)
+                    if opening.phase == "STOP" or opening.operation:
+                        return scene  # caller retains the cursor and resamples
                 warm = prepared.pop(op)
                 s.state["combat_step"] = dict(
                     index=0,
@@ -279,6 +285,8 @@ def run(s, active_pair, deadline):
                     icon=icon,
                     phase="follow" if policy.skill_ns else "open",
                 )
+                if opening is not None:
+                    s.state["combat_step"]["tracking"] = opening.log()
                 burst = Burst(s, warm) if op in ATTACKS else None
                 try:
                     s.submit(op, op, chain=burst or warm)
@@ -300,6 +308,9 @@ def run(s, active_pair, deadline):
                     break
                 taps = warm.tap_count if burst and type(warm.tap_count) is int else None
                 policy.sent(op, icon, s.receipt, taps)
+                if opening is not None:
+                    targets.sent(opening, s.receipt.completed_ns)
+                    opening = None
                 if s.trace:
                     if op == "field_skill" and icon == "chaos" and warm.sent_ns:
                         effect = s.trace, warm.sent_ns

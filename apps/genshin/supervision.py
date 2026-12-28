@@ -61,6 +61,14 @@ class Entry(FieldEntry):
         self.calls = getattr(self, "calls", 0) + 1
         self.run.clear()
         self.capture(frame, self.scene(name))
+        goal = "自主处理登录、公告、空月祝福和回执直到大世界。出现空白继续可直接操作。已进入大世界可 rejoin WORLD。"
+        context = getattr(self.owner, "context", {})
+        if context.get("mode") == "practice" and context.get("budget") == 0:
+            goal += (
+                "若重登后仍在未开战的秘境内，地脉异常说明先关。看到红色启动钥匙且没有战斗时，"
+                "游戏锁定鼠标，使用 escape 退出秘境，勿点左上角。确认仅离开未领秘境后返回大世界。"
+                "禁止启动挑战、领取、付费或使用道具。"
+            )
         ok = self.review.ask(
             frame,
             trigger,
@@ -71,7 +79,7 @@ class Entry(FieldEntry):
             trace=self.trace,
             level="L3",
             detail={
-                "goal": "自主处理登录、公告、空月祝福和回执直到大世界。出现空白继续可直接操作。已进入大世界可 rejoin WORLD。",
+                "goal": goal,
                 "submitted": sorted(self.sent),
                 "rule": "不重复领取。禁止购买或补充树脂。",
             },

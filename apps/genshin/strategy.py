@@ -44,14 +44,16 @@ def preferred(target):
     return None
 
 
-def grade(item):
+def grade(item, *, rules=None):
     series, slot, main = item.get("set"), item.get("slot"), item.get("main")
     if slot not in SLOTS or not isinstance(main, str):
         return "review", "slot_or_stat"
     i = SLOTS.index(slot)
     if main not in LEGAL[i]:
         return "review", "impossible_main"
-    if i >= 2 and main not in MAINS[series][i - 2]:
+    if rules is None and series not in MAINS:
+        return "review", "unknown_set"
+    if rules is None and i >= 2 and main not in MAINS[series][i - 2]:
         return "discard", "wrong_main"
     subs = item.get("subs")
     if (
@@ -63,6 +65,25 @@ def grade(item):
     stats = set(subs)
     if len(stats) != len(subs) or main in stats or not stats <= SUBS:
         return "review", "conflicting_subs"
+    if rules is not None:
+        from apps.gear_advice import score
+
+        if (
+            type(item.get("level")) is not int
+            or item["level"] != 0
+            or item.get("rarity") != 5
+            or item.get("mark") != "new"
+            or item.get("equipped") is not False
+            or item.get("verified") is not True
+        ):
+            return "review", "unverified_identity"
+        if item.get("preview") is not None and (
+            len(stats) != 3
+            or not isinstance(item["preview"], str)
+            or item["preview"] not in SUBS - stats - {main}
+        ):
+            return "review", "conflicting_preview"
+        return score(rules.get(series), slot, main, stats, fixed=i < 2)
     if "preview" not in item:
         return "review", "unknown_preview"
     preview = item["preview"]

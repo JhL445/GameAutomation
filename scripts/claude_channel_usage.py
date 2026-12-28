@@ -17,7 +17,7 @@ FIELDS = (
 )
 
 
-def measure(lines, session, receipts):
+def measure(lines, session, receipts, *, mode="replay"):
     """Count each model response once, including intermediate tool turns.
 
     Only a channel event with the exact receipt, followed by its matching
@@ -49,7 +49,11 @@ def measure(lines, session, receipts):
             ref = body["ref"]
             if ref not in receipts or ref in results:
                 continue
-            if body["mode"] != "replay" or receipts[ref]["session"] != session:
+            if (
+                mode not in ("live", "replay")
+                or body["mode"] != mode
+                or receipts[ref]["session"] != session
+            ):
                 raise ValueError("Different session or mode")
             active = ref
             research = {}

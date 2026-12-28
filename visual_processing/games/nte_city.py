@@ -364,27 +364,13 @@ def party_arcs(im):
 
 
 def city_hud(im):
-    """Identify an unobstructed world without depending on the sky behind F1."""
+    """Read the player HUD on any city map. Do not infer healing or a location."""
+    from .nte_hud import toolbar
+
     if im.shape[:2] != (1080, 1920) or health_check(im) == "unknown":
         return False
-    arcs = party_arcs(im)
-    if sum(v in ("full", "ok", "low") for v in arcs) < 3:
-        return False
-    m = for_image(im)
-    return (
-        field(m, (157, 35, 182, 54)) == "F5"
-        and field(m, (911, 34, 945, 55)) == "ESC"
-        and field(m, (8, 494, 70, 522)) == "Enter"
-        and any(
-            field(m, box) == label
-            for box, label in (
-                ((710, 34, 732, 54), "F2"),
-                ((747, 35, 773, 54), "F3"),
-                ((786, 33, 820, 54), "F4"),
-                ((667, 34, 690, 54), "F1"),
-            )
-        )
-    )
+    party = sum(v in ("full", "ok", "low") for v in party_arcs(im)) >= 3
+    return bool(toolbar(for_image(im), field, party=party))
 
 
 def party_health(pair):

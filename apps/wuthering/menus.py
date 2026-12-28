@@ -6,6 +6,27 @@ from apps.field_routine import NotSent, Review
 def bundled_score(before, after):
     """A free multi-row press clears all ready rows and lights the new tiers."""
     score, earned = before.get("activity"), after.get("activity")
+    # A single free press can include further completed rows off screen.
+    # The counter can exceed 100. Verify the entire remaining tier strip.
+    if (
+        before.get("ready_task") == "waveplate"
+        and before.get("task_ready") is True
+        and before.get("waveplate_task_remaining") == 0
+        and before.get("bundled_task") == "echo"
+        and after.get("waveplate_task_remaining") in (None, 0)
+        and before.get("scene") == after.get("scene") == "daily"
+        and before.get("label") == after.get("label") == "wu_tasks"
+        and type(score) is int
+        and type(earned) is int
+        and 0 <= score < 100 <= earned <= 160
+        and earned - score in range(80, 161, 10)
+        and type(before.get("claimed_tiers")) is int
+        and before["claimed_tiers"] == score // 20
+        and before["claimed_tiers"] == after.get("claimed_tiers")
+        and before.get("claimable") is False
+        and after.get("claimable") is True
+    ):
+        return after.get("due") == list(range(before["claimed_tiers"] + 1, 6))
     login = before.get("ready_task") in ("login", "kills15")
     if (
         not login
@@ -836,6 +857,17 @@ def check_events(port, before):
                 break
             move("wu_events_down")
         view, frame, trace, rotation = inspect_rotation(port, cam, ctrl, view, frame, trace, names)
+        from apps.learning import event_outcome
+
+        event_outcome(
+            "B1.events",
+            frame,
+            view.get("label") or "EVENTS",
+            status=rotation["status"],
+            entries=names,
+            current=view.get("event_name"),
+            cards=view.get("calendar"),
+        )
         if view.get("scene") == "signin":
             return {"ack": "open_signin", "view": view, "rotation": rotation}
         if view.get("label") not in {"wu_events", "events_unknown"}:

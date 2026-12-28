@@ -17,7 +17,42 @@ def require(ok):
         raise LaunchError("RESUME_UNVERIFIED", "保留的日常现场或回执不匹配，禁止重新提交")
 
 
-def restore_agent(agent, rows):
+def benefits_link(previous, row, extras):
+    """The first F2 offer is discarded for O and mail, then reacquired in WORLD."""
+    if not extras or not (
+        previous.get("result") == row["scene"] == "WORLD"
+        and row["intent"] == "open_daily"
+        and row["command"]["operation"] == "f2"
+        and extras.get("signin") in ("claimed", "already_claimed", "absent")
+        and extras.get("mail") in ("empty", "claimed")
+    ):
+        return False
+    events = extras.get("events", [])
+    if not events or events[0].get("step") != "zzz_benefits":
+        return False
+    last = previous["result_frame"]
+    for item in events:
+        pair = item.get("frames", [])
+        if (
+            not isinstance(pair, (tuple, list))
+            or len(pair) != 2
+            or not all(type(n) is int for n in pair)
+            or pair[0] + 1 != pair[1]
+            or not last <= pair[1] < row["pair"]
+            or pair[0] <= previous["result_frame"]
+        ):
+            return False
+        last = pair[1]
+    return (
+        events[0]["frames"][0] == previous["result_frame"] + 1
+        and [(e["task"], e["step"]) for e in events if e.get("step") == "returned"]
+        == [("signin", "returned"), ("mail", "returned")]
+        and events[-1].get("step") == "returned"
+        and last + 1 == row["pair"]
+    )
+
+
+def restore_agent(agent, rows, extras=None):
     """Restore intent guards, never replay commands or inherit a previous visual pair."""
     daily = agent.controller
     require(agent.route == "daily" and rows)
@@ -38,7 +73,10 @@ def restore_agent(agent, rows):
                 previous is None
                 or (
                     previous["result"] == scene
-                    and previous["result_frame"] == row["frame"]
+                    and (
+                        previous["result_frame"] == row["frame"]
+                        or benefits_link(previous, row, extras)
+                    )
                     and previous.get("result_session", previous["command"]["session_id"])
                     == cmd["session_id"]
                 )
@@ -55,6 +93,8 @@ def restore_agent(agent, rows):
         if scene == daily.agent.last and scene in daily.interactions:
             require(row.get("counter_retry") is True)
             obs.facts["counter_ready"] = True
+        if scene == "CAFE_DIALOG" and row.get("cafe_continue") is True:
+            obs.facts["cafe_continue"] = True
         proposal = daily.propose(obs)
         require(
             proposal is not None
@@ -106,7 +146,7 @@ def after_closed_navigation(ledger, runs, monitor, base, profile):
         and (rows[-1]["scene"], rows[-1]["intent"])
         in {("DAILY_200", "go_lottery"), ("ENTRY", "enter")}
     )
-    restore_agent(LocalAgent(base), rows)
+    restore_agent(LocalAgent(base), rows, old.get("extras"))
     check_entries(monitor.root, ledger=ledger, closed_navigation=old)
     # Do not restore a command, a reward receipt or a control state. F2 must
     # determine the actual progress from the new instance.
@@ -240,7 +280,7 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
                 ):
                     rows = copy.deepcopy(rows)
                     rows[0]["login_prompt"] = "点击登录"
-        restore_agent(LocalAgent(base), rows)
+        restore_agent(LocalAgent(base), rows, old.get("extras"))
     else:
         require(not old.get("pending") and not old["rewards"].get("claims"))
     check_entries(monitor.root, ledger=ledger, retained=old)
@@ -258,6 +298,7 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
         "resumed_from": old["run_id"],
         "pending": rows[-1] if rows else None,
         "rewards": old["rewards"],
+        **{k: old[k] for k in ("extras", "login_gift") if k in old},
         "pid": old["pid"],
         "hwnd": old["hwnd"],
         "process_started": old["process_started"],

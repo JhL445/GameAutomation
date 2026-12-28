@@ -159,7 +159,13 @@ class TestHumanLA(unittest.TestCase):
         )
 
         def frames(t, slot):
-            return [NS(pixels=slot, captured_ns=t + i, frame_id=t + i) for i in (0, 1)]
+            import numpy as np
+
+            im = np.zeros((1080, 1920, 3), np.uint8)
+            im[0, 0, 0] = slot
+            return [
+                NS(pixels=im, session_id="arena", captured_ns=t + i, frame_id=t + i) for i in (0, 1)
+            ]
 
         moves = []
         obs = iter([("FIGHT", 2), ("FIGHT", 2), ("FIGHT", 2), ("FIGHT", 2), ("VICTORY", 2)])
@@ -175,7 +181,7 @@ class TestHumanLA(unittest.TestCase):
             return scene
 
         s = NS(
-            vision=NS(active_slot=lambda actual, n: actual == n),
+            vision=NS(active_slot=lambda actual, n: actual[0, 0, 0] == n),
             state={},
             pair=frames(1, 1),
             submit=submit,

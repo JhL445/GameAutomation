@@ -64,6 +64,29 @@ def recover_title(lines, partial, main):
     return int(votes[0][0][-2]) if votes[0] == votes[1] else None
 
 
+def recover_header(lines, series, title, main):
+    """Require set template + exact title and main across two OCR thresholds."""
+    expected = {"star": "星之碑", "wing": "赤翼夜曲"}.get(series)
+    if not expected:
+        return None
+    votes = []
+    for ink in (145, 180):
+        label = lines.line(f"disc.header.{ink}", (624, 227, 1000, 290), ("light", ink), score=0.94)
+        value = lines.line(f"disc.stat.{ink}", (620, 450, 962, 505), ("light", ink), score=0.94)
+        parsed = parse_main(value)
+        if (
+            not re.fullmatch(expected + r"\[[1-6]\]", label)
+            or not parsed
+            or (main and parsed != main)
+        ):
+            return None
+        if re.fullmatch(r"[一-龥]{3,4}\[[1-6]\]", title) and label != title:
+            return None
+        votes.append((label, value))
+    if votes[0] == votes[1]:
+        return int(label[-2]), parsed
+
+
 def _templates(im, i, pad=0):
     """Return name and numeric regions, leaving a margin for JPEG/rounding."""
     x, y = CELLS[i]
@@ -117,7 +140,7 @@ class DiscStats:
     def subs(self, im, count=4):
         return [_match(self.examples, _templates(im, i, 3)) for i in range(count)]
 
-    def read(self, im):
+    def read(self, im, series=None, count=4):
         title = read_text(self.ocr, im, (624, 227, 1000, 290), threshold=170)
         slot = re.fullmatch(r"[一-龥]{3,4}\[([1-6])\]", title)
         rect = (620, 450, 962, 505)
@@ -126,9 +149,18 @@ class DiscStats:
         # Require the numeric suffix on a second pass, never infer it from the slot.
         if not main:
             main = parse_main(read_text(self.ocr, im, rect, scale=3))
-        if not main:
+        if series and (not main or not slot):
+            from .menu_ocr import for_image
+
+            header = recover_header(for_image(im), series, title, main)
+            if not header:
+                return {}
+            position, main = header
+        elif not main:
             return {}
-        if slot:
+        elif slot:
+            if series and title.split("[")[0] != {"star": "星之碑", "wing": "赤翼夜曲"}.get(series):
+                return {}
             position = int(slot[1])
         else:
             from .menu_ocr import for_image
@@ -137,7 +169,7 @@ class DiscStats:
             if position is None:
                 return {}
         facts = {"slot": position, "main": main}
-        stats = self.subs(im)
+        stats = self.subs(im, count)
         if all(stats):
             facts["subs"] = stats
         return facts

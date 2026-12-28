@@ -184,6 +184,7 @@ class ReviewDrops(Task):
         self.feedback_dir = feedback_dir
         self.phase = "result"
         self.history = []
+        self.audit = []
         self.expected = []
         self.previous = None
 
@@ -227,6 +228,7 @@ class ReviewDrops(Task):
         if self.phase == "marked":
             if current != self.previous or f.get("mark") != self.expected[len(self.history) - 1]:
                 return self.stop("标记结果与当前遗器不符")
+            self.audit[-1].update(mark_after=f["mark"], receipt_frame=obs.frame.frame_id)
             return self._advance(obs)
         if self.previous == current:
             return self.stop("无法确认已翻到下一件，停止重试")
@@ -251,6 +253,16 @@ class ReviewDrops(Task):
             return self.stop("物品标记与结算页不符")
         decision = report["decision"]
         self.history.append(report)
+        self.audit.append(
+            dict(
+                frame=obs.frame.frame_id,
+                item=dict(f),
+                decision=decision,
+                reason=report.get("feedback") or report.get("reason"),
+                hits=report.get("hits"),
+                mark_after=f["mark"] if decision == "KEEP" else None,
+            )
+        )
         if decision == "KEEP":
             return self._advance(obs, decision)
         main_excluded = (

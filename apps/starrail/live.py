@@ -14,7 +14,7 @@ from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
 from visual_processing import VisualProcessor, inspection
 from visual_processing.trace import record_frame
-from apps.state_watch import ProgressClock, StateWatch
+from apps.state_watch import ActionProgress, ProgressClock, StateWatch
 from apps.action_retry import ActionRetry
 from .agent import FriendSupport, ReviewDrops, Step
 from .supervision import (
@@ -139,7 +139,12 @@ async def run_task(
     daily = isinstance(task, DailyRoute)
     admission = SupplyCheck()
     recovery = RecoverySession()
+    from apps.executor_repair import RecoveryLane
+    from apps.repair_sites import selector
+
+    repair = RecoveryLane("starrail")
     timer = ProgressClock()
+    progress = ActionProgress()
     after_action = None
 
     def note(event, reading=None, **data):
@@ -290,7 +295,8 @@ async def run_task(
                 continue
             passive = (
                 focus_result
-                and last_intent in (None, "ENTER", "ACK_NETWORK", "OPEN_TEAM", "START_BATTLE")
+                and last_intent
+                in (None, "ENTER", "ACK_NETWORK", "OPEN_TEAM", "START_BATTLE", "REPEAT_ECHO")
                 and last_intent not in refocused
             )
             if frame.origin != "WGC" or not (frame.window.is_foreground or passive):
@@ -463,6 +469,17 @@ async def run_task(
             if animation_pending(obs, last_intent, old):
                 previous = None
                 continue
+            if (
+                daily
+                and last_intent == "REPEAT_ECHO"
+                and obs.scene == "BATTLE_RESULT"
+                and old
+                and obs.facts.get("echo_after") == old[1].get("echo_after")
+                and obs.facts.get("power") == old[1].get("power")
+            ):
+                # The button and timer can fade before leaving the previous result.
+                previous = None
+                continue
             signature = _signature(obs)
             if retry and not recheck.result and not interrupt:
                 unchanged = (
@@ -593,6 +610,22 @@ async def run_task(
                 if not recheck.agrees(obs.scene):
                     trigger_reason = "disagreement"
                     break
+                if (
+                    daily
+                    and advisor
+                    and not recheck.result
+                    and not interrupt
+                    and not retry_entry
+                    and not scroll_feedback
+                    and obs.scene not in ("TRAIN_SUPPLY", "LOGIN_NETWORK_ERROR", "NETWORK_ERROR")
+                    and progress.stalled(signature)
+                ):
+                    failed_reads = len(progress.steps)
+                    note("NO_PROGRESS", obs, actions=progress.actions)
+                    progress.clear()
+                    if escalate("exhausted"):
+                        continue
+                    break
                 if retry_entry:
                     attempts = task.snapshot.get("entry_prompt_retries", 0)
                     if attempts >= 3:
@@ -684,6 +717,42 @@ async def run_task(
                     break
                 if (
                     daily
+                    and owned
+                    and task.phase == "to_guide"
+                    and task.closing_build
+                    and task.snapshot.get("core_verified")
+                    and not task.pending
+                    and not task.snapshot.get("pending_battle")
+                    and not interrupt
+                    and obs.scene in ("WORLD", "PHONE")
+                    and obs.status == "ok"
+                    and task.snapshot.get("rewards")
+                    and not task.snapshot["rewards"].get("pending")
+                    and "extras" not in task.snapshot["rewards"]
+                ):
+                    from apps.daily_extras import Visit
+
+                    def inbox_frame():
+                        current = camera.capture(timeout=4)
+                        return current, asyncio.run(processor.process(current)).scene
+
+                    visit = Visit(
+                        "starrail",
+                        inbox_frame,
+                        control,
+                        advisor,
+                        check_stop or (lambda: None),
+                        task.snapshot["rewards"],
+                        lambda: None,
+                        obs.frame,
+                    )
+                    await asyncio.to_thread(visit.visit, "mail", from_phone=obs.scene == "PHONE")
+                    note("MAIL_CHECK", obs, outcome=visit.log["mail"])
+                    previous = previous_obs = None
+                    deadline = time.monotonic() + budget
+                    continue
+                if (
+                    daily
                     and task.phase in ("events", "event_detail")
                     and obs.scene == "TRAVEL_LOG"
                     and task.snapshot.get("rewards")
@@ -703,6 +772,59 @@ async def run_task(
                         or task.phase in ("daily", "daily_tab", "battle", "missions", "rewards")
                     )
                 ):
+                    if (
+                        last_intent in ("INCREASE_RUNS", "DECREASE_RUNS")
+                        and (recheck.result or {}).get("choice") == "control"
+                    ):
+                        if not task.reconcile_selector(obs) and last_intent == "INCREASE_RUNS":
+                            sel = task.snapshot.get("run_selector") or {}
+                            target_count = sel.get("target")
+                            locked = bool(
+                                task.snapshot.get("pending_battle")
+                                or task.snapshot.get("rewards", {}).get("pending")
+                            )
+                            if (
+                                task.phase == "stage"
+                                and obs.scene == "STAGE"
+                                and previous_obs
+                                and task.expected_count is not None
+                                and target_count == obs.facts.get("runs")
+                                and target_count != task.expected_count
+                                and task.origin == "侵蚀隧洞"
+                                and task.batch_cavern
+                                and not locked
+                            ):
+                                rows = [
+                                    selector(i, target_count, task.expected_count)
+                                    for i in (previous_obs, obs)
+                                ]
+                                if repair.start(advisor, frame, rows[-1], pending=locked, log=note):
+                                    previous = previous_obs = None
+                                    deadline = time.monotonic() + 10
+                                    continue
+                                if repair.pair(
+                                    (previous_obs.frame, frame), rows, pending=locked, log=note
+                                ):
+                                    # Only the local route knows the frozen budget. Release the
+                                    # stale expectation iff its complete dry step accepts this count.
+                                    old_count = task.expected_count
+                                    task.expected_count = target_count
+                                    from copy import deepcopy
+
+                                    job = task.planning.job if task.planning else None
+                                    shadow = deepcopy(task, {id(job): None} if job else {})
+                                    shadow.preview, shadow.feedback_dir = True, None
+                                    step = shadow.step(obs)
+                                    selected = shadow.snapshot.get("pending_battle") or {}
+                                    if (
+                                        step.intent != "OPEN_TEAM"
+                                        or not step.command
+                                        or task.snapshot.get("selector_resume")
+                                        or selected.get("runs") != target_count
+                                    ):
+                                        task.expected_count = old_count
+                                    else:
+                                        note("REPAIRED_SELECTOR", obs, runs=target_count)
                     reason = task.preview_review(obs)
                     if reason:
                         failed_reads += 1
@@ -762,6 +884,11 @@ async def run_task(
         if evidence:
             evidence.pair(previous_obs, obs)
         source_phase = task.phase
+        from apps.learning import observe_vp
+
+        if source_phase != "drops":
+            observe_vp(source_phase, previous_obs)
+            observe_vp(source_phase, obs)
         if target:
             # Only these pre-declared, reversible navigation actions exist.
             # Never reissue an old command or reinterpret a receipt as progress.
@@ -854,6 +981,10 @@ async def run_task(
             task.supply_first_ns = receipt.completed_ns
         if daily:
             recovery.submitted(last_intent, obs.scene, task.phase)
+            if getattr(receipt, "state", None) == "SENT" and task.phase != "battle":
+                progress.sent(last_intent, old)
+            else:
+                progress.clear()
         if daily and last_intent in ("ENTER", "ACK_NETWORK", "ACK_DISCONNECT", "RECOVER_WORLD"):
             admission.reset()
             task.snapshot.pop("supply_check", None)
@@ -871,6 +1002,7 @@ async def run_task(
             "CLAIM_HONOR",
             "CLAIM_SIGNIN",
             "START_BATTLE",
+            "REPEAT_ECHO",
         ):
             # Persist the extra context after the timely input and its receipt.
             # Never collect a continuous image stream.

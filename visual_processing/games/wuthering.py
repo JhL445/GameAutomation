@@ -127,6 +127,7 @@ class Wuthering(Templates):
                 and for_image(image).read("guide.title", (97, 40, 234, 98)) == "素材获取"
             ):
                 return True
+            # The daily and weekly tabs below are also guide pages.
         if key == "REWARD" and threshold <= REWARD_PROMPT:
             from .human_cues import matches
 
@@ -158,6 +159,42 @@ class Wuthering(Templates):
                     for rect, ref in anchors
                 ]
                 if scores[0] >= 0.80 and min(scores[1:]) >= 0.93:
+                    return True
+                # A story instance can leave only one portrait. Its four bright
+                # shortcuts and minimap still identify navigation, not party readiness.
+                # On leaving mail the terrain under the minimap can change
+                # during the camera pan. Compensate only with four very strong
+                # HUD icons, never use this to infer party or battle readiness.
+                stable_icons = (
+                    scores[0] >= 0.65 and min(scores[1:]) >= 0.93 and sum(scores[1:]) >= 3.82
+                )
+                ordinary = (
+                    scores[0] >= 0.76
+                    and min(scores[1:]) >= 0.86
+                    and min(scores[2:]) >= 0.90
+                    and sum(scores[1:]) >= 3.64
+                )
+                if (
+                    (stable_icons or ordinary)
+                    and not super().match(image, "CLOCK", 0.35)
+                    and all(
+                        (patch(image, rect).min(axis=2) > 227).mean() > 0.025 for rect, _ in anchors
+                    )
+                ):
+                    return True
+                # A pale sky washes out the white terminal icon. Require an
+                # independent, ordered three-portrait match and no fight timer.
+                if (
+                    scores[0] >= 0.75
+                    and min(scores[1:4]) >= 0.80
+                    and scores[4] >= 0.65
+                    and sum(scores[1:]) >= 3.26
+                    and not super().match(image, "CLOCK", 0.35)
+                    and self.party(image, hud=True)
+                    and all(
+                        (patch(image, rect).min(axis=2) > 227).mean() > 0.025 for rect, _ in anchors
+                    )
+                ):
                     return True
                 # Minimap terrain and the nearby story interaction vary. Use
                 # all four world shortcuts plus the ordered party, never F.

@@ -145,7 +145,9 @@ def decision_fields(req, image):
         if req["game"] == "nte" and isinstance(ctrl.get("task"), dict):
             task = ctrl["task"]
             state["control"]["task"] = {
-                k: task[k] for k in ("direct_navigation", "prior_step") if task.get(k)
+                k: task[k]
+                for k in ("direct_navigation", "prior_step", "stalled_actions")
+                if task.get(k)
             }
             if task.get("mode") == "practice" and task.get("budget") == 0:
                 state["control"]["task"].update(mode="practice", budget=0)

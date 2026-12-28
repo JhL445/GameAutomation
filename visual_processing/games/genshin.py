@@ -195,13 +195,18 @@ class Genshin(Templates):
         first, second = sorted(keys)[:2]
         if 55 < first < 198 and second > 204 and second - first >= 26:
             return keys.index(first) + 1
+        from .genshin_marks import slot_contrast
 
-    def after_clear(self, im):
+        return slot_contrast(im)
+
+    def after_clear(self, im, *, evidence=None):
         import cv2
 
         from .field import patch
 
-        if not self.match(im, "INSIDE", 0.43) or self.match(im, "TIMER", 0.67):
+        if self.match(im, "TIMER", 0.67):
+            if evidence is not None:
+                evidence.update(reject="combat_timer")
             return False
 
         def yellow(im):
@@ -210,7 +215,42 @@ class Genshin(Templates):
 
         ref = self.templates["FINISHED"][0][1]
         search = patch(im, (446, 466, 555, 495))
-        return cv2.matchTemplate(yellow(search), yellow(ref), cv2.TM_CCOEFF_NORMED).max() > 0.68
+        _, score, _, (x, y) = cv2.minMaxLoc(
+            cv2.matchTemplate(yellow(search), yellow(ref), cv2.TM_CCOEFF_NORMED)
+        )
+        if evidence is not None:
+            evidence.update(
+                countdown=round(score, 4),
+                location=(x, y),
+                toolbar=round(self.score(im, "INSIDE"), 4),
+            )
+        if score <= 0.68:
+            return False
+        if self.match(im, "INSIDE", 0.43):
+            return True
+        # The bright sky can wash out the top-right toolbar. Require a
+        # strongly matched, illuminated countdown and the independent exit
+        # icon. Dimmed text behind the resin modal must never restart motion.
+        if score < 0.80 or abs(y - 16) > 3 or not 22 <= x <= 46:
+            return False
+        text = search[y : y + ref.shape[0], x : x + ref.shape[1]]
+        ink = ((yellow(text) > 72) & (text[:, :, 1] > 128)).mean()
+        box, exit_icon = self.templates["INSIDE"][0]
+        icon_score = cv2.matchTemplate(patch(im, box), exit_icon, cv2.TM_CCOEFF_NORMED)[0, 0]
+        if evidence is not None:
+            evidence.update(ink=round(float(ink), 4), exit_icon=round(float(icon_score), 4))
+        # On snow a live countdown can score .81 although the saved JPEG
+        # scores .89. Only accept the weaker band with a sharper exit icon.
+        return bool(0.27 <= ink <= 0.80 and icon_score >= (0.62 if score >= 0.82 else 0.80))
+
+    def seek_diagnostics(self, pair):
+        """Keep raw HUD evidence when the archived JPEG may replay differently."""
+        readings = []
+        for f in pair:
+            evidence = {"frame_id": f.frame_id}
+            evidence["clear"] = self.after_clear(f.pixels, evidence=evidence)
+            readings.append(evidence)
+        return readings
 
     def trunk(self, im, *, scale=1):
         import cv2

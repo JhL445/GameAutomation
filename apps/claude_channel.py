@@ -33,7 +33,7 @@ INSTRUCTIONS = (
     "二者优先用数据作答，仅 evidence=optional 且数据不足才可读一次本次图。"
     "有 frame_source 时按本条规则用 current_frame 选图；复核必须包含触发帧。"
     "无 kind 的旧版原神事件也按 training 处理，仅在确认开放且缺料时选武器、天赋，否则选圣遗物。"
-    "只回一行 JSON，包含 ref 原样回显、scene、choice 从 options 中选、reason 中文一句。仅 control 另加 command，仅带 farm 的 plan 可附 advice。"
+    "只回一行 JSON，包含 ref 原样回显、scene、choice 从 options 中选、reason 中文一句。仅 control 另加 command，带 farm 的 plan 或 training 可附 advice。"
     "replay 仅复核历史样本。"
 )
 
@@ -115,7 +115,12 @@ def validate_answer(event, answer):
         if isinstance(answer, dict) and "advice" in answer:
             from apps.farm_advice import valid_advice
 
-            scope = dict(game=event["game"], kind=event["kind"], farm=event["data"].get("farm"))
+            scope = dict(
+                game=event["game"],
+                kind=event["kind"],
+                farm=event["data"].get("farm"),
+                choices=event["data"].get("choices", {}),
+            )
             if not valid_advice(scope, answer.get("choice"), answer["advice"]):
                 raise ValueError("Invalid channel farm advice")
             extra.add("advice")

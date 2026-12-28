@@ -217,10 +217,10 @@ def request_plan(advisor, payload, frame, frames, report):
     return answer
 
 
-def grade(plan, item, batch):
+def evaluate(plan, item, batch):
     """Only newly observed unmarked S cassettes in this settlement are eligible."""
     if plan.key not in TAPES:
-        return "skip"
+        return "skip", "非卡带本"
     if (
         plan.game != "nte"
         or not batch
@@ -241,21 +241,123 @@ def grade(plan, item, batch):
         or item.get("set") not in TAPES[plan.key]
         or not valid_policy(plan.key, plan.advice)
     ):
-        return "review"
+        return "review", "未核实本批新掉落、详情或策略范围"
     rule = (plan.advice or {}).get("cards", {}).get(item["set"])
     if not rule:
-        return "review"
-    main = item.get("main")
-    subs = item.get("subs")
+        return "review", "该套装缺规则"
+    if "review" in rule:
+        return "review", rule["review"]
+    main, subs = item.get("main"), item.get("subs")
+    if not isinstance(main, str) or main not in MAINS:
+        return "review", "主属性未识别"
     if (
         not isinstance(subs, (list, tuple))
         or len(subs) != 4
         or not all(isinstance(x, str) and x in SUBS for x in subs)
         or len(set(subs)) != 4
     ):
-        return "review"
-    if not isinstance(main, str) or main not in MAINS:
-        return "review"
-    if main not in rule["main"]:
-        return "discard"
-    return "lock" if set(subs) <= set(rule["subs"]) else "discard"
+        return "review", "副属性不完整或冲突"
+    hits = len(set(subs).intersection(rule["subs"]))
+    accepted = main in rule["main"]
+    if accepted and hits == 4:
+        return "lock", "主属性匹配，四条全有效"
+    # Old plans never told LA whether an off-main double crit was intentional.
+    # Explicit hold_if=[] opts into strict screening. A hold never grants a lock.
+    hold = rule.get("hold_if", [] if accepted else ["暴击率", "暴击伤害"])
+    if hold and set(hold) <= set(subs):
+        return "review", (
+            "外部暂留条件" if "hold_if" in rule else "旧规则未明确异主双暴"
+        ) + " " + "、".join(hold)
+    return "discard", ("主属性不匹配" if not accepted else f"有效副属性 {hits}/4")
+
+
+def grade(plan, item, batch):
+    return evaluate(plan, item, batch)[0]
+
+
+def screen_scope(plan):
+    cards = (plan.advice or {}).get("cards", {})
+    return {
+        name: (
+            "missing" if name not in cards else "review" if "review" in cards[name] else "active"
+        )
+        for name in TAPES.get(plan.key, ())
+    }
+
+
+def preload(advisor, previous, account, day, package):
+    """Use the previous verified guide for planning only. Never send yesterday's energy."""
+    from uuid import uuid4
+    from apps.growth import PlanningJob
+
+    old = previous.get("target")
+    if (
+        previous.get("game") != "nte"
+        or previous.get("account") != account
+        or previous.get("mode") != "production"
+        or previous.get("pending")
+        or previous.get("package") != package
+        or previous.get("reason") == "BAG_FULL"
+        or not isinstance(old, dict)
+        or old.get("package") != package
+        or old.get("book_verified") is not True
+        or old.get("verified") is not True
+    ):
+        return None
+    target = {
+        k: old.get(k)
+        for k in ("name", "source", "verified", "set", "location", "book_verified", "package")
+    }
+    local = choose(account, day, target)
+    if local.key != GALLERY:
+        return None
+    request = dict(
+        schema="nte-plan/v1",
+        game="nte",
+        request_id=uuid4().hex,
+        day=day,
+        version=package,
+        target=target,
+    )
+
+    def ask(req):
+        info = {}
+        start = len(advisor.records)
+        picked = supervised_plan(advisor, account, day, req["target"], local, report=info.update)
+        receipt = next((r for r in advisor.records[start:] if r.get("kind") == "plan"), None)
+        return dict(req, plan=asdict(picked), info=info, receipt=receipt)
+
+    return PlanningJob(None, request, ask)
+
+
+def resolve_plan(job, advisor, account, day, target, local, *, bag_full, report, **evidence):
+    """Bind only to the fresh guide. Reuse no prices, actions, or account data from a reply."""
+    phase = "on_site"
+    if job:
+        req = job.request
+        matches = (
+            day == req["day"]
+            and not bag_full
+            and local.key == GALLERY
+            and all(target.get(k) == v for k, v in req["target"].items())
+        )
+        if matches:
+            # An explicit stop or failed validation must not become an implicit go.
+            result = job.future.result(timeout=90)
+            frozen = job.freeze()
+            require(frozen == result, "PLAN_MISMATCH")
+            selected = frozen["plan"]
+            report(planning_phase="login", planning=frozen["receipt"], **frozen["info"])
+            if selected["source"] != "external":
+                return local
+            return choose(account, day, target, external=selected)
+        phase = "target_changed"
+    start = len(advisor.records)
+    selected = supervised_plan(
+        advisor, account, day, target, local, bag_full=bag_full, report=report, **evidence
+    )
+    report(
+        planning_phase=phase,
+        planning=next((r for r in advisor.records[start:] if r.get("kind") == "plan"), None),
+    )
+    return selected

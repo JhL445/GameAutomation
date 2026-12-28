@@ -1,5 +1,7 @@
 # 五款游戏的 Claude 通信与离线回放
 
+[当轮异常修复](Adaptive-Rules.md#executor-repair)和[退出后复盘](Continuous-Learning.md)共用分游戏绑定。常驻规则从手册和目标游戏的 `SKILL.md` 读取。每个游戏只接受自己的请求、帧、回复和授权。后台复盘要求独立通道，未就绪就保留本地待办。
+
 星铁、绝区零、鸣潮、异环和原神共用一个[传输选择器](../apps/claude_transport.py)。原有正式入口启用 `--claude` 后生效。本地 IA 决定何时请求养成建议或异常复核，独占输入并验证结果。无人值守时可关闭 Claude Desktop，无须预开终端。调用 Claude 仍需联网和有效登录。
 
 ## 开机一次，之后按游戏自动切换

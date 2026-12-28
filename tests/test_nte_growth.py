@@ -76,7 +76,9 @@ class GrowthTests(TestCase):
 
     def test_grade(self):
         cards = {
-            name: dict(main=[element], subs=["暴击率", "暴击伤害", "攻击力%", "伤害增加"])
+            name: dict(
+                main=[element], subs=["暴击率", "暴击伤害", "攻击力%", "伤害增加"], hold_if=[]
+            )
             for name, element in ((LIGHT, "光"), (DARK, "暗"))
         }
         plan = self.pick(external=dict(self.ext, advice={"cards": cards}))

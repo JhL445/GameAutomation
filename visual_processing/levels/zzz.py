@@ -154,8 +154,11 @@ class Adapter:
                     obs.issues.append("unverified_disc_identity")
                     return
                 facts["disc"] = asdict(disc)
-                if disc.lines == 4 and disc.mark == "new":
-                    facts["attributes"] = await asyncio.to_thread(self.patrol.attributes, im)
+                inspect_three = disc.series in getattr(self.patrol, "inspect_three", ())
+                if disc.mark == "new" and (disc.lines == 4 or inspect_three):
+                    facts["attributes"] = await asyncio.to_thread(
+                        self.patrol.attributes, im, full=True
+                    )
                     if not facts["attributes"]:
                         obs.issues.append("disc_attributes_unreadable")
             return

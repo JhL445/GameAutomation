@@ -70,6 +70,8 @@ def inspect(game, *, disc_demo=False, supervised=False):
             )
         else:
             required.append(base / game / "hia-calibration")
+    elif game == "nte":
+        required = [base / game]
     else:
         required = [base / game / "field-calibration"]
     if any(not f.exists() for f in required):
@@ -94,10 +96,14 @@ class Live:
         if claude and (terra or terra_session or demo):
             raise ValueError("Claude needs exclusive supervision of a normal queue")
         self.claude = claude
+        self.learning = {}
+        self.resume_zzz_daily = False
         self.resume_genshin = resume_genshin
         self.genshin_recovery = None
         self.resume_commission = False
         self.resume_wuthering_patch = resume_wuthering_patch
+        self.resume_wuthering_trial = False
+        self.resume_wuthering_seek = False
         self.resume_wuthering_login = False
         self.resume_wuthering_daily = False
         self.single_rewards = single_rewards
@@ -106,6 +112,7 @@ class Live:
         self.resume_balance = False
         self.rewards_only = False
         self.resume_radio = None
+        self.resume_terminal = False
         self.terra_session = terra_session
         self.terra = terra and not demo
         self.demo = demo
@@ -129,6 +136,30 @@ class Live:
         )
 
     def execute(self, game, update):
+        from apps.learning import Journal as Learning, capture
+
+        journal = Learning(game)
+        with capture(journal):
+            try:
+                result = self._execute(game, update)
+                if self.claude and not self.demo:
+                    self.learning[game] = journal
+                return result
+            finally:
+                journal.save()
+
+    def on_release(self, game, run_id):
+        journal = self.learning.pop(game, None)
+        if journal is not None and not self.cancel.is_set():
+            try:
+                from apps.learning_queue import enqueue
+
+                enqueue(journal, run_id)
+            except Exception as exc:
+                journal.errors.add(type(exc).__name__)
+                print("学习队列入队失败，保留本地记录", game, type(exc).__name__, flush=True)
+
+    def _execute(self, game, update):
         self.manager = None
         self.preserved = False
         self.hold_owned = False
@@ -168,13 +199,43 @@ class Live:
             day = game_day(OFFSET)
             if not latest or latest.get("run_id") != next(reversed(log.log)):
                 raise LaunchError("UNVERIFIED", "行迹记录不匹配")
-            if reconcile_daily_navigation(latest, folder, identity, day) or reconcile_free_bundle(
+            if self.resume_wuthering_trial:
+                from apps.wuthering.trial_exit import pause_trial
+
+                pause_trial(
+                    log, latest, folder, identity, day, self.check, self.cancel, update, OFFSET
+                )
+                self.resume_wuthering_trial = False
+            elif self.resume_wuthering_seek:
+                from apps.wuthering.seek_resume import finish_seek
+
+                finish_seek(
+                    log, latest, folder, identity, day, self.check, self.cancel, update, OFFSET
+                )
+                self.rewards_only = True
+                self.resume_wuthering_seek = False
+            elif latest.get("pending") == "open_pass":
+                from apps.wuthering.radio import resume_panel
+
+                proof = resume_panel(latest, folder, identity, day, terminal=True)
+                if not proof:
+                    raise LaunchError("UNVERIFIED", "未核实电台前的终端菜单与原每日五档")
+                latest["events"][-1].update(navigation_recovery=proof)
+                latest.update(
+                    stop="terminal_verified", pending=None, recovered_failure=latest.pop("failure")
+                )
+                log.run_id = latest["run_id"]
+                log.save(latest)
+                self.resume_terminal, self.resume_radio = True, latest["activity"]
+            elif reconcile_daily_navigation(latest, folder, identity, day) or reconcile_free_bundle(
                 latest, folder, identity, day
             ):
                 log.run_id = latest["run_id"]
                 log.save(latest)
             elif not verified_daily_pause(latest, folder, identity, day):
                 raise LaunchError("UNVERIFIED", "未核实行迹导航")
+            if (latest.get("last", {}).get("activity") or 0) >= 100:
+                self.rewards_only = True
             self.resume_daily = (latest["run_id"], latest["signin"])
             return self.field(profile, update)
         if self.resume_wuthering_login:
@@ -191,11 +252,29 @@ class Live:
             if game != "genshin" or not self.claude or not state.get("pid"):
                 raise LaunchError("INSTANCE_CHANGED", "只能续接本轮保留的原神窗口")
             return self.field(profile, update)
+        if game == "zzz" and self.resume_zzz_daily:
+            if not self.claude or self.demo or state["state"] != "ON_TARGET":
+                raise LaunchError("RESUME_UNVERIFIED", "绝区零保留的窗口未就绪")
+            with windows.launch_lock("zzz.daily"):
+                return self.zzz(profile, update)
         if state["state"] != "NOT_RUNNING":
             if not state.get("pid"):
                 raise LaunchError("STATUS", state.get("message") or state["state"])
             self.preserved = True
             return "skipped", "已在运行，保留原窗口"
+        if game == "nte":
+            from scripts.nte_daily import run
+            from apps.learning import CURRENT
+
+            update("异环 · 城市任务、清体力与领奖")
+            outcome = run(
+                account=ACCOUNT,
+                claude=True,
+                city=True,
+                round_journal=CURRENT.get(),
+                cancel=self.cancel,
+            )
+            return outcome or ("skipped", "当日已完成")
         if game == "starrail":
             return self.rail(update)
         if game == "zzz":
@@ -724,6 +803,7 @@ class Live:
                 )
                 port.resume_daily = self.resume_daily
                 port.resume_radio = self.resume_radio
+                port.resume_terminal = self.resume_terminal
                 port.rewards_only = self.rewards_only
                 port.resume_balance = self.resume_balance
                 self.resume_balance = False
@@ -851,7 +931,15 @@ class Live:
 
         day = game_day(OFFSET)
         try:
-            old = check_entries(daily.STATE)
+            if self.resume_zzz_daily:
+                # Only the retained daily ledger may contain an outstanding input.
+                # experiment() then checks the process, full history and live successor.
+                from apps.zzz.live_v2 import LEDGER
+
+                retained = json.loads(LEDGER.read_text(encoding="utf8"))
+                old = check_entries(daily.STATE, ledger=LEDGER, retained=retained)
+            else:
+                old = check_entries(daily.STATE)
         except LaunchError as exc:
             return "review", str(exc)
         if old.get("sweep_day") == day:
@@ -904,6 +992,7 @@ class Live:
                 free_fund=True,
                 budget=300,
                 cancel_event=self.cancel,
+                resume_daily=self.resume_zzz_daily,
             )
             finished = monitor.view().get("current") or {}
             if (
@@ -967,10 +1056,27 @@ class Live:
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--execute", action="store_true")
+    cli.add_argument(
+        "--games", nargs="+", choices=(*GAMES, "nte"), help="按给定顺序组成一个正式批次"
+    )
+    cli.add_argument("--all-five", action="store_true", help="五款正式接力，整轮结束后再专项补领")
+    cli.add_argument(
+        "--resume-zzz-daily",
+        action="store_true",
+        help="以保留的绝区零日常窗口为首项续接，核实原实例和未决回执",
+    )
     cli.add_argument("--zzz-only", action="store_true", help="只运行绝区零完整每日")
     cli.add_argument("--wuthering-only", action="store_true", help="只运行鸣潮正式每日")
     cli.add_argument(
         "--resume-wuthering-login", action="store_true", help="核实原窗口后续接鸣潮入场"
+    )
+    cli.add_argument(
+        "--resume-wuthering-trial",
+        action="store_true",
+        help="原窗口核实保留剧情的暂离，恢复正常编队后接回每日",
+    )
+    cli.add_argument(
+        "--resume-wuthering-seek", action="store_true", help="续接已通关、尚未交互的最后一场无音区"
     )
     cli.add_argument("--resume-wuthering-daily", action="store_true", help="核实原窗口后重读行迹")
     cli.add_argument(
@@ -1024,10 +1130,20 @@ def main():
         cli.error("--wuthering-only 只用于鸣潮单独运行")
     if args.single_rewards and not args.wuthering_only:
         cli.error("--single-rewards 需要 --wuthering-only")
+    if args.resume_wuthering_trial:
+        if args.resume_wuthering_seek or args.resume_wuthering_daily or args.single_rewards:
+            cli.error("剧情暂离只能独立续接")
+        args.resume_wuthering_daily = True
+    if args.resume_wuthering_seek:
+        if args.resume_wuthering_daily:
+            cli.error("寻箱和行迹续接不可同时指定")
+        args.resume_wuthering_daily = True
     if args.resume_wuthering_login and not (args.wuthering_only and args.claude and args.execute):
         cli.error("--resume-wuthering-login 需要 --wuthering-only --claude --execute")
+    trial_batch = args.resume_wuthering_trial and args.games == ["wuthering", "nte"]
     if args.resume_wuthering_daily and (
-        args.resume_wuthering_login or not (args.wuthering_only and args.claude and args.execute)
+        args.resume_wuthering_login
+        or not ((args.wuthering_only or trial_batch) and args.claude and args.execute)
     ):
         cli.error("--resume-wuthering-daily 只用于独立的鸣潮受监督每日")
     if genshin_only and (args.demo or args.zzz_only or (args.execute and not args.claude)):
@@ -1035,34 +1151,56 @@ def main():
     if args.resume_genshin and not args.execute:
         cli.error("--resume-genshin 需要 --execute --claude")
     games = DEMO_LINEUPS[args.lineup or DEFAULT_LINEUP] if args.demo else tuple(GAMES)
+    if args.all_five or args.games:
+        if args.games and (args.all_five or len(args.games) != len(set(args.games))):
+            cli.error("--games 不得重复或与 --all-five 混用")
+        if (
+            args.demo
+            or args.zzz_only
+            or genshin_only
+            or args.wuthering_only
+            or (args.execute and not args.claude)
+        ):
+            cli.error("分组实机仅用于 --claude 队列")
+        games = tuple(args.games or (*GAMES, "nte"))
     if args.zzz_only:
         games = ("zzz",)
     if genshin_only:
         games = ("genshin",)
     if args.wuthering_only:
         games = ("wuthering",)
+    if args.resume_zzz_daily and not (
+        args.execute and args.claude and games[0] == "zzz" and (args.games or args.zzz_only)
+    ):
+        cli.error("--resume-zzz-daily 仅限首项为绝区零的受监督正式队列")
     if not args.execute:
         for game in games:
-            print(inspect(game, disc_demo=args.demo, supervised=genshin_only).name)
+            print(
+                inspect(
+                    game,
+                    disc_demo=args.demo,
+                    supervised=bool(genshin_only or args.all_five or args.games),
+                ).name
+            )
         return
     cancel = Event()
 
-    if genshin_only or args.wuthering_only:
+    if genshin_only or args.wuthering_only or args.all_five or args.games:
         # Independent of the launcher's stdin, including during an external review.
         import time
 
         started_ns = time.time_ns()
 
         def stop_requested():
-            marker = ROOT / "state" / games[0] / "STOP"
+            markers = [ROOT / "state" / game / "STOP" for game in games]
             while not cancel.wait(0.25):
-                if marker.exists() and marker.stat().st_mtime_ns >= started_ns:
+                if any(m.exists() and m.stat().st_mtime_ns >= started_ns for m in markers):
                     cancel.set()
                     return
 
         Thread(target=stop_requested, daemon=True).start()
 
-    if not (args.zzz_only or genshin_only or args.wuthering_only):
+    if not (args.zzz_only or genshin_only or args.wuthering_only or args.all_five or args.games):
         Thread(target=watch_launcher, args=(cancel,), daemon=True).start()
 
     def notify(raw):
@@ -1079,11 +1217,35 @@ def main():
                 resume_genshin=args.resume_genshin,
                 single_rewards=args.single_rewards,
             )
+            worker.resume_zzz_daily = args.resume_zzz_daily
             worker.resume_wuthering_login = args.resume_wuthering_login
             worker.resume_wuthering_daily = args.resume_wuthering_daily
+            worker.resume_wuthering_seek = args.resume_wuthering_seek
+            worker.resume_wuthering_trial = args.resume_wuthering_trial
             worker.genshin_recovery = args.genshin_recovery
             worker.resume_commission = args.resume_genshin_commission
-            result = run_queue(worker, cancel, notify, games=games)
+            run_id = uuid4().hex
+
+            def finish(run, rows):
+                from apps.learning_rechecks import seal, finish_round
+
+                try:
+                    seal(run, rows, cancelled=cancel.is_set())
+                    if any(r["status"] in ("done", "review") for r in rows.values()):
+                        batch = finish_round(run, cancel, locked=True)
+                        print("专项复查", batch["state"], flush=True)
+                except Exception as exc:
+                    print("复盘交接未完成，保留原始记录", type(exc).__name__, flush=True)
+
+            result = run_queue(
+                worker,
+                cancel,
+                notify,
+                games=games,
+                run_id=run_id,
+                on_release=worker.on_release if args.claude else None,
+                on_finish=finish if args.claude else None,
+            )
             if (args.zzz_only or args.wuthering_only) and result[games[0]]["status"] not in (
                 "done",
                 "skipped",

@@ -11,8 +11,9 @@ from ext_intf import LaunchError
 from ext_intf.control import Command, InputController, WU_PREPARED
 from .tacet import MODES, agrees, bearing, cadence, enemy_bar, may_hold, next_gate, skill_cue
 from .tacet import approach, middle_bound, obscured_fight, pursuit, same_target
-from .tacet import absent, confirmed_pointer, reacquire
-from visual_processing.games.wuthering_targets import lock_marker
+from .tacet import confirmed_pointer
+from apps.target_tracking import TargetTrackingController
+from visual_processing.games.combat_targets import observe as read_target
 from ext_intf.feedback import validate_after
 from ext_intf.reference import model_view, target_matches
 from ext_intf.reflex import PreparedGesture
@@ -414,6 +415,7 @@ def rescue(
     chase = hybrid or tacet_mode in ("chase", "lock")
     locking = (hybrid or tacet_mode == "lock") and middle_bound(profile)
     lock_count = lock_until = 0
+    targets = TargetTrackingController("wuthering", middle_bound=locking)
     adaptive = tacet_mode == "adaptive" or chase
     if tacet_mode == "macro":
         fitted_combo = party_rotation(combo.battle)
@@ -427,7 +429,6 @@ def rescue(
         )
     rotation = Rotation(fitted_combo, relay=tacet_mode == "relay", adaptive=adaptive)
     next_step = 0
-    redirect_until = 0
     redirected = None
     previous_action = None
     last = None
@@ -618,52 +619,47 @@ def rescue(
                 continue
             op = move.operation
             aim = arrow = lock_reason = marker = None
+            target = None
             if hybrid and scene == "FIGHT":
-                marker = lock_marker(f.pixels)
-            if (
-                chase
-                and not marker
-                and scene == "FIGHT"
-                and f.captured_ns >= next_step
-                and move.reason == "combo"
-                and op not in Rotation.SWAPS
-            ):
-                arrow = pursuit(f.pixels)
-                if hybrid and locking:
-                    lock_reason = reacquire(
-                        marker=marker,
-                        bar=enemy_bar(f.pixels),
-                        arrow=arrow,
-                        opening=not bound,
-                        count=lock_count,
-                        ready=f.captured_ns >= lock_until,
-                    )
-            if lock_reason:
-                op = "wu_lock"
-            elif (
-                not hybrid
-                and locking
-                and not lock_count
-                and f.captured_ns >= lock_until
-                and not bound
-                and scene == "FIGHT"
-            ):
-                # Controlled comparison: one initial lock only after the arena
-                # and ordered party have been independently verified below.
-                op, lock_reason = "wu_lock", "acquire"
-                arrow = None
-            elif arrow:
-                op = approach(arrow)
-                if not hybrid and locking and lock_count < 2 and f.captured_ns >= lock_until:
-                    op, lock_reason = "wu_lock", "reacquire"
-            elif (
-                op in ("wu_flurry", "wu_series", "wu_link", "wu_pair")
-                and f.captured_ns >= next_step
-            ):
-                aim = enemy_bar(f.pixels)
-                op = bearing(aim)
-                if op == "wu_flurry" or (marker and op in ("wu_strafe_left", "wu_strafe_right")):
-                    op = move.operation
+                # Speculative preparation only. Authorize with new exposures
+                # below, including when a pointer appears during warm-up.
+                eligible = move.reason == "combo" and op not in Rotation.SWAPS
+                sight = read_target("wuthering", f.pixels) if eligible else None
+                if eligible:
+                    target = targets.plan(sight, sight, f.captured_ns, planned=op)
+                    marker, arrow, aim = target.marker, target.pointer, target.bar
+                    lock_reason = target.reason if target.phase == "LOCK" else None
+                    op = target.operation or op
+            elif not hybrid:
+                # Retain the historical comparison modes for replay.
+                if (
+                    chase
+                    and scene == "FIGHT"
+                    and f.captured_ns >= next_step
+                    and move.reason == "combo"
+                    and op not in Rotation.SWAPS
+                ):
+                    arrow = pursuit(f.pixels)
+                if (
+                    locking
+                    and not lock_count
+                    and f.captured_ns >= lock_until
+                    and not bound
+                    and scene == "FIGHT"
+                ):
+                    op, lock_reason, arrow = "wu_lock", "acquire", None
+                elif arrow:
+                    op = approach(arrow)
+                    if locking and lock_count < 2 and f.captured_ns >= lock_until:
+                        op, lock_reason = "wu_lock", "reacquire"
+                elif (
+                    op in ("wu_flurry", "wu_series", "wu_link", "wu_pair")
+                    and f.captured_ns >= next_step
+                ):
+                    aim = enemy_bar(f.pixels)
+                    op = bearing(aim)
+                    if op == "wu_flurry":
+                        op = move.operation
             if watch and not watch.agrees("FIGHT"):
                 watch.unresolved()
                 raise LaunchError("CHECK_COMBAT", "复核与当前战斗证据冲突")
@@ -698,35 +694,26 @@ def rescue(
                     ):
                         last = new, current
                         continue
-                    if (
-                        hybrid
-                        and bound
-                        and not arrow
-                        and not lock_reason
-                        and not marker
-                        and scene == "FIGHT"
-                        and move.reason == "combo"
-                        and op not in Rotation.SWAPS
-                        and new.captured_ns >= max(redirect_until, next_step)
-                    ):
-                        late = confirmed_pointer(last[0].pixels, new.pixels)
-                        if late:
-                            # The gesture was warmed before the arrow appeared.
-                            # Cancel it unarmed. A new gesture still needs a
-                            # new observation and fresh pair, never stale aim.
-                            redirected = (new.frame_id, late)
-                            redirect_until = new.captured_ns + 1_500_000_000
+                    if target is not None:
+                        verified = targets.paired(
+                            (last[0], new), scene=scene, planned=move.operation
+                        )
+                        if (
+                            verified.phase == "STOP"
+                            or target.operation != verified.operation
+                            or (arrow and not same_target(arrow, verified.pointer))
+                            or (target.phase == "APPROACH" and not agrees(aim, verified.bar))
+                        ):
+                            # Disarm, never reinterpret the already prepared
+                            # gesture. Recheck any new arrow on the next pair.
+                            if verified.pointer:
+                                redirected = (new.frame_id, verified.pointer)
                             last = None
                             break
-                    if (
-                        hybrid
-                        and lock_reason
-                        and not (absent(last[0].pixels) and absent(new.pixels))
-                    ):
-                        next_step = new.captured_ns + 450_000_000
-                        last = None
-                        break
-                    if arrow and not (hybrid and lock_reason and not bound):
+                        target = verified
+                        marker, arrow, aim = target.marker, target.pointer, target.bar
+                        lock_reason = target.reason if target.phase == "LOCK" else None
+                    elif arrow:
                         if not same_target(arrow, confirmed_pointer(last[0].pixels, new.pixels)):
                             next_step = new.captured_ns + 450_000_000
                             last = None
@@ -795,6 +782,13 @@ def rescue(
                         if arrow and move.operation != "wu_flurry"
                         else move
                     )
+                    if target and target.operation and not lock_reason:
+                        # An on-screen bearing flurry already delivers the
+                        # basic attacks. A search/probe never consumes a skill.
+                        reason = "combo" if target.reason == "bearing" else "pursue"
+                        sent_move = Move(
+                            move.step, op, move.delay if reason == "combo" else 0.16, reason
+                        )
                     if lock_reason:
                         sent_move = Move(move.step, op, 0.23, lock_reason)
                     receipt = None
@@ -833,6 +827,7 @@ def rescue(
                             intent=op,
                             slot=slot,
                             command=asdict(cmd),
+                            tracking=target.log() if target else None,
                             target_bar=aim,
                             taps=getattr(warm, "tap_count", None) if tacet_mode else None,
                             policy=tacet_mode,
@@ -882,6 +877,8 @@ def rescue(
                             progress.frame(new)
                             progress.pair("FIGHT")
                     if receipt:
+                        if target and receipt.state == "SENT":
+                            targets.sent(target, receipt.completed_ns)
                         redirected = None
                         if lock_reason:
                             lock_count += 1

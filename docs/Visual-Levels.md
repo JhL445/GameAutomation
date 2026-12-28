@@ -1,5 +1,7 @@
 # Visual Processing v2 · 分级观测
 
+[战斗索敌](Target-Tracking.md)与[战后移动](Tracking-Controller.md)分别校验目标。原神和鸣潮移动采样目标为 18 FPS，异环为 20 FPS。停步后再用 L3 核对交互与消耗。见[节点表](IA-Nodes.md)。
+
 新增的菜单证据包括周本混合奖励布局、驱动盘槽位双阈值、返回世界快捷图标、委托灰礼盒和倍率结算数字。详见[五款游戏复盘](Five-Game-Review-2026-12-21.md)。识别状态与授权消费分开判断。
 
 绝区零 ENTRY 和 READY 持续使用 L3，每秒两帧，核对提示和区服栏或就绪工具栏。鸣潮分别读取材料数与波片，同一任务卡内配对标题、进度与活跃度。详见[每日复盘](Daily-Recovery.md)。每个节点的识别等级和频率也随[游戏上下文](Ext-Agent-Context.md)交给外部复核。

@@ -76,6 +76,17 @@ PRESETS = {
 }
 
 
+def _waiting_for_login(game, entry, receipt):
+    """Only the submitted enter-world click may wait through a capture stall."""
+    return bool(
+        game in ("genshin", "wuthering")
+        and entry
+        and receipt
+        and entry.sent == {game}
+        and receipt.state == "SENT"
+    )
+
+
 def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None, entry=None):
     """Never click through a transition, or click the same step twice."""
     game = profile.game
@@ -112,10 +123,8 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
             except LaunchError as exc:
                 if (
                     exc.code == "DISPLAY_RECOVERING"
-                    and update_gate
-                    and receipt
                     and post_login_timeouts
-                    and entry.sent == {"wuthering"}
+                    and _waiting_for_login(game, entry, receipt)
                 ):
                     # A timed-out capture starts DisplaySafety's cooldown. Keep
                     # the login receipt, and wait for fresh, validated frames.
@@ -125,11 +134,8 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                     continue
                 if (
                     exc.code == "FRAME_TIMEOUT"
-                    and update_gate
-                    and receipt
-                    and entry.sent == {"wuthering"}
-                    and receipt.state == "SENT"
                     and post_login_timeouts < 4
+                    and _waiting_for_login(game, entry, receipt)
                 ):
                     # Shader loading can stop WGC after successful login.
                     # Keep the receipt barrier, break any partial pair and
@@ -156,9 +162,8 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                 continue
             if (
                 not frame.input_ready
-                and update_gate
                 and post_login_timeouts
-                and entry.sent == {"wuthering"}
+                and _waiting_for_login(game, entry, receipt)
             ):
                 previous = frame = name = None
                 entry.run.clear()
@@ -260,9 +265,58 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                     if entry.review.interruption.sequence.count in (1, 2) or pause == "extend":
                         entry.capture(frame, signal)
                     continue
+                # Only a zero-budget solo practice session can install
+                # this state handler. A new receipt resets the frame barrier.
+                arena = getattr(entry, "practice_return", None) if game == "genshin" else None
+                if arena and not name and not entry.pending and not entry.review.attempted:
+                    sent = arena.offer(frame, ctrl)
+                    if sent == "pair":
+                        continue
+                    if sent:
+                        receipt, before, previous = sent, frame, None
+                        entry.arm("world")
+                        until = time.monotonic() + 35
+                        continue
                 outcome = entry.observe(frame, name)
                 if outcome == "finish":
                     entry.capture(frame, "WORLD")
+                    from apps.learning import CURRENT
+
+                    journal = CURRENT.get()
+                    if (
+                        journal
+                        and journal.game == game
+                        and not journal.replay
+                        and entry.owner.owned
+                        and not getattr(journal, "inbox_started", False)
+                    ):
+                        from apps.daily_extras import Visit
+
+                        journal.inbox_started = True
+
+                        def inbox_frame():
+                            current = cam.read()
+                            return current, identify(current)
+
+                        details = entry.owner.context.setdefault("daily_inbox", {})
+                        inbox = Visit(
+                            game,
+                            inbox_frame,
+                            ctrl,
+                            entry.owner.advisor,
+                            check,
+                            details,
+                            lambda: None,
+                            frame,
+                        )
+                        inbox.visit("mail")
+                        if inbox.handoff:
+                            # A deferred monthly panel may arrive after leaving the mailbox.
+                            # Only the login SM can verify and acknowledge it, on new frames.
+                            entry.arm("A2.monthly")
+                            until = time.monotonic() + entry.review.duration
+                            previous = receipt = before = None
+                            continue
                     return
                 if outcome == "wait":
                     continue

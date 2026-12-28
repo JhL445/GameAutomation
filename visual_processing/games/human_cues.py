@@ -110,13 +110,17 @@ def souvenir_label(image):
     return matches("nte", "souvenir", image, label_only=True)
 
 
-def matches(game, name, image, directory=ROOT, *, label_only=False):
+def matches(game, name, image, directory=ROOT, *, label_only=False, upper_key_only=False):
     if getattr(image, "shape", ())[:2] != (1080, 1920) or image.dtype != np.uint8:
         return False
     parts = _read(game, directory)
     if not parts or image.ndim != 3 or image.shape[2] < 3:
         return False
     cutoff, shifts, boxes = SPECS[game][name]
+    if upper_key_only:
+        if (game, name) != ("wuthering", "reward") or label_only:
+            return False
+        shifts, boxes = (-66,), boxes[:1]
     if label_only:
         if (game, name) != ("nte", "souvenir"):
             return False

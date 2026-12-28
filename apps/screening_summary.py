@@ -1,0 +1,145 @@
+"""Read-only game-specific rule summaries. Count marks from receipts, never intentions."""
+
+from collections import Counter
+
+
+def action_rows(run):
+    plan = run.get("screening") or {}
+    if not plan:
+        return []
+    names = {"star": "星之碑", "wing": "赤翼夜曲"}
+    rows = [
+        (
+            "标准来源",
+            {
+                "external": "Ext Agent",
+                "Claude": "Ext Agent",
+                "history": "历史",
+                "local_preset": "本地预设",
+            }.get(plan.get("source"), "未取得外部标准"),
+        )
+    ]
+    for name, rule in plan.get("rules", {}).items():
+        if not isinstance(rule, dict):
+            rows.append((names.get(name, name), "本套暂留"))
+            continue
+        main = "  ".join(f"{k} {'/'.join(v)}" for k, v in rule["main"].items())
+        text = f"{main} · 核心 {'/'.join(rule['core'])} · 有效 {'/'.join(rule['good'])}"
+        text += " · 三条" + ("暂留" if rule["three"] == "review" else "标弃")
+        if rule.get("hold_if"):
+            text += " · 保护 " + "/".join(rule["hold_if"])
+        rows.append((names.get(name, name), text))
+    items = list(run.get("disc_audit", []))
+    for batch in run.get("artifact_audit", {}).values():
+        items.extend(batch)
+    counts = Counter()
+    for item in items:
+        confirmed = item.get("mark_after")
+        if confirmed in ("discard", "lock"):
+            counts["核实标弃" if confirmed == "discard" else "核实锁定"] += 1
+        else:
+            counts[{"review": "暂留", "existing": "原有标记"}.get(item["decision"], "待核实")] += 1
+    if counts:
+        rows.append(("本轮核验", "  ".join(f"{k} {n}" for k, n in counts.items())))
+    return rows
+
+
+def cassette_rows(day):
+    from apps.nte.strategy import TAPES
+
+    plan = day.get("plan") or {}
+    families = TAPES.get((plan.get("stage"), plan.get("level")))
+    if not families:
+        return []
+    rules = (plan.get("advice") or {}).get("cards", {})
+    source = {"external": "外部方案", "history": "同目标历史"}.get(plan.get("source"), "本地")
+    rows = [("卡带方案", f"{source} · {plan.get('target') or '目标未定'} · {plan['stage']}")]
+    for name in families:
+        row = rules.get(name) or {}
+        if not row.get("main"):
+            rows.append((name, row.get("review") or "没有该套规则，保留待查"))
+            continue
+        hold = "、".join(row.get("hold_if", [])) or (
+            "无" if "hold_if" in row else "异主双暴" if "screening_scope" in day else "旧记录未指定"
+        )
+        rows.append(
+            (
+                name,
+                f"主属性 {'、'.join(row['main'])} · 四条全中锁定 {'、'.join(row['subs'])}"
+                f" · 暂留条件 {hold} · 其余已知标弃",
+            )
+        )
+    counts = Counter()
+    for i, batch in enumerate(day.get("ledger", []), 1):
+        screening = batch.get("screening") or {}
+        items = screening.get("items", [])
+        if not items:
+            rows.append((f"第 {i} 批", "无可核验的筛选记录"))
+        for j, row in enumerate(items, 1):
+            item = row.get("item") or {}
+            action = row.get("decision")
+            verified = row.get("mark_verified") is True and row.get("mark_after") == action
+            tag = (
+                "暂留"
+                if action == "review"
+                else {"lock": "已锁", "discard": "已标弃"}.get(action, "待核实")
+                if verified
+                else "未单列回执"
+            )
+            counts[tag] += 1
+            label = f"{item.get('set') or '未知套装'} · {item.get('main') or '未知主属性'}"
+            rows.append(
+                (f"{i}–{j} · {tag}", f"{label} · {row.get('reason') or action or '待核实'}")
+            )
+    if counts:
+        rows.insert(1, ("各批可见掉落", "   ".join(f"{tag} {n}" for tag, n in counts.items())))
+    return rows
+
+
+def relic_rows(data):
+    plan = data.get("strategy") or {}
+    rules = plan.get("relic_rules") or {}
+    if not rules:
+        return []
+    sources = plan.get("screening", {}).get("sets", {})
+    labels = {"confirmed_preset": "外部确认预设", "custom": "外部制定", "review": "外部待查"}
+    rows = []
+    for family, slots in rules.items():
+        source = labels.get(sources.get(family), "随选本方案，未单独确认")
+        rows.append((family, source))
+        if not isinstance(slots, dict):
+            continue
+        for slot, mains in slots.items():
+            if not isinstance(mains, dict):
+                continue
+            for main, spec in mains.items():
+                if isinstance(spec, dict) and spec.get("effective"):
+                    suffix = "含预告" if spec.get("include_preview") else "仅激活"
+                    rows.append(
+                        (
+                            f"{slot} · {main}",
+                            f"命中 {spec.get('lock_min')} 条锁定 · "
+                            f"{'、'.join(spec['effective'])} · {suffix}",
+                        )
+                    )
+    for i, battle in enumerate(data.get("battles", []), 1):
+        for j, row in enumerate(battle.get("screening", []), 1):
+            item = row["item"]
+            label = {"lock": "已锁", "discard": "已标弃", "none": "暂留"}.get(
+                row.get("mark_after"), "待核实"
+            )
+            reason = {
+                "known_type_unmatched": "主属性不匹配",
+                "excluded_main": "排除主属性",
+                "weekly_outside_target": "周本非目标套",
+            }.get(row["reason"], row["reason"])
+            if row.get("hits") is not None:
+                reason = f"命中 {row['hits']} 条"
+            rows.append(
+                (
+                    f"{i}–{j} · {label}",
+                    f"{item.get('set') or '套装待核'} · "
+                    f"{item.get('slot')} · {item.get('main')} · {reason}",
+                )
+            )
+    return rows

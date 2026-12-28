@@ -108,7 +108,7 @@ class ChartTests(TestCase):
         o = obs("wuthering", "CLEAR", 1, interaction_prompt=False)
         o.objects = [{"type": "reward_chest_marker", "center_client": [812, 398]}]
         result = a.locator.observe(o, Decision("accept", "ok"))
-        self.assertEqual(a.schedule(result)[1].fps, 10)
+        self.assertEqual(a.schedule(result)[1].fps, 18)
         self.assertEqual(a.current, "C4")
         result = see(a.locator, "CLEAR", 2, interaction_prompt=True)
         self.assertEqual(a.schedule(result)[0], EVENT)
@@ -328,7 +328,7 @@ class SensorTests(TestCase):
         o = obs("wuthering", "CLEAR", 7, interaction_prompt=False)
         o.objects = [{"type": "reward_chest_marker", "center_client": [30, 88]}]
         x = a.observe(o, Decision("accept", "ok"))
-        self.assertEqual((x.node, x.request.fps), ("C4.seek", 10))
+        self.assertEqual((x.node, x.request.fps), ("C4.seek", 18))
         self.assertIsNone(see(a, "FIGHT", 8, active_slot=1).node)
         self.assertEqual(see(a, "CLEAR", 9, interaction_prompt=True).mode, EVENT)
         self.assertIsNone(see(a, "REWARD_CONFIRM", 10).node)

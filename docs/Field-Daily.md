@@ -1,5 +1,7 @@
 # 原神与鸣潮的本地每日执行器
 
+[原神委托与探索派遣](Genshin-Control-Flow.md#expedition) · [战后移动](Tracking-Controller.md) · [近期离线复盘](Daily-Followup.md)
+
 <a id="原神完整权限队列"></a>
 
 ## 原神完整权限队列

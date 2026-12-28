@@ -228,6 +228,26 @@ class LedgerTests(TestCase):
 
         Daily(r, lambda: None).run(answer)
 
+    def test_unpaid_seek_continues_at_tree_once(self):
+        r = dict(
+            initial(),
+            signin="NO_SIGNIN",
+            selection={"kind": "artifact", "stage": "乙"},
+            seek_origin="held",
+            seek_remaining=120,
+        )
+        self.route(r, 140)
+        nodes = [e["node"] for e in r["events"]]
+        self.assertEqual(nodes[:3], ["seek", "pay", "drops"])
+        self.assertEqual(nodes.count("entry"), 2)
+        self.assertEqual(nodes.count("pay"), 3)
+        self.assertEqual(r["spent"], 120)
+        self.assertTrue(r["daily"])
+        with self.assertRaisesRegex(Review, "invalid_seek_context"):
+            self.route(
+                dict(initial(), pending="resin", seek_origin="held", seek_remaining=120), 140
+            )
+
     def test_daily_and_pass_require_separate_evidence(self):
         r = initial()
         self.route(r, 140)
@@ -411,7 +431,8 @@ class HandoffTests(TestCase):
             full.assert_called_once()
 
     @patch("apps.agent_recovery.blank_prompt", return_value=None)
-    def test_tree_payment_and_read_only_loot(self, _):
+    @patch("apps.genshin.tree_tracking.prompt_onset", return_value=False)
+    def test_tree_payment_and_read_only_loot(self, _prompt, _):
         ctrl = Mock()
         ctrl.perform.side_effect = lambda f, c: SimpleNamespace(
             session_id=f.session_id,

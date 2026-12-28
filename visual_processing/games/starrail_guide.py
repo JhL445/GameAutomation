@@ -203,7 +203,22 @@ async def additional_panel(reader, brief):
     if not second and lines:
         second = lines.read("guide.isolated_name", (191, 58, 418, 107), min_score=0.92)
     target = character_name(match[2], second)
-    reader.note("recognized_name", method="two_name_crops", raw=[match[2], second], resolved=target)
+    # A thresholded isolated read can include the slash and lose the end of
+    # the name. Retry without binarization. Require agreement with the full
+    # header, never fuzzy matching a partial string against the user's target.
+    if not target:
+        retry = await reader.text("character_name_plain", (199, 58, 430, 103), scale=2, invert=True)
+        target = character_name(match[2], retry)
+        reader.note(
+            "recognized_name",
+            method="plain_name_retry",
+            raw=[match[2], second, retry],
+            resolved=target,
+        )
+    else:
+        reader.note(
+            "recognized_name", method="two_name_crops", raw=[match[2], second], resolved=target
+        )
     if match[2].replace("*", "★") != second.lstrip("/").replace("*", "★"):
         f["target_candidates"] = [match[2], second]
     if not target:

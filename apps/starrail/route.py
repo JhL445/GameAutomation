@@ -793,6 +793,93 @@ class DailyRoute(Task):
         self.origin = "侵蚀隧洞"
         return self._click(obs, "stage", "OPEN_CAVERN", "cavern")
 
+    def reconcile_selector(self, obs):
+        """Accept one evidenced external step to the frozen target, never another click."""
+        if self.phase != "stage" or self.origin != "侵蚀隧洞" or not self.batch_cavern:
+            return False
+        s = self.snapshot
+        selection = s.get("run_selector") or {}
+        target = selection.get("target")
+        count = selection.get("expected")
+        balance = (obs.facts.get("power") or {}).get("current")
+        if (
+            type(target) is not int
+            or type(count) is not int
+            or count != self.expected_count
+            or abs(count - target) != 1
+            or selection.get("current") != 2 * count - target
+            or s.get("pending_battle")
+            or s.get("rewards", {}).get("pending")
+            or min(
+                5,
+                self.limit - completed_runs(s["battles"]),
+                self.runs - completed_runs(s["battles"]),
+            )
+            != target
+            or obs.issues
+            or not stage_matches(self.strategy, obs, self.origin, target)
+            or type(balance) is not int
+            or balance < obs.facts["cost"]
+        ):
+            return False
+        issues = s.get("incidents") or []
+        d = issues[-1].get("delegation", {}) if issues else {}
+        intent = "INCREASE_RUNS" if target > count else "DECREASE_RUNS"
+        if not (
+            d.get("intent") == intent
+            and d.get("phase") == "stage"
+            and d.get("delivery") == "sent_unverified"
+            and d.get("operation") == "click_element"
+            and d.get("decision", {}).get("choice") == "control"
+            and d.get("trigger_frame", {}).get("session_id") == obs.frame.session_id
+            and 0 < (d.get("completed_ns") or 0) < obs.frame.captured_ns
+        ):
+            return False
+        self.expected_count = target
+        self.event("SELECTOR_RECONCILED", "外部调整已达原定次数和总价，仍须新双帧核对")
+        return True
+
+    def _finish_echo(self, obs, battle):
+        # Reuse the verified team only inside the frozen weekly allocation.
+        left = battle["echo_after"]
+        done = completed_runs(self.snapshot["battles"])
+        if (
+            left not in (1, 2)
+            or left != self.echo_remaining
+            or self.defer_weekly
+            or self.snapshot.pop("echo_readback", False)
+            or battle["stage"] != self.echo_stage
+            or self.day.weekday() != 0
+            or not self._remaining_allocation()
+            or self.snapshot.get("rewards", {}).get("pending")
+            or obs.facts.get("echo_price") != ECHO_COST
+            or sum(e["id"] == "repeat_echo" for e in obs.elements) != 1
+        ):
+            return self._click(obs, "exited", "EXIT_STAGE", "exit_stage")
+        self.snapshot["pending_battle"] = dict(
+            stage=self.echo_stage,
+            difficulty=battle["difficulty"],
+            origin=ECHO,
+            before=dict(battle["after"]),
+            echo_before=left,
+            runs=1,
+            cost=ECHO_COST,
+            payment={"开拓力": ECHO_COST},
+            support_slot=battle.get("support_slot"),
+            repeat=True,
+        )
+        self.snapshot["decisions"].append(
+            dict(
+                index=done + 1,
+                stage=self.echo_stage,
+                difficulty=battle["difficulty"],
+                cost=ECHO_COST,
+                runs=1,
+                reason="历战余响同关续战",
+            )
+        )
+        return self._click(obs, "battle", "REPEAT_ECHO", "repeat_echo")
+
     def _battle(self, obs):
         f = obs.facts
         if self.phase == "stage":
@@ -834,6 +921,12 @@ class DailyRoute(Task):
             selected = f.get("runs")
             if not stage_matches(expected, obs, self.origin, selected):
                 return self.stop("副本、难度、挑战次数或总费用未通过检查")
+            if self.snapshot.get("selector_resume") and (
+                selected != target
+                or type((f.get("power") or {}).get("current")) is not int
+                or f["power"]["current"] < f["cost"]
+            ):
+                return self.stop("续接预览的次数或余额变化，禁止加次或补充")
             if self.expected_count is not None and selected != self.expected_count:
                 return self.stop("挑战次数未按预期变化，未重复点击")
             if selected != target and self.batch_cavern and self.origin == "侵蚀隧洞":
@@ -855,6 +948,7 @@ class DailyRoute(Task):
                 return self.stop("副本、难度、预算或补充来源未通过检查")
             self.expected_count = None
             self.snapshot.pop("run_selector", None)
+            self.snapshot.pop("selector_resume", None)
             self.snapshot["decisions"].append(
                 {
                     "index": done + 1,
@@ -985,6 +1079,8 @@ class DailyRoute(Task):
                     unresolved=True,
                     reason=self.snapshot["unresolved_drops"]["reason"],
                 )
+                if mixed:
+                    return self._finish_echo(obs, battle)
                 return self._click(obs, "exited", "EXIT_STAGE", "exit_stage")
             self.drops = ReviewDrops(
                 self.strategy,
@@ -1010,19 +1106,43 @@ class DailyRoute(Task):
             and verified_cost(battle["before"], battle["after"], battle["payment"], battle["cost"])
         ):
             self.deferred_marks = list(self.drops.expected)
-            incidents.record(
-                self,
-                obs,
+            from apps.screening_feedback import gap
+
+            gap(
+                self.snapshot.setdefault("incidents", []),
+                "starrail",
                 "drops",
-                "detail_unverified",
-                unresolved=True,
-                reason="保留未核实掉落，返回结算复查标记",
+                len(self.snapshot["battles"]) + 1,
+                "遗器详情布局未确认，返回结算复查标记",
+                obs.frame,
+                obs.scene,
+                item=len(battle.get("decisions", [])) + 1,
+                expected=battle["gold_drops"],
             )
             return self._key(obs, "verify_grid", "CLOSE_DROPS")
         if self.snapshot.get("detail_origin"):
             return self.stop("恢复对账时只允许关闭已确认的未标记详情")
         part = self.drops.step(obs)
         battle["decisions"] = [d["decision"] for d in self.drops.history]
+        battle["screening"] = self.drops.audit
+        if (
+            part.item_decision == "KEEP"
+            and self.drops.history[-1].get("feedback")
+            and not self.trial
+        ):
+            from apps.screening_feedback import gap
+
+            gap(
+                self.snapshot.setdefault("incidents", []),
+                "starrail",
+                "drops",
+                len(self.snapshot["battles"]) + 1,
+                self.drops.history[-1]["feedback"],
+                obs.frame,
+                obs.scene,
+                item=len(self.drops.history),
+                expected=battle["gold_drops"],
+            )
         battle["reviews"] = [
             {"index": i, "reason": d["feedback"], "note": d.get("note")}
             for i, d in enumerate(self.drops.history, 1)
@@ -1333,6 +1453,14 @@ class DailyRoute(Task):
                 # Closing is read-only. Keep the diagnostic, not a new timestamp
                 # or a partial replacement for the last verified build.
                 self.snapshot["build_refresh"] = "unverified"
+                from apps.learning import Finding, observe
+
+                observe(
+                    "build." + self.phase,
+                    obs.frame,
+                    obs.scene,
+                    Finding("unreadable", "培养刷新未核实", "保留上次已核实的档案"),
+                )
                 incidents.record(self, obs, "build", "partial", reason=step.reason, unresolved=True)
                 self.event("BUILD_PARTIAL", step.reason)
                 return self.done()

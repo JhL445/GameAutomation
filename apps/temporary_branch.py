@@ -11,7 +11,10 @@ def decide(source, fields):
     if not isinstance(source, str) or not 1 <= len(source) <= 240 or not source.isprintable():
         raise ValueError("invalid temporary branch")
     tree = ast.parse(source, mode="eval").body
-    if not isinstance(tree, ast.IfExp) or sum(1 for _ in ast.walk(tree)) > 70:
+    # CPython emits an extra Load marker for every name and tuple. It is
+    # metadata, not another operation. Count the expression and operators.
+    size = sum(not isinstance(node, ast.expr_context) for node in ast.walk(tree))
+    if not isinstance(tree, ast.IfExp) or size > 70:
         raise ValueError("expected a short conditional")
 
     def visit(n):
@@ -28,6 +31,19 @@ def decide(source, fields):
                 return a == b
             if isinstance(op, ast.NotEq):
                 return a != b
+            # Missing VP coordinates are common on adjacent (loot, HUD) pages.
+            # Fail closed for ordering without skipping AST checks on later arms.
+            if isinstance(op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE)) and (a is None or b is None):
+                return False
+            if type(a) is int and type(b) is int:
+                if isinstance(op, ast.Lt):
+                    return a < b
+                if isinstance(op, ast.LtE):
+                    return a <= b
+                if isinstance(op, ast.Gt):
+                    return a > b
+                if isinstance(op, ast.GtE):
+                    return a >= b
             if isinstance(op, ast.In) and isinstance(b, (tuple, str)):
                 return a in b
         if isinstance(n, ast.BoolOp):

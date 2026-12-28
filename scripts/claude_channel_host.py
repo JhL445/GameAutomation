@@ -326,9 +326,9 @@ def tab_command(wt, games):
 
 def select_mode(cfg, games):
     """Route future work only. Never displace an in-flight channel or close its terminal."""
-    from ext_intf.windows import launch_lock
+    from apps.claude_sessions import profile_lock
 
-    with launch_lock("claude.channel.profiles"):
+    with profile_lock():
         current = routes(cfg.resume)
         for scope in (None, *TITLES):
             try:

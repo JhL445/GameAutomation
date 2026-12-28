@@ -14,7 +14,7 @@ def operations(game):
     keys = {
         "starrail": ("f4", "guide_down", "guide_up"),
         "zzz": _ZZZ_KEYS,
-        "wuthering": ("wu_events_down", "wu_bag_tabs_down"),
+        "wuthering": ("wu_events_down", "wu_bag_tabs_down", "wu_reward_down"),
         "genshin": (),
         "nte": (),
     }[game]
@@ -86,6 +86,10 @@ def unchanged(before, current, action, *, zzz_signin=False):
 
     if before.shape != current.shape:
         return False
+    if action["op"] == "wu_reward_down":
+        from visual_processing.games.wuthering_tacet import stacked_reward
+
+        return stacked_reward(current) and stacked_reward(before)
     h, w = before.shape[:2]
     crops = [(0, 0, w, h, 26)]
     if action["op"] == "click_element":

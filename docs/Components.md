@@ -1,5 +1,9 @@
 # 组件台账
 
+[每日回归与待验证项](Daily-Followup.md) · [装备筛选](Equipment-Screening.md) · [战斗索敌](Target-Tracking.md) · [战后移动](Tracking-Controller.md) · [学习队列](Continuous-Learning.md)
+
+[战斗控制器](../apps/target_tracking.py)读取双帧并给连招建议。[移动控制器](../apps/tracking.py)控制采样和停步。输入和交易仍由各游戏 LA 核实。[执行器纠错](../apps/executor_repair.py)处理阻塞问题，[学习队列](../apps/learning_queue.py)处理退出后的复核。
+
 [近期验证](Five-Game-Review-2026-12-21.md) · [状态机图集](IA-States.md) · [节点与控制模式](IA-Nodes.md) · [外部复核边界](Ext-Agent-Context.md)
 
 [Ext Agent 上下文](Ext-Agent-Context.md)由 [apps/terra_context.py](../apps/terra_context.py) 和各游戏的 `ext_context.json` 生成。规划与复核共同使用本游戏的节点定义。控制和回执验证归本地 IA。

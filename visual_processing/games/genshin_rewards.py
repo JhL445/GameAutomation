@@ -166,6 +166,28 @@ def pass_page(image):
         return Cue("LEVEL_TAB")
 
 
+def checked_pass_column(image):
+    """Only the first visible column at the current level, with three paid/free checks."""
+    lines = for_image(image)
+    level = lines.line("level", (307, 207, 401, 282), ("dark", 148))
+    if (
+        not re.fullmatch(r"[1-9]\d?", level)
+        or lines.line("current", (316, 300, 424, 367), ("light", 180)) != level + "级"
+        or lines.line("next", (424, 300, 622, 367), ("light", 180)) != str(int(level) + 1) + "级"
+    ):
+        return False
+    for y in (433, 607, 731):
+        h, s, v = cv2.split(cv2.cvtColor(image[y - 36 : y + 36, 335:419, :3], cv2.COLOR_BGR2HSV))
+        green = ((h > 30) & (h < 54) & (s > 94) & (v > 186)).astype("uint8")
+        stats = cv2.connectedComponentsWithStats(green)[2][1:]
+        if not any(
+            30 <= w <= 40 and 23 <= height <= 34 and 210 <= area <= 390
+            for _, _, w, height, area in stats.tolist()
+        ):
+            return False
+    return True
+
+
 def pass_commissions(image):
     """An independent count, never evidence of the guild bonus on its own."""
     lines = for_image(image)

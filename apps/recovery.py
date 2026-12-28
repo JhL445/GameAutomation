@@ -12,6 +12,37 @@ from .state_watch import Limits, StateWatch
 from .terra import Recheck
 
 
+def previous_control(incidents, node, frame):
+    """Pass the last control receipt only within this node and capture session."""
+    if not incidents:
+        return None
+    row = incidents[-1]
+    proof = row.get("delegation") or {}
+    trigger = proof.get("trigger_frame") or {}
+    decision = proof.get("decision") or {}
+    delivery = proof.get("delivery")
+    if (
+        row.get("phase") != node
+        or proof.get("phase") != node
+        or row.get("status") not in ("open", "unresolved")
+        or decision.get("choice") != "control"
+        or delivery not in ("not_sent", "uncertain", "sent_unverified")
+        or trigger.get("session_id") != frame.session_id
+        or not isinstance(trigger.get("frame_id"), int)
+        or trigger["frame_id"] >= frame.frame_id
+    ):
+        return None
+    return dict(
+        operation=(decision.get("command") or {}).get("op"),
+        scene=decision.get("scene"),
+        delivery=delivery,
+        frame=trigger["frame_id"],
+        next="relocate_on_fresh_view"
+        if delivery == "not_sent"
+        else "check_result_before_any_new_input",
+    )
+
+
 @dataclass
 class Supervisor:
     game: str
@@ -194,6 +225,9 @@ class ReviewWindow:
         self.attempted = True
         self.trigger = trigger
         ctx = self.context(frame, scene, expected, targets or {}, pending, startup, level)
+        previous = previous_control(self.owner.incidents, self.node, frame)
+        if previous:
+            ctx["previous_control"] = previous
         if detail:
             # Per-incident instruction, never inherited by the next game or node.
             ctx["detail"] = detail

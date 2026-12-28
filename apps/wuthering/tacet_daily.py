@@ -294,6 +294,19 @@ class Claim:
         self.tracker, self.counter = ChestTracker(), Counter()
         self.paid = self.after = None
         self.uncover_at = None
+        self.regen_limit = 1
+
+    def quick(self, image, index):
+        if (
+            self.model.match(image, "CLOCK", 0.35)
+            or self.model.match(image, "WORLD", 0.82)
+            or vp.matches("wuthering", "reward", image, upper_key_only=True)
+            or vp.matches("wuthering", "reward", image)
+        ):
+            return None
+        marker = self.model._chest_marker(image, 0.79)
+        if marker is not None:
+            return chest_move(marker, index, self.tracker)
 
     def seek(self, image, index):
         if vp.reward(self.model, image):
@@ -302,6 +315,8 @@ class Claim:
         # already confirmed this clear. Only steer on a distinct chest icon.
         if self.model.match(image, "CLOCK", 0.35) or self.model.match(image, "WORLD", 0.82):
             return None
+        if vp.stacked_reward(image):
+            return "CHEST", "wu_reward_down"
         marker = self.model._chest_marker(image, 0.79)
         if marker is not None:
             return chest_move(marker, index, self.tracker)
@@ -323,7 +338,10 @@ class Claim:
             value = vp.offer(im, self.counter, self.multiplier)
             if value is None:
                 return None
-            if not payment_matches(self.expected, value):
+            if not payment_matches(self.expected, value) and not (
+                self.regen_limit > 1
+                and self.expected <= value <= min(240, self.expected + self.regen_limit)
+            ):
                 raise LaunchError("BALANCE_CHANGED", "无音区领取前余额发生变化")
             self.paid = value
             if self.multiplier == 2:
@@ -412,8 +430,51 @@ def trial(
             traverse(p, owner, model, DAILY, folder / "return", **options)
             rejoin = previous_multiplier = None
 
+    return collect_cleared(
+        p,
+        owner,
+        model,
+        folder,
+        combo,
+        expected_balance,
+        multiplier,
+        options,
+        stage,
+        progress,
+        repeat_budget,
+        remaining,
+    )
+
+
+def collect_cleared(
+    p,
+    owner,
+    model,
+    folder,
+    combo,
+    expected_balance,
+    multiplier,
+    options,
+    stage,
+    progress,
+    repeat_budget=None,
+    remaining=None,
+    *,
+    resume_ticks=None,
+    prior_moves=0,
+):
     claim = Claim(model, expected_balance, multiplier)
-    traverse(p, owner, model, [("CHEST", None)] * 15, folder / "seek", decide=claim.seek, **options)
+    claim.regen_limit = resume_ticks or 1
+    traverse(
+        p,
+        owner,
+        model,
+        [("CHEST", None)] * 15,
+        folder / "seek",
+        decide=claim.seek,
+        resume_stall=prior_moves,
+        **options,
+    )
     traverse(
         p,
         owner,

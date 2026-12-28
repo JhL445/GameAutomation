@@ -17,44 +17,52 @@
   <text x="1305" y="49" fill="#405368" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">出口</text>
   <rect x="24" y="118" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="150" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">任务分支</text>
-  <text x="1350" y="149" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">周本核实 30 点与次数减一后保留混合掉落。普通本缺格须连续复核三组双帧。</text>
-  <g id="C5">
+  <text x="1350" y="149" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">周本核实扣费、次数减一与下场 30 点后按预算续战。混合掉落保留。普通本缺格复核三组双帧。</text>
+  <g id="C4@again">
     <rect x="47" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实扣费与掉落范围</text>
-    <text x="172.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C5  ·  L3 / 2</text>
+    <text x="172.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="16" fill="#1B3045">确认支援和开战，等待自动战斗</text>
+    <text x="172.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C4  ·  L3 / 2</text>
+  </g>
+  <g id="C5">
+    <rect x="399" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实扣费与掉落范围</text>
+    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C5  ·  L3 / 2</text>
   </g>
   <g id="C6">
-    <rect x="399" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="524.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">返回并按结算次数扣预算</text>
-    <text x="524.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C6  ·  L3 / 2</text>
+    <rect x="751" y="188" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="876.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">返回并按结算次数扣预算</text>
+    <text x="876.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C6  ·  L3 / 2</text>
   </g>
   <g id="B1@out">
-    <rect x="751" y="188" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
-    <text x="876.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">实训五档后查勋礼</text>
-    <text x="876.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">B1  ·  L3 / 2</text>
+    <rect x="1103" y="188" width="250" height="86" rx="13" fill="#EDF2F5" stroke="#405368" stroke-width="2" />
+    <text x="1228.0" y="226.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">实训五档后查勋礼</text>
+    <text x="1228.0" y="255.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#405368">B1  ·  L3 / 2</text>
   </g>
   <g id="C7">
-    <rect x="47" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="172.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">逐件核对标记，未知保留</text>
-    <text x="172.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C7  ·  L3 / 2</text>
+    <rect x="399" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="524.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">逐件核对标记，未知保留</text>
+    <text x="524.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C7  ·  L3 / 2</text>
   </g>
   <g id="C5@r">
-    <rect x="399" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
-    <text x="524.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实扣费与掉落范围</text>
-    <text x="524.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C5  ·  L3 / 2</text>
+    <rect x="751" y="342" width="250" height="86" rx="13" fill="#F1EEFC" stroke="#5D4B91" stroke-width="2" />
+    <text x="876.0" y="380.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">核实扣费与掉落范围</text>
+    <text x="876.0" y="409.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#5D4B91">C5  ·  L3 / 2</text>
   </g>
-  <polyline points="297.0,231.0 399.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="399.0,231.0 386.0,237.0 386.0,225.0" fill="#48647A" />
-  <text x="348.0" y="220.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已核实</text>
   <polyline points="649.0,231.0 751.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="751.0,231.0 738.0,237.0 738.0,225.0" fill="#48647A" />
-  <text x="700.0" y="220.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">返回</text>
-  <polyline points="172.0,274.0 172.0,342.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="172.0,342.0 178.0,329.0 166.0,329.0" fill="#48647A" />
-  <text x="184.0" y="314.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">有新遗器</text>
-  <polyline points="297.0,385.0 399.0,385.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
-  <polygon points="399.0,385.0 386.0,391.0 386.0,379.0" fill="#48647A" />
-  <text x="348.0" y="374.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已核对</text>
+  <text x="700.0" y="220.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已核实</text>
+  <polyline points="1001.0,231.0 1103.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="1103.0,231.0 1090.0,237.0 1090.0,225.0" fill="#48647A" />
+  <text x="1052.0" y="220.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">返回</text>
+  <polyline points="524.0,274.0 524.0,342.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="524.0,342.0 530.0,329.0 518.0,329.0" fill="#48647A" />
+  <text x="536.0" y="314.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">有新遗器</text>
+  <polyline points="649.0,385.0 751.0,385.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="751.0,385.0 738.0,391.0 738.0,379.0" fill="#48647A" />
+  <text x="700.0" y="374.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">已核对</text>
+  <polyline points="399.0,231.0 297.0,231.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
+  <polygon points="297.0,231.0 310.0,225.0 310.0,237.0" fill="#48647A" />
+  <text x="348.0" y="220.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="middle" font-weight="bold">周本续战</text>
   <rect x="24" y="458" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="490" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">结算画面</text>
   <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">完美胚子锁定，其余按已确认策略标弃。必须回读标记。</text>

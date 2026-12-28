@@ -125,6 +125,10 @@ class Campaign:
             raise ValueError("plan incompatible with target or version")
         self.selection = chosen
         plan = chosen.plan
+        if plan.kind == "disc":
+            from apps.gear_advice import freeze_discs
+
+            self.run["screening"] = freeze_discs((answer or {}).get("discs"))
         self.run.update(
             stage=plan.stage,
             source=chosen.source,

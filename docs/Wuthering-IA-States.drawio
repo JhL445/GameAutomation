@@ -198,7 +198,7 @@
     <mxCell id="C2.ready" parent="1" value="接近起点" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#FFE9B7;strokeColor=#835411;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="1032" y="512" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l61" parent="C2.ready" value="C2.ready   ·   L1 / 10" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#835411;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l61" parent="C2.ready" value="C2.ready   ·   L1 / 18" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#835411;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="team.party" parent="1" value="确认编队" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
@@ -213,20 +213,11 @@
     <mxCell id="l65" parent="B6.domain" value="B6.domain   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
-    <mxCell id="B5.tacet" parent="1" value="无音区名称与同排入口" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=18;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
-     <mxGeometry x="1532" y="300" width="206" height="80" as="geometry" />
-    </mxCell>
-    <mxCell id="labelTacet" parent="B5.tacet" value="B5.tacet   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
-     <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
-    </mxCell>
-    <mxCell id="e66" edge="1" parent="1" source="A6.target" target="B5.tacet" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#175891;dashed=0;dashPattern=5 3;">
+    <mxCell id="e66" edge="1" parent="1" source="A6.target" target="B6.domain" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#175891;dashed=0;dashPattern=5 3;">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="edgeTacet" edge="1" parent="1" source="B5.tacet" target="team.party" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#175891;dashed=0;dashPattern=5 3;">
-     <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1635" y="401"/><mxPoint x="1385" y="401"/></Array></mxGeometry>
-    </mxCell>
-    <mxCell id="edgeMaterial" edge="1" parent="1" source="A6.target" target="B6.domain" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=1;exitY=0.5;entryX=1;entryY=0.5;strokeColor=#175891;dashed=0;dashPattern=5 3;">
-     <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1755" y="211"/><mxPoint x="1755" y="552"/></Array></mxGeometry>
+    <mxCell id="l67" parent="1" value="材料缺口" style="text;html=0;strokeColor=none;fillColor=#FFFFFF;align=center;verticalAlign=middle;spacing=0;fontSize=17;fontStyle=1;fontColor=#175891;fontFamily=Microsoft YaHei UI;" vertex="1">
+     <mxGeometry x="1592.5" y="340" width="85" height="28" as="geometry" />
     </mxCell>
     <mxCell id="e68" edge="1" parent="1" source="B6.domain" target="team.party" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=0;exitY=0.5;entryX=1;entryY=0.5;strokeColor=#29394B;dashed=0;dashPattern=5 3;">
      <mxGeometry relative="1" as="geometry" />
@@ -267,7 +258,7 @@
     <mxCell id="C4.seek" parent="1" value="寻找宝箱" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#CBF0E4;strokeColor=#135F52;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
      <mxGeometry x="532" y="874" width="206" height="80" as="geometry" />
     </mxCell>
-    <mxCell id="l81" parent="C4.seek" value="C4.seek   ·   L1 / 10" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#135F52;fontFamily=Microsoft YaHei UI;" vertex="1">
+    <mxCell id="l81" parent="C4.seek" value="C4.seek   ·   L1 / 18" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#135F52;fontFamily=Microsoft YaHei UI;" vertex="1">
      <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
     </mxCell>
     <mxCell id="C4.interact" parent="1" value="领取提示" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
@@ -468,13 +459,31 @@
     <mxCell id="revive-edge" edge="1" parent="1" source="C4.leave" target="C4.revive" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=0;exitY=0.5;entryX=1;entryY=0.5;strokeColor=#126657;dashed=0;dashPattern=5 3;">
      <mxGeometry relative="1" as="geometry" />
     </mxCell>
-    <mxCell id="l110restore" parent="1" value="倒地恢复后回到指南，重打原副本" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;fontSize=19;fontStyle=1;fontColor=#43576D;fontFamily=Microsoft YaHei UI;" vertex="1">
-     <mxGeometry x="930" y="626" width="805" height="40" as="geometry" />
+    <mxCell id="l110restore" parent="1" value="复苏后回指南重打" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;fontSize=19;fontStyle=1;fontColor=#43576D;fontFamily=Microsoft YaHei UI;" vertex="1">
+     <mxGeometry x="738" y="626" width="282" height="40" as="geometry" />
     </mxCell>
-    <mxCell id="l111restore" parent="1" value="不使用复苏道具。普通挑战失败走免费重试，成功结算后按剩余波片续打。" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;fontSize=18;fontStyle=0;fontColor=#506176;fontFamily=Microsoft YaHei UI;" vertex="1">
-     <mxGeometry x="930" y="665" width="805" height="40" as="geometry" />
+    <mxCell id="l111restore" parent="1" value="不用道具，按余额续战" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacing=0;fontSize=18;fontStyle=0;fontColor=#506176;fontFamily=Microsoft YaHei UI;" vertex="1">
+     <mxGeometry x="738" y="665" width="282" height="40" as="geometry" />
     </mxCell>
-   </root>
+   <mxCell id="B1.guide@field" parent="1" value="指南分类" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
+     <mxGeometry x="1032" y="644" width="206" height="80" as="geometry" />
+    </mxCell>
+    <mxCell id="l_guide_field" parent="B1.guide@field" value="B1.guide   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+     <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
+    </mxCell>
+    <mxCell id="B5.tacet" parent="1" value="无音区入口" style="rounded=1;arcSize=23;html=0;align=center;verticalAlign=middle;strokeWidth=2.05;fillColor=#DDEFFC;strokeColor=#235475;fontSize=20;fontColor=#182536;fontStyle=1;fontFamily=Microsoft YaHei UI;spacingBottom=25;dashed=0;dashPattern=5 3;" vertex="1">
+     <mxGeometry x="1282" y="644" width="206" height="80" as="geometry" />
+    </mxCell>
+    <mxCell id="l_tacet" parent="B5.tacet" value="B5.tacet   ·   L3 / 2" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;spacing=0;fontSize=16;fontStyle=0;fontColor=#235475;fontFamily=Microsoft YaHei UI;" vertex="1">
+     <mxGeometry x="0" y="42" width="206" height="28" as="geometry" />
+    </mxCell>
+    <mxCell id="e_guide_field" edge="1" parent="1" source="B1.guide@field" target="B5.tacet" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=1;exitY=0.5;entryX=0;entryY=0.5;strokeColor=#29394B;dashed=0;dashPattern=5 3;">
+     <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="e_field_party" edge="1" parent="1" source="B5.tacet" target="team.party" style="rounded=1;endArrow=block;endFill=1;endSize=7;strokeWidth=2.25;exitX=0.5;exitY=0;entryX=0.5;entryY=1;strokeColor=#29394B;dashed=0;dashPattern=5 3;">
+     <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    </root>
   </mxGraphModel>
  </diagram>
 </mxfile>

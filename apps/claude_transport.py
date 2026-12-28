@@ -69,7 +69,10 @@ def make_event(req, image, *, allow_tools=False):
     if image is not None and req["kind"] != "review":
         data["evidence"] = "optional"
     prefix = channel_rules(req["kind"], image is not None)
-    if allow_tools and not data.get("control", {}).get("adaptive"):
+    if req.get("local") == "discovery":
+        purpose = "学习复核"
+        prefix += "除读本次图外禁用其他工具。"
+    elif allow_tools and not data.get("control", {}).get("adaptive"):
         if image is None:
             prefix = "本次无附图。"
         prefix += research_rules(req["kind"])
@@ -156,11 +159,10 @@ def send_event(root, cfg, event, image, cancel, *, bridge=None):
     if getattr(cfg, "scope_game", None):
         from apps.claude_guide import load_guide
         from apps.claude_sessions import BASE as directory
-        from ext_intf.windows import launch_lock
+        from apps.claude_sessions import profile_lock
 
-        # One active game even when several terminals are waiting. Also pin the
-        # route through the last receipt so a mode switch cannot split an event.
-        with launch_lock("claude.channel.profiles"):
+        # Different games may review concurrently, but never rebind a live request.
+        with profile_lock(cfg.scope_game):
             registry = read(directory / "routes.json")
             if (
                 registry.get("mode") != "games"
@@ -184,6 +186,21 @@ def send_event(root, cfg, event, image, cancel, *, bridge=None):
             stats.update(guide_revision=guide.revision, guide_refreshed=not source)
             return answer, stats
     return _send_event(root, cfg, event, image, cancel, bridge=bridge)
+
+
+def release_files(root, ref):
+    """A Windows sharing violation during cleanup must not discard a verified reply."""
+    for path in (root / "pending.json", root / (ref + ".png")):
+        for delay in (0, 0.015, 0.035, 0.075, 0.15):
+            if delay:
+                time.sleep(delay)
+            try:
+                if path.name == "pending.json" and read(path).get("ref") != ref:
+                    break
+                path.unlink(missing_ok=True)
+                break
+            except PermissionError:
+                continue
 
 
 def _send_event(root, cfg, event, image, cancel, *, bridge=None):
@@ -301,9 +318,7 @@ def _send_event(root, cfg, event, image, cancel, *, bridge=None):
             bridge.record["timeout_stage"] = "queue"
         raise
     finally:
-        if read(pending).get("ref") == ref:
-            pending.unlink(missing_ok=True)
-        preview.unlink(missing_ok=True)
+        release_files(root, ref)
         if bridge is not None:
             bridge.cleanup(root, event)
 

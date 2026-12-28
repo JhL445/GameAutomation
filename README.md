@@ -10,7 +10,7 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 **视觉处理**　五款游戏的系统界面从首帧使用 L3，目标每秒 2 帧。战斗或追踪需要快速响应时使用 L1，丢失目标再升档。[观测策略与移动对照](docs/Visual-Stream.md#tracking) · [各游戏的实测范围](docs/Development.md)
 
-**本轮更新**　[分游戏常驻通道](docs/Claude-Channels.md)按游戏加载规则。遇到异常时先做[本地恢复](docs/Local-Recovery-2026-12-22.md)，再按需交给外部代理。[临时补丁](docs/Adaptive-Rules.md)先在鸣潮行迹页接入，真实代理自主生成补丁的效果待验证。动作游戏按[队伍与起手位](docs/Combat-Routines.md)选择连招，进本与结算单独核实。
+**本轮更新**　[五款游戏的回归记录](docs/Daily-Followup.md)列出每款的改动和待实测步骤。动作游戏分别处理[战斗索敌](docs/Target-Tracking.md)与[战后移动](docs/Tracking-Controller.md)。[装备筛选](docs/Equipment-Screening.md)区分策略保留和识别缺口。阻塞问题按需走[临时纠错](docs/Adaptive-Rules.md#executor-repair)，其他疑点由[学习队列](docs/Continuous-Learning.md)在游戏退出后复核。
 
 **外部协助**　[Ext Agent 实机手册](docs/Ext-Agent-Handbook.md)说明何时等待、何时恢复、哪些操作必须先核账。每轮只选一个会话，可使用 [Claude Code](docs/Claude-Control.md) 或 [Terra](docs/Terra.md)。默认由本地 IA 执行。
 

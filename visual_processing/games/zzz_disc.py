@@ -135,7 +135,21 @@ def power(image, page, ocr, *, readback=None):
     if readings[0] is None or len(set(readings)) != 1:
         return None
     if low and readings[0] >= 10:
-        return None
+        # The icon also shifts for a red two-digit balance. Require two
+        # separate digit bodies, two literal /60 reads and a sub-price value.
+        ink = ((digits > 160) & (green < 85)).astype("uint8")
+        bodies = [
+            (x0, y0, w, h)
+            for x0, y0, w, h, area in cv2.connectedComponentsWithStats(ink)[2][1:]
+            if 4 <= w <= 16 and 12 <= h <= 22 and area >= 30
+        ]
+        if len(bodies) != 2 or readings[0] >= 60 or not red:
+            return None
+        first, second = sorted(bodies)
+        if not (
+            0 < first[0] < 12 and 7 <= second[0] - first[0] <= 17 and abs(first[1] - second[1]) <= 2
+        ):
+            return None
     if red and readings[0] >= 60:
         return None
     if short and readings[0] >= 60:

@@ -151,16 +151,20 @@ class PatrolVision:
             self.stats = DiscStats(self.root)
         return self.stats
 
-    def attributes(self, im):
+    def attributes(self, im, *, full=False):
         # A known wrong main is sufficient. Otherwise read label and value pairs.
         if (
-            "slot4" in self.templates
+            not full
+            and "slot4" in self.templates
             and self.matches(im, "slot4", 0.98)
             and self.matches(im, "def12", 0.98)
         ):
             return {"slot": 4, "main": "def%"}
-        if self.count(im) == 4 and (self.root / "discs.json").is_file():
-            return self._stats().read(im)
+        count = self.count(im)
+        if count in (3, 4) and (self.root / "discs.json").is_file():
+            series = [s for s in ("star", "wing") if self.matches(im, s)]
+            if len(series) == 1:
+                return self._stats().read(im, series[0], count)
         return {}
 
     def detail(self, im):

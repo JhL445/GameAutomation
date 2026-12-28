@@ -73,6 +73,7 @@ TASKS = {
         DETAIL,
         recovery=VERIFY,
         check_items="C7",
+        weekly_again="C4",
         verified="C6",
     ),
     "C6": task("返回并按结算次数扣预算", MENU, recovery=VERIFY, returned="B1"),
@@ -147,7 +148,9 @@ VIEWS = {
     "C3.replace": view("核实替补好友", DETAIL, "C4.team", recovery=VERIFY),
     "C4.team": view("支援已就位", DETAIL, "C4.auto C5.result", recovery=VERIFY),
     "C4.auto": view("自动战斗", WAIT, "C5.result", mode=PERIODIC, recovery=WORLD),
-    "C5.result": view("结算与掉落数量", DETAIL, "C7.item C5.marked C6.leave", recovery=VERIFY),
+    "C5.result": view(
+        "结算与掉落数量", DETAIL, "C7.item C5.marked C6.leave C4.auto", recovery=VERIFY
+    ),
     "C7.item": view("本次遗器标记复核", DETAIL, "C5.marked", recovery=VERIFY),
     "C5.marked": view("退出遗器详情后的结算页", DETAIL, "C7.item C6.leave", recovery=VERIFY),
     "C6.leave": view("结算后关卡页", MENU, "C6.world B1.daily", recovery=VERIFY),

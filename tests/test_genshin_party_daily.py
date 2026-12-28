@@ -1,13 +1,12 @@
 """Combat-only regressions. All controller calls here are simulated."""
 
-import json
 from types import SimpleNamespace
-from unittest import TestCase, skipUnless
+from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from apps.combo_library import HUMAN, Combo, demonstrated
+from apps.combo_library import HUMAN, Combo
 from apps.genshin.domain import Rotation
-from dataset_paths import DATASET
+from tests.combo_fixtures import synthetic_rotations
 from visual_processing.games.genshin_domain import selected_domain
 
 
@@ -77,8 +76,8 @@ class PartyDaily(TestCase):
         self.assertEqual(visits, ["entry", "combat", "revive"] * 2)
         self.assertEqual((report["spent"], report["defeat_retries"]), (0, 1))
 
-    @skipUnless(demonstrated(HUMAN["steel"]), "local demonstration required")
     def test_early_swap_needs_low_pair_healthy_successor_and_receipt(self):
+        synthetic_rotations(self)
         team = HUMAN["steel"]
         rot = Rotation(team.version, ("冬隙", "IV"), practice=True, macro=True)
         pair = [SimpleNamespace(pixels=None, captured_ns=t) for t in (100, 200)]
@@ -150,24 +149,29 @@ class PartyDaily(TestCase):
         self.assertIsNone(moves.combo)
         self.assertEqual(moves.next(1), (None, None))
 
+    def test_sunday_scroll_and_ambiguous_highlight(self):
+        import numpy as np
+        from visual_processing.games.genshin_domain import highlighted_domain_row
+
+        im = np.zeros((1080, 1920, 4), np.uint8)
+        self.assertIsNone(highlighted_domain_row(im))
+        im[928:1035, 52:891, :3] = (211, 226, 243)
+        self.assertEqual(highlighted_domain_row(im), 928)
+        im[473:583, 52:891, :3] = (211, 226, 243)
+        self.assertIsNone(highlighted_domain_row(im))
+        im[928:] = 0
+        im[666:, 52:891, :3] = 221
+        self.assertEqual(highlighted_domain_row(im), 473)
+
     def test_entry_label_cannot_authorize_another_kind(self):
+        import numpy as np
+
+        im = np.zeros((1080, 1920, 4), np.uint8)
+        im[928:1035, 52:891, :3] = 225
         with patch("visual_processing.games.genshin_domain.for_image") as lines:
             for prefix, kind in (("精通", "talent"), ("祝圣", "artifact"), ("炼武", "weapon")):
                 lines.return_value.line.return_value = prefix + "秘境：测试IV"
                 for other in ("weapon", "talent", "artifact", None):
                     self.assertEqual(
-                        selected_domain(None, other), ("测试", "IV") if other == kind else None
+                        selected_domain(im, other), ("测试", "IV") if other == kind else None
                     )
-
-
-def failed_runs():
-    for file in (DATASET / "genshin" / "daily").glob("*/review.json"):
-        run = json.loads(file.read_text(encoding="utf8"))
-        if (
-            run.get("stop") == "revive_limit"
-            and run.get("rotation") == "generic"
-            and (run.get("selection") or {}).get("stage") == "冬隙"
-            and run.get("version") == HUMAN["steel"].version
-            and not run.get("spent")
-        ):
-            yield file.parent, run

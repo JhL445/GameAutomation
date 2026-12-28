@@ -13,6 +13,37 @@ from apps.wuthering.reflex import Rotation, Move
 
 
 class DomainPractice(TestCase):
+    def test_genshin_pre_entry_requires_new_evidence_after_recovery(self):
+        runner = Practice.__new__(Practice)
+        runner.r = dict(round=1, segment="pre", opener_hp={"status": "ok"})
+        runner.save = Mock()
+        runner.frame = Mock(
+            side_effect=[
+                SimpleNamespace(frame_id=i, captured_ns=i * 200000000, pixels=None)
+                for i in range(32)
+            ]
+        )
+        session = Mock()
+        session.probe.match.return_value = True
+        with patch("visual_processing.games.genshin_domain.party_health") as read:
+            read.side_effect = [
+                dict(status="unknown"),
+                dict(status="low", slots=[0, 77, 88, 99]),
+                dict(status="ok", slots=[100] * 4),
+            ]
+            self.assertEqual(runner.check_genshin_party(session, None), "low")
+            self.assertNotIn("opener_hp", runner.r)
+            self.assertEqual(runner.check_genshin_party(session, None), "ok")
+            runner.r.update(round=2)
+            session.probe.match.return_value = False
+            with self.assertRaisesRegex(Review, "world_health"):
+                runner.check_genshin_party(session, None)
+            self.assertEqual(read.call_count, 3)
+        self.assertEqual(
+            [(x["round"], x["status"]) for x in runner.r["pre_entry"]],
+            [(1, "low"), (1, "ok"), (2, "unknown")],
+        )
+
     def test_free_search_requires_current_goal_and_one_badge(self):
         from apps.domain_practice import guide_choice
 

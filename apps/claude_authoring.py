@@ -37,8 +37,13 @@ RULES = (
 )
 
 
-def source_hint(game):
-    path, symbol = ENTRY[game]
+def source_hint(game, *, repair=False):
+    if repair:
+        from apps.executor_repair import SITES
+
+        path, symbol = SITES[game].entry
+    else:
+        path, symbol = ENTRY[game]
     data = (PROJECT / path).read_bytes()
     node = ast.parse(data)
     if "." in symbol:
@@ -96,7 +101,7 @@ def attest(lines, session, receipt, event):
     from scripts.claude_channel_usage import FIELDS, measure
 
     ref = event["ref"]
-    stats = measure(lines, session, {ref: receipt})[ref]
+    stats = measure(lines, session, {ref: receipt}, mode=event["mode"])[ref]
     source = event["data"]["source"]
     target = (PROJECT / source["file_path"]).resolve()
     active = False
@@ -132,9 +137,14 @@ def attest(lines, session, receipt, event):
                     raise ValueError("Read outside this LA entry")
                 tools.add(part["id"])
             elif part["type"] == "tool_result" and part.get("tool_use_id") in tools:
-                verified |= not part.get("is_error") and ENTRY[event["game"]][1].split(".")[
-                    -1
-                ] in str(part.get("content"))
+                symbol = ENTRY[event["game"]][1]
+                if "operations" in event["data"]:
+                    from apps.executor_repair import SITES
+
+                    symbol = SITES[event["game"]].entry[1]
+                verified |= not part.get("is_error") and symbol.split(".")[-1] in str(
+                    part.get("content")
+                )
             elif row.get("type") == "assistant" and part["type"] == "text" and ref in part["text"]:
                 active = False
                 break
@@ -151,7 +161,7 @@ def attest(lines, session, receipt, event):
     return dict(stats, source_read=True, context_first=sizes[0], context_last=sizes[-1])
 
 
-def request(cfg, game, node, intent, pages, frame, folder):
+def request(cfg, game, node, intent, pages, frame, folder, *, repair=None, cancel=None):
     from apps.claude_cli import full_access
     from apps.claude_transport import resident, send_event
     from ext_intf.windows import launch_lock
@@ -160,9 +170,16 @@ def request(cfg, game, node, intent, pages, frame, folder):
         raise ValueError("A bound Channels session with source access is required")
     with launch_lock("channel.replay." + cfg.resume):
         root = resident(cfg)
+        if root is None:
+            raise RuntimeError("no bound Channels host")
         log = transcript(cfg.resume)
         offset = log.stat().st_size
-        event, image, digest = make_request(game, node, intent, pages, frame)
+        if repair is None:
+            event, image, digest = make_request(game, node, intent, pages, frame)
+        else:
+            from apps.executor_repair import repair_event
+
+            event, image, digest = repair_event(game, node, intent, pages, frame, **repair)
         ref = event["ref"]
         record = {
             "event": event,
@@ -174,14 +191,14 @@ def request(cfg, game, node, intent, pages, frame, folder):
         if path.exists():
             raise FileExistsError("A trial may be submitted only once")
         atomic(path, record)
-        answer, stats = send_event(root, cfg, event, image, None)
+        answer, stats = send_event(root, cfg, event, image, cancel)
         record.update(answer=answer, transport=stats)
         atomic(path, record)
         receipt = read(root / (ref + ".json"))
         if (
             receipt["response"] != {"ref": ref, **answer}
             or receipt["binding"] != event_hash(event)
-            or source_hint(game)[1] != digest
+            or source_hint(game, repair=repair is not None)[1] != digest
         ):
             raise ValueError("receipt or source changed")
         # The CLI can finish writing its transcript just after Stop.

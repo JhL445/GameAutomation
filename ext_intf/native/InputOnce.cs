@@ -132,7 +132,7 @@ static class InputOnce {
         if (IsIconic(hwnd) || !IsWindowVisible(hwnd) || !GetClientRect(hwnd, out rect) ||
             !ClientToScreen(hwnd, ref origin) || GetDpiForWindow(hwnd) != dpi ||
             origin.x != left || origin.y != top || rect.r != width || rect.b != height) return 12;
-        foreach (int key in new int[]{1,2,4,16,17,18,27,91,92,0x73,0x71,0x46,0x4D,0x51,0x45,0x20,0x31,0x32,0x33,0x34,0x52,0x57,0x70})
+        foreach (int key in new int[]{1,2,4,16,17,18,27,91,92,0x73,0x71,0x46,0x4D,0x51,0x45,0x20,0x31,0x32,0x33,0x34,0x52,0x57,0x70,0x4F})
             if (key != held && key != direction && GetAsyncKeyState(key) < 0) return 15;
         return GetForegroundWindow() == hwnd ? 0 : 13;
     }
@@ -230,11 +230,11 @@ static class InputOnce {
         return pulse>0 && age>=0 && age<=150000000;
     }
 
-    // A short tap on the verified WuWa binding. Never hold or scroll.
-    static int WuLock() {
+    // A single middle-click. WuWa uses a pulsed helper, NTE a discrete gesture.
+    static int TargetLock(bool pulsed) {
         int status = Check();
         if (status != 0) return status;
-        if (!AlivePulse()) return 14;
+        if (pulsed && !AlivePulse()) return 14;
         Point point;
         if (!GetCursorPos(out point) || GetAncestor(WindowFromPoint(point), 2) != hwnd) return 16;
         // Commit like other buttons. After DOWN the pre-input frame deadline
@@ -306,7 +306,8 @@ static class InputOnce {
                        || a[0]=="wu_strafe_left" || a[0]=="wu_strafe_right");
         bool wuLock = wu && a.Length==17 && a[0]=="wu_lock";
         bool chain = nte && a.Length==17 && (a[0]=="nte_chain" || a[0]=="nte_extend");
-        bool battle = giChain || wuChain || chain || wuLock || flurry || chargeMs>0 || (wu && a[0]=="field_echo") || a[0]=="field_heavy" || a[0]=="field_attack" || a[0]=="field_skill" || a[0]=="field_burst"
+        bool nteLock = nte && a.Length==16 && a[0]=="nte_lock";
+        bool battle = nteLock || giChain || wuChain || chain || wuLock || flurry || chargeMs>0 || (wu && a[0]=="field_echo") || a[0]=="field_heavy" || a[0]=="field_attack" || a[0]=="field_skill" || a[0]=="field_burst"
                 || a[0]=="field_1" || a[0]=="field_2" || a[0]=="field_3" || ((gen || nte) && a[0]=="field_4");
         bool fine = (gen || nte) && (a[0]=="field_fine_left" || a[0]=="field_fine_right");
         bool turn = fine || (field && (a[0]=="field_left" || a[0]=="field_right"));
@@ -318,10 +319,11 @@ static class InputOnce {
         bool entryFocus = railEntry || (nte && a[0]=="nte_entry_focus") || (wu && a[0]=="wu_entry_focus")
             || (gen && (a[0]=="genshin_entry_focus" || a[0]=="genshin_guide_focus"));
         bool bagTabs = wu && a[0] == "wu_bag_tabs_down";
+        bool rewardDown = wu && a[0] == "wu_reward_down";
         bool eventsDown = bagTabs || (wu && a[0] == "wu_events_down");
-        if (field && !eventsDown && !entryFocus && !place && !retire && !local && a[0]!="focus" && a[0]!="escape" && a[0]!="reviewed_click") return 20;
+        if (field && !eventsDown && !rewardDown && !entryFocus && !place && !retire && !local && a[0]!="focus" && a[0]!="escape" && a[0]!="reviewed_click") return 20;
         if (a.Length == 17 && !battle && !a[0].StartsWith("zzz_", StringComparison.Ordinal)) return 10;
-        int wheel = eventsDown || a[0] == "guide_down" ? -360 : a[0] == "guide_up" ? 360 : 0;
+        int wheel = rewardDown ? -120 : eventsDown || a[0] == "guide_down" ? -360 : a[0] == "guide_up" ? 360 : 0;
         bool reviewed = a[0] == "reviewed_click" || wheel != 0;
         bool focus = entryFocus || a[0] == "focus";
         bool move = place || a[0] == "place_zzz", close = retire || a[0] == "close_zzz";
@@ -329,10 +331,10 @@ static class InputOnce {
         bool dodge = a[0] == "zzz_hold_dodge";
         bool tap = a[0] == "zzz_tap_attack";
         bool zkey = attack || dodge || tap || a[0] == "zzz_next" || a[0] == "zzz_special" ||
-                     a[0] == "zzz_ultimate" || a[0] == "f1" || a[0] == "f2" || a[0] == "f3" || a[0] == "interact" || a[0] == "map";
+                     a[0] == "zzz_ultimate" || a[0] == "zzz_benefits" || a[0] == "f1" || a[0] == "f2" || a[0] == "f3" || a[0] == "interact" || a[0] == "map";
         if (!local && !zkey && !move && !close && !reviewed && !focus && a[0] != "escape" && a[0] != "click" && a[0] != "f4") return 10;
         scan = (ushort)(a[0] == "f4" ? 0x3E : a[0] == "f3" ? 0x3D :
-                        a[0] == "f2" ? 0x3C : a[0] == "f1" ? 0x3B :
+                        a[0] == "f2" ? 0x3C : a[0] == "f1" ? 0x3B : a[0] == "zzz_benefits" ? 0x18 :
                         a[0] == "interact" ? 0x21 : a[0] == "map" ? 0x32 : a[0] == "zzz_ultimate" ? 0x10 :
                         a[0] == "zzz_next" ? 0x39 : a[0] == "zzz_special" ? 0x12 : 0x01);
         if (local) {
@@ -356,6 +358,7 @@ static class InputOnce {
                 case "nte_chain": case "nte_extend": if (!chain) return 20; break;
                 case "gi_pair": case "gi_triple": case "gi_series": if (!giChain) return 20; break;
                 case "wu_pair": case "wu_series": case "wu_link": if (!wuChain) return 20; break;
+                case "nte_lock": if (!nteLock) return 20; break;
                 case "wu_lock": if (!wuLock) return 20; break;
                 case "wu_flurry": case "wu_advance": case "wu_return": case "wu_strafe_left": case "wu_strafe_right":
                     if (!flurry) return 20;
@@ -366,7 +369,7 @@ static class InputOnce {
                 default: return 10;
             }
         }
-        bool mouse = reviewed || a[0] == "click";
+        bool mouse = (reviewed && !rewardDown) || a[0] == "click";
         pid = uint.Parse(a[1]); hwnd = new IntPtr(long.Parse(a[2]));
         thread = uint.Parse(a[3]); long startMs = long.Parse(a[4]);
         string path = a[5]; windowClass = a[6];
@@ -380,7 +383,8 @@ static class InputOnce {
         bool railUhd = width == 3840 && height == 2160 && windowClass == "UnityWndClass"
             && String.Equals(Path.GetFileName(path), "StarRail.exe", StringComparison.OrdinalIgnoreCase);
         int guideScale = (railUhd || (eventsDown && uhd)) ? 2 : 1;
-        if (wheel != 0 && (eventsDown ? (x != (bagTabs ? 76 : 260) * guideScale || y != 678 * guideScale)
+        if (rewardDown && (x != 0 || y != 0)) return 20;
+        if (wheel != 0 && !rewardDown && (eventsDown ? (x != (bagTabs ? 76 : 260) * guideScale || y != 678 * guideScale)
                                      : (x != 448 * guideScale || y != 675 * guideScale))) return 20;
         if (width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height) return 10;
         if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero) return 12;
@@ -489,7 +493,7 @@ static class InputOnce {
                 }
                 return Check();
             }
-            if (wuLock) return WuLock();
+            if (wuLock || nteLock) return TargetLock(wuLock);
             // Gallery GT: first to last press 1802 ms, median hold 85 ms.
             if (chain) return Flurry(0, a[0]=="nte_chain" ? 13 : 4, 150, 85);
             // L1 demonstrations: only stationary attacks, never auto-interact.

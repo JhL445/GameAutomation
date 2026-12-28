@@ -228,6 +228,10 @@ class LivePort:
 
             gate = PairGate("genshin")
             phase = owner.context.get("phase", "daily.DAILY")
+        from apps.executor_repair import RecoveryLane
+        from apps.repair_sites import terminal, allow_terminal
+
+        repair = RecoveryLane("wuthering")
         window = owner.window(phase)
         window.enable(controller, trace=trace)
         context["phase"] = phase
@@ -346,6 +350,34 @@ class LivePort:
             ):
                 # Match the world by its stable HUD even if the background changes.
                 label = expected
+            if (
+                self.game == "wuthering"
+                and expected == "wu_terminal"
+                and not label
+                and phase == "B1.pass"
+                and (not receipt or navigation)
+                and not owner.context.get("pending")
+                and window.attempted
+                and (window.gate.result or {}).get("choice") == "rejoin"
+                and window.agrees("WU_TERMINAL")
+                and name in ("menu", "unknown")
+            ):
+                fields = terminal(frame.pixels, self.steps)
+                fields["menu_scene"] = name
+                if not repair.attempted and repair.start(
+                    self.advisor, frame, fields, pending=False, log=trace.append
+                ):
+                    previous = None
+                    until = time.monotonic() + 10
+                    continue
+                old = repair.prior
+                label = repair.observe(
+                    frame, fields, pending=False, authorize=allow_terminal, log=trace.append
+                )
+                if label and old and old[1].get("menu_scene") == name:
+                    previous = (old[0], label, name)
+                else:
+                    label = None
             scene_hint = (label if label in ("monthly_card", "monthly_received") else name).upper()
             context.update(scene=scene_hint, label=label)
             if self.game == "wuthering":
@@ -617,6 +649,15 @@ class LivePort:
     def start(self, *, progress=None):
         from ext_intf import FrameCapture
 
+        if self.game == "wuthering" and vars(self).pop("resume_terminal", False):
+            # This checkpoint is strictly after daily receipts, before any pass input.
+            if not self.rewards_only or vars(self).pop("resume_radio", 0) < 100:
+                raise Review("radio_resume_scope")
+            keys, moves = self.steps.routes["open_pass", "tier100_done"]
+            start = keys.index("wu_terminal")
+            with FrameCapture(self.profile, reference_1080=True, shared=True, fps=4) as cam:
+                before = self._observe(cam, expected="wu_terminal", navigation=True)[0]
+            return self._menu("open_pass", before, keys[start:], moves[start:])["view"]
         if self.game == "wuthering" and vars(self).pop("resume_balance", False):
             from apps.field_single import read_balance
 

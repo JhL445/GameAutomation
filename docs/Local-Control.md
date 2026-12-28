@@ -1,5 +1,7 @@
 # 各游戏本地控制与异常复盘
 
+[近期问题与回归范围](Daily-Followup.md) · [战斗起手和失锁](Target-Tracking.md) · [移动与停步](Tracking-Controller.md) · [委托后派遣](Genshin-Control-Flow.md#expedition)
+
 系统界面先用 L3 核实节点和目标。实时追踪由[各游戏策略](Visual-Stream.md#tracking)控制升档和返回时机。超出本地恢复范围时按[实机手册](Ext-Agent-Handbook.md)交给本轮唯一的 Ext Agent。启用 [Claude Code](Claude-Control.md) 后仍由本地 IA 检查证据、执行动作和核对结果。
 
 [五款游戏复盘](Five-Game-Review-2026-12-21.md)对照成功出口和仍需保留现场的分支。

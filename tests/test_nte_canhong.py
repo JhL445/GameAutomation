@@ -186,14 +186,26 @@ class GalleryOpener(TestCase):
             read=lambda im: "FIGHT",
             active_slot=lambda im, n: n == 2,
         )
+
+        def dispatch(*args):
+            s.receipt = NS(state="SENT", completed_ns=s.pair[-1].captured_ns + 1)
+
+        def advance(*args, **kwargs):
+            start = s.pair[-1].frame_id + 1
+            im = hud()
+            if start >= 16:
+                im[341:346, 865:981] = (40, 38, 239)
+            s.pair = frames(im, start)
+            return "PAY" if start >= 18 else "FIGHT"
+
         s = NS(
             state=daily,
             pair=frames(hud()),
             guard=Mock(),
             vision=v,
             use_demonstrations=True,
-            submit=Mock(),
-            observe=Mock(side_effect=["FIGHT"] * 3 + ["PAY"]),
+            submit=Mock(side_effect=dispatch),
+            observe=Mock(side_effect=advance),
         )
         with (
             patch("apps.nte.battle.demonstrated", return_value=combo),

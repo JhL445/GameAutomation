@@ -80,16 +80,30 @@ def advance(profile, cancel=None):
                         raise
                     # The native stage revalidates the publisher path, HWND,
                     # class and size. A new pair is still required for Start.
-                    fresh = camera.read()
-                    current = fresh.window
-                    if (
-                        not fresh.input_ready
-                        or windows.find_pid(profile.executable)
-                        or (current.pid, current.process_started, current.hwnd, current.client_size)
-                        != (w.pid, w.process_started, w.hwnd, w.client_size)
-                        or not start_button(fresh, model, fallback)
-                    ):
-                        raise
+                    # The launcher can repaint the button on focus refusal. A
+                    # transient OCR miss is not a second Windows focus error.
+                    anchor = (w.pid, w.process_started, w.hwnd, w.client_size, w.window_class)
+                    for _probe in range(5):
+                        if (cancel and cancel.is_set()) or windows.find_pid(profile.executable):
+                            return
+                        fresh = camera.read()
+                        current = fresh.window
+                        if (
+                            current.pid,
+                            current.process_started,
+                            current.hwnd,
+                            current.client_size,
+                            current.window_class,
+                        ) != anchor:
+                            raise LaunchError(
+                                "INSTANCE_CHANGED", "鸣潮启动器窗口已变化，停止切换前台。"
+                            )
+                        if fresh.input_ready and start_button(fresh, model, fallback):
+                            break
+                    else:
+                        raise LaunchError(
+                            "LAUNCHER_PENDING", "申请前台后未能复核鸣潮启动按钮。"
+                        ) from exc
                     try:
                         ctrl.request_foreground(fresh, via_helper=True)
                     except LaunchError as missed:

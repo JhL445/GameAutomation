@@ -215,7 +215,14 @@ def party_world_hud(pixels):
     The numbered party hotkeys, status, technique and chat keys have their
     own dark backing. Require evidence from all three corners of the HUD.
     """
-    if getattr(pixels, "shape", ())[:2] != (1080, 1920) or not hasattr(pixels, "__getitem__"):
+    import numpy as np
+
+    if (
+        not isinstance(pixels, np.ndarray)
+        or pixels.ndim != 3
+        or pixels.shape[:2] != (1080, 1920)
+        or pixels.shape[2] < 3
+    ):
         return False
 
     def key(x, y, dark, low, high):
@@ -319,6 +326,11 @@ def _signin_grid(lines, result):
         or not (count or active)
     ):
         return
+    if not result.facts.get("activity"):
+        # A readable calendar can outlast its title during a transition. Keep
+        # evidence for review but never expose an unbound button to control.
+        result.facts["unidentified_calendar"] = states
+        return
     result.facts.update(signin_cards=states, signin_claimed=count)
     if active:
         x, y, _ = cards[count]
@@ -399,8 +411,8 @@ async def travel_log(reader):
     if isinstance(title, str) and title:
         result.facts["activity"] = title
         detail = True
+    _signin_grid(lines, result)
     if result.facts.get("activity"):
-        _signin_grid(lines, result)
         _event_actions(lines, result)
     if not detail and result.facts["gift_listed"] and len(matches) == 1:
         result.elements.append(

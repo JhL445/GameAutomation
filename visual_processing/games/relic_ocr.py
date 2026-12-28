@@ -31,6 +31,34 @@ def row_boxes(im, offset):
         )
 
 
+# Some result layouts omit the gold set label. Never infer the set from
+# a shared two-piece bonus, dungeon, icon, title prefix, or the expected build.
+_PIECES = {
+    "伶人的斑斓折扇": ("手部", "戏梦点星的伶人", "速度提高6%"),
+    "伶人的悲泣假面": ("头部", "戏梦点星的伶人", "速度提高6%"),
+    "伶人的滑稽戏服": ("躯干", "戏梦点星的伶人", "速度提高6%"),
+    "伶人的弯月舞靴": ("脚部", "戏梦点星的伶人", "速度提高6%"),
+    "异端的颅脑仪器": ("头部", "贪噬禁果的异端", "暴击伤害提高16%"),
+    "异端的注射手套": ("手部", "贪噬禁果的异端", "暴击伤害提高16%"),
+    "异端的饥饿短靴": ("脚部", "贪噬禁果的异端", "暴击伤害提高16%"),
+    "异端的理性束衣": ("躯干", "贪噬禁果的异端", "暴击伤害提高16%"),
+}
+
+
+def piece_set(words, slot):
+    piece = _PIECES.get(words.get("piece"))
+    if not piece or piece[0] != slot or words.get("set"):
+        return None
+    scores = words["scores"]
+    bonus = words.get("bonus", "").replace(":", "：").rstrip("。.")
+    if (
+        scores.get("piece", 0) >= 0.93
+        and scores.get("bonus", 0) >= 0.95
+        and bonus == "二件套：" + piece[2]
+    ):
+        return piece[1]
+
+
 def read_drop(reader, offset):
     lines = LocalLines(reader)
     if not lines.model:
@@ -38,6 +66,9 @@ def read_drop(reader, offset):
     result = {}
     for key, box in header_boxes(lines.image, offset).items():
         result[key] = lines.read(key, box, pad=8)
+    if not result["set"]:
+        result["piece"] = lines.read("piece", (785, 330, 1220, 378), pad=0)
+        result["bonus"] = lines.read("bonus", (785, 584 + offset, 1220, 632 + offset), pad=0)
     # The orange +0 can lower confidence when it touches the slot name.
     # A tighter crop is supporting evidence only if both strings agree.
     if result["slot_level"] and (lines.lines.get("slot_level", {}).get("score") or 0) < 0.90:

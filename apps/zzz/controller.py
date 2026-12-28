@@ -27,6 +27,15 @@ def campaign_result(run, *, previous=False, failed=False):
     if run.get("daily") is not True or run.get("activity") != 400:
         return "review", "每日四档未核实，请检查绝区零监督记录"
     details = [reward_text(run, previous=previous)]
+    inbox = (run.get("extras") or {}).get("mail")
+    if inbox:
+        details.append(
+            {
+                "claimed": "邮件已领",
+                "empty": "邮箱无待领",
+                "submitted_unverified": "邮件已提交，待核实",
+            }.get(inbox, "邮箱未核实")
+        )
     farming = run.get("farming")
     spent = run.get("spent", 0)
     deferred = farming == "disc_review"

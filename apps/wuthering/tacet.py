@@ -4,6 +4,10 @@ from dataclasses import replace
 from itertools import groupby
 
 from apps.combo_library import HUMAN
+from visual_processing.games.wuthering_targets import enemy_bar
+from apps.target_tracking import same_direction
+from .aim import agrees as agrees, approach, bearing as bearing
+from apps.target_tracking import lock_reason as reacquire  # noqa: F401 - public lock policy
 
 DEFAULT_MODE = "hybrid"
 MODES = ("cadence", "track", "relay", "adaptive", "chase", "lock", "hybrid", "macro")
@@ -145,64 +149,6 @@ def skill_cue(im, slot):
     return None
 
 
-def enemy_bar(im):
-    """Approximate target bearing from horizontal opponent HP bars in the arena.
-
-    The bottom player HP, portraits, minimap and timer are outside the ROI.
-    Width is a weak cue for choosing among targets, never a range estimate.
-    """
-    import cv2
-
-    if getattr(im, "shape", ())[:2] != (1080, 1920):
-        return None
-    b, g, r = cv2.split(im[165:675:2, 85:1735:2, :3])
-    mask = cv2.inRange(cv2.merge((b, g, r)), (0, 34, 154), (132, 151, 255))
-    mask[(cv2.subtract(r, g) < 74) | (cv2.subtract(r, b) < 72) | (cv2.absdiff(g, b) > 47)] = 0
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (32, 2))
-    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
-    bars = []
-    for contour in cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
-        x, y, w, h = cv2.boundingRect(contour)
-        if (
-            2 <= h <= 7
-            and 33 <= w <= 190
-            and w >= 8 * h
-            and cv2.countNonZero(mask[y : y + h, x : x + w]) >= 0.62 * w * h
-        ):
-            bars.append((85 + 2 * x + w, 165 + 2 * y + h, 2 * w))
-    return min(bars, key=lambda b: abs(b[0] - 960) - 0.45 * b[2], default=None)
-
-
-def bearing(bar):
-    if not bar:
-        return "wu_flurry"
-    x, y, width = bar
-    if x < 700:
-        return "wu_strafe_left"
-    if x > 1220:
-        return "wu_strafe_right"
-    if y < 400 and width < 245:
-        return "wu_advance"
-    return "wu_flurry"
-
-
-def agrees(origin, current):
-    return bool(
-        origin
-        and current
-        and bearing(origin) == bearing(current)
-        and abs(origin[0] - current[0]) <= 150
-        and abs(origin[1] - current[1]) <= 95
-    )
-
-
-def approach(pointer):
-    x, y, _ = pointer
-    if abs(x - 960) < 235:
-        return "wu_advance" if y < 495 else "wu_return"
-    return "wu_strafe_left" if x < 960 else "wu_strafe_right"
-
-
 def pursuit(image):
     """A visible HP bar takes precedence over other opponents off camera."""
     from visual_processing.games.wuthering_targets import pointers
@@ -222,21 +168,8 @@ def absent(image):
     return not enemy_bar(image) and not lock_marker(image)
 
 
-def reacquire(*, marker, bar, arrow, opening, count, ready):
-    """Do not switch off a visible enemy. Losing a single HP bar is inconclusive."""
-    if marker or bar or not ready or count >= 2:
-        return None
-    if arrow:
-        return "reacquire"
-    if opening and not count:
-        return "acquire"
-    return None
-
-
 def same_target(a, b):
-    return bool(
-        a and b and approach(a) == approach(b) and (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 < 110**2
-    )
+    return same_direction("wuthering", a, b)
 
 
 def confirmed_pointer(before, after):

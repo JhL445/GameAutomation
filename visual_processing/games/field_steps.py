@@ -198,8 +198,13 @@ class Steps:
 
         def matches(label, rect, ref):
             tile = patch(im, rect)
-            if cv2.absdiff(tile, ref).mean() > 8:
-                return False
+            delta = cv2.absdiff(tile, ref).mean()
+            if delta > 8:
+                # The terminal is translucent. Keep both labels, both icons
+                # and the title mandatory, with a stricter shape test on drift.
+                if self.game != "wuthering" or label != "wu_terminal" or delta > 16:
+                    return False
+                return cv2.matchTemplate(tile, ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= 0.985
             score = cv2.matchTemplate(tile, ref, cv2.TM_CCOEFF_NORMED)[0, 0]
             if score >= 0.965:
                 return True

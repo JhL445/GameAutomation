@@ -92,6 +92,7 @@ ACTIVITY = {
     "MARK_DISCARD": "核实弃置标记",
     "MARK_LOCK": "核实锁定标记",
     "CLOSE_DROPS": "复核结算标记",
+    "REPEAT_ECHO": "历战余响再来一次",
     "EXIT_STAGE": "退出关卡",
     "RETURN_WORLD": "返回场景",
     "TIMEOUT": "等待核实超时",
@@ -271,6 +272,10 @@ def publish(snapshot, status, message, root=ROOT, *, run_only=False):
         if not run_only:
             write(root / "daily.json", data)
     write(root / "run.json", run)
+    if data.get("incidents") and not data.get("trial") and root.resolve() == ROOT.resolve():
+        from apps.screening_feedback import publish as publish_gaps
+
+        publish_gaps(data["incidents"])
     if data.get("growth"):
         from .growth import mirror
 

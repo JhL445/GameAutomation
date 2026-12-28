@@ -694,11 +694,12 @@ class Vision(Templates):
             for (x, y, r, b), ref in self.portraits
         )
 
-    def marker(self, im, *, full=False):
-        """Shortlist at half resolution, then confirm in full-resolution BGR.
+    def marker(self, im, *, full=None):
+        """Find the souvenir in a settled view, or run one explicitly selected VP pass.
 
-        Full-size correlation over all anchors can consume the movement frame's
-        deadline. A grayscale proposal alone never authorizes a turn.
+        Real-time VP asks for the shortlist only. Post-stall readers may use
+        the full colour pass once if the half-size proposal missed the icon.
+        A grayscale proposal alone never authorizes a turn.
         """
         import cv2
 
@@ -739,7 +740,9 @@ class Vision(Templates):
                 if score > best[0]:
                     best = (score, ((left + dx + 14) // 2, (top + dy + 260) // 2))
                 scores[max(0, y - 5) : y + 6, max(0, x - 5) : x + 6] = -1
-        return best[1] if best[0] > 0.73 else None
+        if best[0] > 0.73:
+            return best[1]
+        return self.marker(im, full=True) if full is None else None
 
     def read(self, pixels):
         hits = [

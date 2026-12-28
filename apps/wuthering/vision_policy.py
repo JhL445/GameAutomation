@@ -3,12 +3,13 @@
 from apps.node_control import DETAIL
 from apps.vision_triage import Decision, partial, realtime_retry, upgrade
 from visual_processing.stream import VisionRequest
+from apps.tracking import motion
 
 game = "wuthering"
 limit = 30
 STANDARD = DETAIL
 COMBAT = VisionRequest("L1", 24)
-SEEK = VisionRequest("L1", 10)
+SEEK = motion(game)
 
 
 DAILY_PROGRESS = VisionRequest("L3", 2, ("activity",))

@@ -31,6 +31,27 @@ def gallery_slots(im):
     return result
 
 
+def gallery_emblem(image, slot):
+    """Veto a mismatched detail. Never use the emblem to fill a missing set."""
+    if getattr(image, "shape", ())[:2] != (1080, 1920) or slot not in range(153, 812, 86):
+        return None
+    # The diamond has horizontal points, the curved flame has no points.
+    x = 2 * slot - 6
+    tile = image[516:530, x - 25 : x + 26, :3]
+    # The XP overlay dims the icon and its background together.
+    peak = int(tile.max())
+    if peak < 160:
+        return None
+    b, g, r = cv2.split(tile.astype(np.float32) * (255 / peak))
+    ink = (b > 164) & (r > 190) & (g > 193)
+    left, right = ink[:, :6].sum(), ink[:, -6:].sum()
+    body = ink[:, 18:33].mean()
+    if left >= 15 and right >= 7 and 0.42 < body < 0.61:
+        return "街头拳王"
+    if 5 <= left <= 13 and right <= 3 and 0.62 < body < 0.8:
+        return "恶魔之血：诅咒"
+
+
 def substat(text):
     flat = re.fullmatch(r"(生命值|攻击力|防御力|环合强度|倾陷强度)增加\d+", text)
     if flat:

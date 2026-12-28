@@ -4,6 +4,7 @@ import time
 
 from apps.combo_library import HUMAN, NTE_TEAM, Battle, demonstrated, select
 from apps.human_rotation import Feedback
+from apps.target_tracking import TargetTrackingController
 from ext_intf import LaunchError
 
 from .agent import VERSION
@@ -71,29 +72,69 @@ def play_fitted(s, combo, wait, *, mid_fight=False):
 
     rotation, v = Feedback(combo), s.vision
     swap = canhong.enabled_segment(combo, s.state)
-    walk = 3 if mid_fight else 0
+    targets = TargetTrackingController(
+        "nte",
+        mid_fight=mid_fight,
+        entry_lane=combo.battle.stage == HUMAN["gallery"].stage,
+        middle_bound=s.state.get("lock_binding", "middle") == "middle",
+    )
     deadline = time.monotonic() + 85
     s.state["human_combo"] = combo.id
     for _ in range(105):
         if time.monotonic() >= deadline:
             break
         slot = active_pair(v, s.pair)
-        # Leave the entrance only after seeing the opener. On every subsequent
-        # switch observe the whole HUD instead of waiting for a single slot.
-        if walk < 3 and slot == combo.battle.opener:
-            s.submit("approach", "field_walk")
+        frame = s.pair[-1]
+        move = rotation.propose(slot, frame.captured_ns)
+        if not move:
+            raise LaunchError("STALE_FRAME", "缺少新的战斗画面")
+        eligible = (
+            slot is not None
+            and move.reason in ("combo", "rejoin")
+            and move.operation not in ("field_1", "field_2", "field_3", "field_4")
+            and (targets.started or slot == combo.battle.opener)
+        )
+        target = targets.paired(s.pair, scene="FIGHT", ready=eligible, planned=move.operation)
+        if target.phase == "STOP":
+            raise LaunchError("STALE_FRAME", "索敌帧不连续")
+        s.state["combat_step"] = dict(
+            index=move.index,
+            slot=slot,
+            reason=move.reason,
+            frame=frame.frame_id,
+            tracking=target.log(),
+        )
+        if target.operation:
+            intent = {"LOCK": "relock", "SEEK": "turn_target"}.get(target.phase)
+            s.submit(
+                intent or ("approach" if target.reason == "entry_lane" else "field_attack"),
+                target.operation,
+            )
+            receipt = s.receipt
+            if receipt is None or receipt.state != "SENT":
+                raise LaunchError("SWITCH", "索敌动作回执不明")
+            targets.sent(target, receipt.completed_ns)
             scene = s.observe(8)
-            walk += 1
         elif (
-            swap
+            eligible
+            and swap
             and rotation.cursor == 0
             and slot == 2
             and s.guard
             and not s.state.get("pending")
             and canhong.cue(s.pair[-1].pixels) in ("blade", *canhong.SPECIAL)
         ):
+            before = targets.last
             try:
-                scene = canhong.run(s, active_pair, deadline)
+                scene = canhong.run(s, active_pair, deadline, targets=targets, opening=target)
+                if scene == "FIGHT" and targets.last == before:
+                    # No opener was sent. Resume the feedback loop on fresh
+                    # evidence, without virtually consuming the first segment.
+                    swap = 0
+                    scene = s.observe(8)
+                    if scene != "FIGHT":
+                        return scene
+                    continue
             except LaunchError as exc:
                 if exc.code != "STALE_FRAME" or s.state.get("pending") or s.receipt:
                     raise
@@ -103,17 +144,7 @@ def play_fitted(s, combo, wait, *, mid_fight=False):
                 swap = 0
                 scene = s.observe(8)
             rotation.cursor = swap
-            walk = 3
         else:
-            frame = s.pair[-1]
-            move = rotation.propose(slot, frame.captured_ns)
-            if not move:
-                raise LaunchError("STALE_FRAME", "缺少新的战斗画面")
-            s.state["combat_step"] = dict(
-                index=move.index, slot=slot, reason=move.reason, frame=frame.frame_id
-            )
-            if move.reason in ("combo", "rejoin"):
-                walk = 3
             s.submit(move.operation, move.operation)
             receipt = s.receipt
             if receipt is None or receipt.state != "SENT":
@@ -121,6 +152,7 @@ def play_fitted(s, combo, wait, *, mid_fight=False):
             wait(move.delay)
             scene = s.observe(8)
             rotation.sent(move, receipt.completed_ns)
+            targets.sent(target, receipt.completed_ns)
         if scene != "FIGHT":
             return scene
     raise LaunchError("COMBAT_LIMIT", "本场战斗未确认结束")
@@ -211,7 +243,19 @@ def fight(
     turn = "field_right"
     previous = None
     reported = None
-    for _ in range(23):
+    from apps.state_watch import ActionProgress
+
+    movement = ActionProgress()
+    recoveries = 0
+    from apps.executor_repair import RecoveryLane
+    from apps.repair_sites import marker
+
+    repair = RecoveryLane("nte")
+
+    def audit(kind, **data):
+        s.state.setdefault("executor_repairs", []).append(dict(kind=kind, **data))
+
+    for step in range(23):
         if scene == "PAY" and resume and previous is None:
             return scene
         # Each accepted scene came from Session.observe. Stop combat even when
@@ -244,7 +288,7 @@ def fight(
                 if not backed and (previous == "field_walk" or (resume and sweeps == 2)):
                     backed = True
                     action = "field_back"
-                elif sweeps >= 10:
+                elif sweeps >= 10 and (recoveries >= 2 or not getattr(s, "supervisor", None)):
                     raise LaunchError("MARKER", "转动视角后仍无纪念品方向")
                 else:
                     sweeps += 1
@@ -267,11 +311,53 @@ def fight(
                 action = "field_back"
             else:
                 raise LaunchError("MARKER", "未连续确认纪念品坐标")
+        # Re-read the scene after a delegated move; never act on the old marker.
+        if (
+            getattr(s, "supervisor", None)
+            and recoveries < 2
+            and (movement.reversing(action) or sweeps >= 10 or step == 20)
+        ):
+            # Only repair a stuck camera. Never turn while fighting, on a
+            # receipt, or after the souvenir prompt has already appeared.
+            fix = None
+            if (
+                not repair.attempted
+                and getattr(s.supervisor, "advisor", None)
+                and not s.receipt
+                and not s.state.get("pending")
+                and step < 22
+            ):
+                xy = v.marker(s.pair[-1].pixels)
+                if xy and repair.start(
+                    s.supervisor.advisor,
+                    s.pair[-1],
+                    marker(xy, movement.actions),
+                    pending=False,
+                    log=audit,
+                ):
+                    scene = s.observe(10, expected=CITY_AFTER["navigate"])
+                    if scene != "VICTORY":
+                        continue
+                    fix = repair.pair(
+                        s.pair,
+                        [marker(v.marker(f.pixels), movement.actions) for f in s.pair],
+                        pending=bool(s.receipt or s.state.get("pending")),
+                        log=audit,
+                    )
+            recoveries += 1
+            if not fix:
+                scene = s.recover_stall("VICTORY", CITY_AFTER["navigate"], movement.actions)
+            movement.clear()
+            sweeps, previous = 0, None
+            if not fix:
+                continue
+            action = fix
         # A short occlusion on the left must not reverse the previous camera sweep.
         if action in ("field_left", "field_fine_left", "field_right", "field_fine_right"):
             turn = "field_left" if action.endswith("left") else "field_right"
         previous = action
         s.submit("navigate", action)
-        wait(0.36)
+        movement.sent(action, scene)
+        wait(s.tracker.settle(action) if getattr(s, "tracker", None) else 0.36)
         scene = s.observe(10, expected=CITY_AFTER["navigate"])
     raise LaunchError("LIMIT", "寻找奖励超过预算")

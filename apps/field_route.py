@@ -6,6 +6,8 @@ from dataclasses import asdict
 
 from apps import field_match
 from apps.field_tracking import SeekReader
+from apps.tracking import TrackingController, MOTION
+from apps.state_watch import ActionProgress
 from apps.action_retry import RULES, ActionRetry, same_control
 from apps.combo_library import Unavailable
 from apps.wuthering.controller import wait_seconds as wu_wait
@@ -31,6 +33,7 @@ def traverse(
     multiplier=1,
     settling=False,
     progress=None,
+    resume_stall=0,
 ):
     if supervisor and guard is None:
         guard = supervisor.check
@@ -39,8 +42,19 @@ def traverse(
         raise ValueError("game")
     folder.mkdir(parents=True, exist_ok=False)
     receipt = before = None
+    movement = ActionProgress()
+    seek_reviews = 0
+    scrolled = False
+    tracking = bool(decide and route and route[0][0] in ("CHEST", "SEEK"))
+    tracker = TrackingController(p.game) if tracking else None
     with (
-        FrameCapture(p, reference_1080=True, shared=supervisor is not None, fps=5) as cam,
+        FrameCapture(
+            p,
+            reference_1080=True,
+            shared=supervisor is not None,
+            fps=tracker.fast.fps if tracking else 5,
+            realtime=tracking,
+        ) as cam,
         InputController(p, allow_elevation=True) as ctrl,
     ):
         for i, (scene, action) in enumerate(route):
@@ -62,6 +76,7 @@ def traverse(
             window = f = None
             guide = None
             retry = retry_frame = None
+            trial_frame = None
             if i and receipt and not (decide or settling or combat):
                 source, point = route[i - 1]
                 edge = f"{source}>{scene}"
@@ -147,11 +162,22 @@ def traverse(
                     continue
                 value = None
                 if decide:
-                    value = (
-                        asyncio.run(decide.read(f, i, trace))
-                        if isinstance(decide, SeekReader)
-                        else decide(f.pixels, i)
-                    )
+                    if isinstance(decide, SeekReader):
+                        value = asyncio.run(decide.read(f, i, trace))
+                        if tracker:
+                            tracker.select(
+                                bool(
+                                    value
+                                    and value[1] in MOTION
+                                    and decide.last.observation.detail == "L1"
+                                )
+                            )
+                    elif tracker and p.game == "wuthering":
+                        value = tracker.wuthering(decide, f.pixels, i)
+                    else:
+                        value = decide(f.pixels, i)
+                    if tracker:
+                        tracker.record(trace, f)
                     ok = value is not None
                     if ok:
                         scene, action = value[:2]
@@ -173,6 +199,42 @@ def traverse(
                     ok = value is not None
                 else:
                     ok = model.match(f.pixels, scene, 0.82)
+                if (
+                    scene == "TACET_FIGHT"
+                    and p.game == "wuthering"
+                    and receipt
+                    and not ok
+                    and 0 < f.captured_ns - receipt.completed_ns < 5_000_000_000
+                ):
+                    from visual_processing.games.wuthering_tacet import trial_block
+
+                    if trial_block(f.pixels):
+                        if (
+                            trial_frame
+                            and trial_frame.frame_id + 1 == f.frame_id
+                            and trial_frame.session_id == f.session_id
+                            and 0 < f.captured_ns - trial_frame.captured_ns <= 800_000_000
+                        ):
+                            trace.append("trial_block", first=trial_frame.frame_id, last=f.frame_id)
+                            if window:
+                                # Supply the toast itself. A later team screenshot looks actionable.
+                                window.ask(
+                                    f,
+                                    "conflict",
+                                    scene="TRIAL_LOCKED",
+                                    expected=expected,
+                                    pending=True,
+                                    level="L3",
+                                    trace=trace,
+                                    detail={
+                                        "goal": "角色试用状态无法进入声之领域。请报告剧情限制，勿重按开启挑战、推进剧情或支付。"
+                                    },
+                                )
+                                window.unresolved()
+                            raise LaunchError("TRIAL_LOCKED", "角色试用状态无法进入声之领域")
+                        trial_frame = f
+                    else:
+                        trial_frame = None
                 if window:
                     from visual_processing.games.menu_ocr import interruption
 
@@ -333,8 +395,68 @@ def traverse(
                 if ok:
                     emit("field", f, model=model, scene=scene)
                 if not (ok and ready):
+                    if tracker and not ok:
+                        time.sleep(1 / tracker.request.fps)
                     ready = ok
                     continue
+                if p.game == "wuthering" and scene == "CHEST" and action:
+                    stacked = action == "wu_reward_down"
+                    if (
+                        window
+                        and not window.attempted
+                        and seek_reviews < 2
+                        and (
+                            resume_stall
+                            or (stacked and scrolled)
+                            or (not stacked and (i == len(route) - 3 or movement.reversing(action)))
+                        )
+                    ):
+                        seek_reviews += 1
+                        trace.append(
+                            "stalled", node=node, recent=movement.actions, stacked_reward=stacked
+                        )
+                        trigger = "exhausted" if (resume_stall or i) >= 3 else "timeout"
+                        if not window.ask(
+                            f,
+                            trigger,
+                            scene=scene,
+                            expected=expected,
+                            pending=pending,
+                            targets={"recover": expected},
+                            level="L3 / no progress",
+                            trace=trace,
+                            attempts=resume_stall or i,
+                            detail=dict(
+                                stacked_reward=stacked,
+                                prior_actions=movement.actions,
+                                resumed=bool(resume_stall),
+                                scrolled=scrolled,
+                            ),
+                        ):
+                            window.unresolved()
+                            raise LaunchError("UNVERIFIED", "寻箱交接未获恢复")
+                        resume_stall = 0
+                        movement.clear()
+                        if ((window.gate.result or {}).get("command") or {}).get(
+                            "op"
+                        ) == "wu_reward_down":
+                            scrolled = True
+                        ready, previous_ns = False, None
+                        until = time.monotonic() + window.duration
+                        continue
+                    if stacked and scrolled:
+                        # No second scroll. After external movement re-read before acting.
+                        if (
+                            window
+                            and window.gate.delegation
+                            and window.gate.delegation.used
+                            and ((window.gate.result or {}).get("command") or {}).get("op")
+                            in ("field_left", "field_right", "field_walk")
+                        ):
+                            before, receipt = None, None
+                            break
+                        ready = False
+                        continue
                 if window:
                     if scene not in expected or not window.agrees(scene):
                         window.unresolved()
@@ -389,9 +511,12 @@ def traverse(
                 if guard:
                     guard()
                 receipt = trace.send(ctrl, cmd, scene)
+                if scene == "CHEST" and p.game == "wuthering" and receipt.state == "SENT":
+                    movement.sent(action, scene)
+                    scrolled |= action == "wu_reward_down"
                 before = f
                 if decide:
-                    time.sleep(0.65)
+                    time.sleep(tracker.settle(action) if tracker else 0.65)
                 break
     if decide:
         raise LaunchError("UNVERIFIED", "场景导航超过动作上限")

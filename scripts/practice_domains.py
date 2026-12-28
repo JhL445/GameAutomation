@@ -95,6 +95,10 @@ def run(
     tacet_field=None,
     seek_goal=None,
     domain=None,
+    track_tree=False,
+    track_souvenir=False,
+    tree_offscreen=False,
+    pullback=0,
 ):
     battle = HUMAN[key]
     game = battle.game
@@ -114,6 +118,29 @@ def run(
         status="review",
         restore_first=bool(game == "wuthering" and restore_first),
     )
+    if pullback:
+        if (
+            game != "genshin"
+            or steel_mode != "macro"
+            or not track_tree
+            or tree_offscreen
+            or tuple(domain or ()) not in (("weapon", "断钢", "IV"), ("artifact", "冬隙", "IV"))
+            or type(pullback) is not int
+            or not 1 <= pullback <= 5
+        ):
+            raise ValueError("invalid_pursuit_practice")
+        r["pullback"] = pullback
+    if tree_offscreen:
+        if not (
+            track_tree
+            and game == "genshin"
+            and steel_mode == "macro"
+            and rounds == 1
+            and domain
+            and tuple(domain) == ("artifact", "冬隙", "IV")
+        ):
+            raise ValueError("invalid_tree_offscreen")
+        r["tree_offscreen"] = True
     if game == "wuthering":
         r["tacet_mode"] = tacet_mode
         r["rounds"] = rounds
@@ -130,18 +157,27 @@ def run(
     if game == "genshin":
         if rounds not in (1, 2, 3) or steel_mode not in ("baseline", "macro"):
             raise ValueError("invalid_steel_practice")
-        r.update(steel_mode=steel_mode, rounds=rounds)
+        r.update(steel_mode=steel_mode, rounds=rounds, track_tree=track_tree)
         if domain:
             from apps.domain_practice import practice_domain
 
             r["practice_domain"] = domain
             _, r["stage"], _ = practice_domain(r)
         r.update(spent=0, payment_allowed=False)
-    cycles = game == "nte" and rounds > 1
+    if track_souvenir and (game != "nte" or rounds != 1 or nte_restore):
+        raise ValueError("invalid_souvenir_practice")
+    cycles = game == "nte" and (rounds > 1 or track_souvenir)
     if cycles:
-        if nte_restore or rounds not in (2, 3):
+        if nte_restore or (not track_souvenir and rounds not in (2, 3)):
             raise ValueError("invalid_gallery_rounds")
-        r.update(gallery_practice=True, rounds=rounds, clears=[], spent=0)
+        r.update(
+            gallery_practice=True,
+            rounds=rounds,
+            clears=[],
+            spent=0,
+            track_souvenir=track_souvenir,
+            payment_allowed=False,
+        )
     if nte_restore:
         if game != "nte":
             raise ValueError("invalid_restore_game")
@@ -193,6 +229,8 @@ def run(
             sup.advisor = live_advisor(game, claude=True, cancel=cancel)
         except Exception as exc:
             r["advisor_error"] = type(exc).__name__
+        if track_tree and sup.advisor is None:
+            raise ValueError("missing_genshin_advisor")
         if tacet_field:
             from apps.claude_transport import resident
 
@@ -205,6 +243,18 @@ def run(
             job = Practice(profile, window, folder, sup, r, check, save)
             job.stage("login")
             result = getattr(job, game)()
+            if track_tree and not (
+                game == "genshin"
+                and result == "CLEAR_EXIT"
+                and len(r["clears"]) == rounds
+                and all(c["reward_found"] for c in r["clears"])
+                and r.get("reward_found")
+                and not r.get("pending")
+                and r["spent"] == r["budget"] == 0
+            ):
+                raise RuntimeError("unverified_free_tree_search")
+            if tree_offscreen and not r.get("offscreen", {}).get("start_frame"):
+                raise RuntimeError("unverified_tree_setup")
             if seek_goal and not (
                 result == "CLEAR_EXIT"
                 and r["reward_found"]
@@ -286,6 +336,26 @@ def main():
         "--seek-goal",
         help="Check the named training goal's guide marker, approach reward and leave without F",
     )
+    parser.add_argument(
+        "--track-souvenir",
+        action="store_true",
+        help="Single gallery clear, leave at the souvenir prompt",
+    )
+    parser.add_argument(
+        "--track-tree", action="store_true", help="Approach the tree, never interact or pay"
+    )
+    parser.add_argument(
+        "--tree-offscreen",
+        action="store_true",
+        help="Only in winter IV practice, turn away before starting the normal search",
+    )
+    parser.add_argument(
+        "--pullback",
+        type=int,
+        choices=range(1, 6),
+        default=0,
+        help="Practice only. Up to N short retreats before handing the opener to LA",
+    )
     parser.add_argument("--steel-mode", choices=("baseline", "macro"), default="baseline")
     parser.add_argument(
         "--genshin-domain",
@@ -299,10 +369,24 @@ def main():
         parser.error("--seek-goal requires --tacet-field and a training goal")
     if args.tacet_field is not None and (args.games != ["wuthering"] or args.rounds != 1):
         parser.error("--tacet-field requires a single WuWa practice round")
+    if args.track_souvenir and (args.games != ["nte"] or args.rounds != 1 or args.nte_restore):
+        parser.error("--track-souvenir requires one NTE practice")
     if args.nte_restore and args.games != ["nte"]:
         parser.error("--nte-restore runs only NTE")
     if args.steel_mode == "macro" and args.games != ["genshin"]:
         parser.error("Steel macros require a dedicated Genshin run")
+    if args.pullback and (
+        not args.track_tree
+        or args.tree_offscreen
+        or args.genshin_domain not in (["weapon", "断钢", "IV"], ["artifact", "冬隙", "IV"])
+    ):
+        parser.error("--pullback requires --track-tree in a supported IV domain")
+    if args.tree_offscreen and (
+        args.rounds != 1 or not args.track_tree or args.genshin_domain != ["artifact", "冬隙", "IV"]
+    ):
+        parser.error("--tree-offscreen requires --track-tree and --genshin-domain artifact 冬隙 IV")
+    if args.track_tree and (args.games != ["genshin"] or args.steel_mode != "macro"):
+        parser.error("--track-tree requires zero-resin Genshin macro practice")
     if args.genshin_domain and (args.games != ["genshin"] or args.steel_mode != "macro"):
         parser.error("Named domains require Genshin solo macro practice")
     if args.rounds > 1 and (len(args.games) != 1 or args.nte_restore):
@@ -328,6 +412,10 @@ def main():
                 seek_goal=args.seek_goal,
                 steel_mode=args.steel_mode,
                 domain=args.genshin_domain,
+                track_tree=args.track_tree,
+                track_souvenir=args.track_souvenir,
+                tree_offscreen=args.tree_offscreen,
+                pullback=args.pullback,
             )
             if r["client"] != "NOT_RUNNING":
                 break

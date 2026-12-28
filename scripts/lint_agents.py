@@ -135,7 +135,32 @@ if __name__ == "__main__":
     # Windows pipes can default to a code page that cannot encode Chinese.
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
+    from apps.screening_feedback import pending
+    from apps.incidents import lines
+
     problems = lint()
+    from apps.learning import CODES, pending as discoveries
+
+    for row in discoveries():
+        bucket = (
+            "Ext Agent 发起复查"
+            if row.get("plan", {}).get("state") == "after_primary"
+            else ("设计复盘" if row.get("review") and row["owner"] == "design" else "学习留样")
+        )
+        print(
+            bucket,
+            row["game"],
+            row["node"],
+            row["key"],
+            CODES[row["signal"]][1],
+            row["subject"],
+            row["decision"],
+            row.get("reason", ""),
+            "帧",
+            row["first"]["frame_id"],
+        )
+    for row in pending():
+        print("装备复盘", row["game"], *lines({"incidents": [row]}))
     for game in GAMES:
         try:
             info = preflight(game)

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from apps.growth import read
 
 from .build import SUNBRINGER
-from .monitor import check_entries, game_day
+from .monitor import check_entries, final_meter_review, game_day
 from .resume import require
 from .strategy import Selection
 from .submachines import LocalAgent, Proposal
@@ -114,7 +114,7 @@ def retained(ledger, runs, monitor, base, profile, window, budget):
         and old.get("mode") == "production"
         and old.get("retained")
         and old.get("closed") is False
-        and old.get("disposition") == "hold"
+        and (old.get("disposition") == "hold" or final_meter_review(old))
         and old.get("active") == "disc"
         and old.get("daily_verified")
         and old.get("pending")

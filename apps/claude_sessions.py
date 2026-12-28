@@ -1,5 +1,6 @@
 """Local routing for the original Claude thread and five independent Channels sessions."""
 
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from hashlib import sha256
 from uuid import UUID, uuid4
@@ -17,6 +18,21 @@ TITLES = {
 }
 ALIASES = {**{k: k for k in TITLES}, "wuwa": "wuthering", "hsr": "starrail"}
 SCHEMA = "claude-channels/by-game/v1"
+
+
+@contextmanager
+def profile_lock(game=None):
+    """A dispatch pins only its route. Registry writers exclude all dispatches."""
+    from ext_intf.windows import launch_lock
+
+    if game is not None and game not in TITLES:
+        raise ValueError("unknown channel")
+    with ExitStack() as stack:
+        if game is None:
+            stack.enter_context(launch_lock("claude.channel.profiles"))
+        for key in TITLES if game is None else (game,):
+            stack.enter_context(launch_lock("claude.channel.profiles." + key))
+        yield
 
 
 def routes(shared):

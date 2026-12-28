@@ -57,6 +57,7 @@ class Daily:
         self.login_retry = self.login_offer = None
         self.login_prompt = None
         self.shortcut_at = None
+        self.cafe_clicks = self.cafe_at = 0
 
     def resolve_shortcut(self, o):
         """Bind a world F to the last acknowledged free blind-box shortcut only."""
@@ -118,6 +119,10 @@ class Daily:
             if self.login_retry and self.login_retry.action == o.scene:
                 if (self.login_prompt, prompt) != ("点击登录", "点击进入游戏"):
                     return None
+        if o.scene == self.agent.last == "CAFE_DIALOG" and o.facts.get("cafe_continue") is True:
+            if 0 < self.cafe_clicks < 3 and o.frame.captured_ns - self.cafe_at >= 900_000_000:
+                return self.cafe_offer
+            return None
         if o.facts.get("counter_ready") is False:
             return None
         if self.world_return(o.scene):
@@ -157,6 +162,9 @@ class Daily:
         )
 
     def sent(self, o, action, at):
+        if o.scene == "CAFE_DIALOG" and action.intent == "next_dialog":
+            self.cafe_clicks += 1
+            self.cafe_offer, self.cafe_at = action, at
         self.shortcut_at = at if o.scene == "DAILY_200" and action.intent == "go_lottery" else None
         if o.scene in {"ENTRY", "READY"}:
             if self.same_prompt(o):
@@ -268,6 +276,8 @@ class Patrol:
         self.unreadable = []
         self.mark_waits = []
         self.card_closed = False
+        self.rules = None
+        self.audit = []
 
     def wait_mark(self, old, new):
         # A delayed highlight is not a second opportunity to submit the mark.
@@ -298,7 +308,7 @@ class Patrol:
         ):
             return None
         d = Disc(**new.facts["disc"])
-        if d.mark != "new" or d.lines != 4:
+        if d.mark != "new" or d.lines not in (3, 4):
             return None
         if (self.verified and not same_detail(self.verified[0], d)) or (
             self.unreadable and not same_detail(self.unreadable[0][0], d)
@@ -308,6 +318,19 @@ class Patrol:
             self.unreadable.append((d, new.frame.frame_id))
         if len(self.unreadable) >= 3:
             self.needs_review = True
+            self.audit.append(
+                dict(
+                    batch=self.runs,
+                    index=self.index + 1,
+                    series=d.series,
+                    lines=d.lines,
+                    fields={},
+                    frame=new.frame.frame_id,
+                    decision="review",
+                    reason="unreadable",
+                    mark_after=None,
+                )
+            )
             return Proposal("back_to_rewards", "escape")
         return None
 
@@ -431,7 +454,8 @@ class Patrol:
             if d.mark != "new":
                 raise ValueError("pre-existing mark")
             attrs = f.get("attributes", {})
-            if d.lines == 4:
+            rule = (self.rules or {}).get(d.series)
+            if d.lines == 4 or (attrs and isinstance(rule, dict) and rule.get("hold_if")):
                 if not attrs:
                     return None
                 if self.verified is None:
@@ -442,7 +466,32 @@ class Patrol:
                     raise ValueError("conflicting disc details")
                 if o.frame.frame_id < number + 2:
                     return None
-            choice = evaluate(SUNBRINGER, d, **attrs)
+            choice = evaluate(SUNBRINGER, d, rules=self.rules, **attrs)
+            intentional = rule == "review" or (
+                isinstance(rule, dict)
+                and (
+                    (d.lines == 3 and rule["three"] == "review")
+                    or (rule.get("hold_if") and set(rule["hold_if"]) <= set(attrs.get("subs", [])))
+                )
+            )
+            why = (
+                ("policy_hold" if intentional else "unreadable")
+                if choice == "review"
+                else "criteria"
+            )
+            self.audit.append(
+                dict(
+                    batch=self.runs,
+                    index=self.index + 1,
+                    series=d.series,
+                    lines=d.lines,
+                    fields=attrs,
+                    frame=o.frame.frame_id,
+                    decision=choice,
+                    reason=why,
+                    mark_after=None,
+                )
+            )
             if choice == "review":
                 self.needs_review = True
                 return Proposal("back_to_rewards", "escape")
@@ -469,6 +518,15 @@ class Patrol:
             self.mark = intent
             self.mark_waits.clear()
         elif intent == "back_to_rewards":
+            if self.audit and self.mark:
+                latest = self.audit[-1]
+                if (
+                    latest["batch"] == self.runs
+                    and latest["index"] == self.index + 1
+                    and latest["decision"] == self.mark
+                    and latest.get("mark_after") is None
+                ):
+                    latest.update(mark_after=self.mark, receipt_frame=o.frame.frame_id)
             self.history.append(self.mark or "review")
             self.item = self.mark = self.verified = None
             self.index += 1

@@ -19,6 +19,22 @@ class QueueTest(TestCase):
         self.adapter.execute.return_value = ("done", "ok")
         self.adapter.released.return_value = True
 
+    def test_selected_games_only_then_one_round_finish(self):
+        games = ("nte", "wuthering", "genshin")
+        log = []
+        self.adapter.execute.side_effect = lambda game, update: log.append(game) or ("done", "ok")
+        with TemporaryDirectory() as folder:
+            rows = run_queue(
+                self.adapter,
+                self.stop,
+                Mock(),
+                games=games,
+                folder=Path(folder),
+                on_finish=lambda batch, rows: log.append(tuple(rows)),
+            )
+        self.assertEqual(log, [*games, games])
+        self.assertEqual(tuple(rows), games)
+
     def test_rail_recording_and_strategy_are_independent(self):
         from scripts import daily_sweep as worker
 

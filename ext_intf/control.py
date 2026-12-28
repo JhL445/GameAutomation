@@ -87,6 +87,7 @@ FIELD_KEYS = (
     *FIELD_COMBAT,
     *GENSHIN_KEYS,
     "nte_guide",
+    "nte_lock",
     "field_left",
     "field_right",
     "field_guide",
@@ -98,6 +99,7 @@ FIELD_KEYS = (
     "field_fine_right",
 )
 _ZZZ_KEYS = (
+    "zzz_benefits",
     "f1",
     "f2",
     "f3",
@@ -154,6 +156,7 @@ class Command:
                 "guide_up",
                 "wu_events_down",
                 "wu_bag_tabs_down",
+                "wu_reward_down",
                 *_ZZZ_KEYS,
                 *FIELD_KEYS,
             )
@@ -298,7 +301,7 @@ class InputController:
             if (
                 self._profile.game not in FIELD_GAMES
                 or self._profile.game != frame.window.game
-                or (command.operation == "nte_guide" and self._profile.game != "nte")
+                or (command.operation in ("nte_guide", "nte_lock") and self._profile.game != "nte")
                 or (command.operation in GENSHIN_KEYS and self._profile.game != "genshin")
                 or (
                     self._profile.game == "wuthering"
@@ -319,14 +322,16 @@ class InputController:
             ):
                 raise LaunchError("ACTION_DENIED", "仅限绝区零全屏快捷键。")
             return self._send(frame, command.operation, 0, 0)
-        if command.operation in ("wu_events_down", "wu_bag_tabs_down"):
+        if command.operation in ("wu_events_down", "wu_bag_tabs_down", "wu_reward_down"):
             if (
                 self._profile.game != "wuthering"
                 or frame.window.game != "wuthering"
                 or frame.window.window_mode != "fullscreen_like"
                 or not model_view(frame)
             ):
-                raise LaunchError("ACTION_DENIED", "仅支持鸣潮全屏活动或背包分类滚动。")
+                raise LaunchError("ACTION_DENIED", "仅支持鸣潮全屏滚动。")
+            if command.operation == "wu_reward_down":
+                return self._send(frame, command.operation, 0, 0)
             x = 76 if command.operation == "wu_bag_tabs_down" else 260
             return self._send(frame, command.operation, *client_point(frame, x, 678))
         if command.operation in ("guide_down", "guide_up"):
@@ -640,7 +645,12 @@ class InputController:
                             or (
                                 game == "wuthering"
                                 and action
-                                in ("wu_entry_focus", "wu_events_down", "wu_bag_tabs_down")
+                                in (
+                                    "wu_entry_focus",
+                                    "wu_events_down",
+                                    "wu_bag_tabs_down",
+                                    "wu_reward_down",
+                                )
                             )
                         )
                     )

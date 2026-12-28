@@ -35,7 +35,7 @@ class Gallery(Routine):
         from .city import advance, check_party, locate_gallery
         from visual_processing.games.nte_city import gallery_vi
 
-        _s, d = self.port.s, self.port.s.state
+        d = self.port.s.state
         i = len(d["ledger"])
         require(
             not d.get("pending")
@@ -130,7 +130,7 @@ class Gallery(Routine):
             elif d.get("resumed_from") and not d.get("pending") and not d.get("spent"):
                 # The old balance may have regenerated during a review. Close
                 # an uncommitted selector and recount before planning any use.
-                if s.observe(10, expected=("GALLERY", "RESERVE")) == "RESERVE":
+                if s.observe(10, expected=("GALLERY", "RESERVE", "VIAL")) in ("RESERVE", "VIAL"):
                     self.port.go("cancel_supply", (324, 461), "GALLERY")
             else:
                 s.observe(8, expected=("GALLERY",))

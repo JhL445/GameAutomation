@@ -18,12 +18,7 @@ def live_routes():
 
     stage = calibrated["wuthering", "DOMAIN"][0]
     routes = {stage: STAGES[stage][1]}
-    if (
-        HUMAN["tacet"].version == VERSION
-        and HUMAN["tacet"].stage == FARM
-        and demonstrated(HUMAN["tacet"])
-        and available("wuthering")
-    ):
+    if HUMAN["tacet"].stage == FARM and demonstrated(HUMAN["tacet"]) and available("wuthering"):
         routes[FARM] = STAGES[FARM][1]
     return routes
 

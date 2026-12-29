@@ -481,13 +481,14 @@ def lit_party_burst(image, slot):
     return bool(lit.mean() > 0.44 and 0.12 < white.mean() < 0.48 and lit[ring].mean() > 0.48)
 
 
-def support_ready(im):
-    """Slot two only. Require an illuminated Geo burst and a damaged opener."""
+def support_ready(im, lead=1):
+    """Require an illuminated Geo burst and a damaged opener in its live slot."""
     import numpy as np
 
     b, g, r = np.moveaxis(im[920:1015, 1810:1900, :3].astype(np.int16), 2, 0)
     return bool(
-        ((r >= 215) & (g > 133) & (r - b > 108)).mean() > 0.26 and 20 <= bench_percent(im, 1) < 68
+        ((r >= 215) & (g > 133) & (r - b > 108)).mean() > 0.26
+        and 20 <= bench_percent(im, lead) < 68
     )
 
 

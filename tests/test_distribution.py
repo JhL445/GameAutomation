@@ -18,7 +18,8 @@ class DistributionTests(TestCase):
         original = template.read_bytes()
         with TemporaryDirectory() as tmp, patch.object(launch, "PROFILES", Path(tmp) / "empty"):
             self.assertEqual(
-                launch.profile_ids(), ["genshin", "nte", "starrail", "wuthering", "zzz"]
+                launch.profile_ids(),
+                ["genshin", "nte", "silverpalace", "starrail", "wuthering", "zzz"],
             )
             for key in launch.profile_ids():
                 self.assertEqual(launch.load_profile(key).game, key)
@@ -79,3 +80,25 @@ class DistributionTests(TestCase):
                 ("daily.DONE", "event", "L3", 2),
             ],
         )
+
+
+class OptionalTextModelTests(TestCase):
+    @patch("visual_processing.l3_ocr.recognizer", return_value=None)
+    def test_missing_ocr_never_confirms_a_balance_tab_or_reward(self, _):
+        import numpy as np
+
+        from apps.silverpalace.practice import label
+        from apps.zzz.closing import training_header
+        from visual_processing.games.genshin_training import _ratio
+        from visual_processing.games.silverpalace_hud import _read
+        from visual_processing.games.zzz_energy import daily_ratio
+
+        image = np.zeros((1080, 1920, 4), dtype=np.uint8)
+        image[153:205, 1120:1220, :3] = (0, 200, 255)
+        self.assertFalse(training_header(image))
+        self.assertIsNone(daily_ratio(image))
+        box = (0, 0, 32, 32)
+        self.assertIsNone(_ratio(image, box))
+        self.assertEqual(label(image, box), "")
+        crop = image[:32, :32, :3]
+        self.assertEqual(_read(crop.shape, crop.tobytes()), "")

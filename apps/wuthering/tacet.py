@@ -1,13 +1,11 @@
 """Execution policy for the demonstrated tacet team. No stamina or UI operations."""
 
 from dataclasses import replace
-from itertools import groupby
 
 from apps.combo_library import HUMAN
 from visual_processing.games.wuthering_targets import enemy_bar
-from apps.target_tracking import same_direction
+from apps.target_tracking import lock_reason as reacquire, same_direction  # noqa: F401 - re-exported for practice
 from .aim import agrees as agrees, approach, bearing as bearing
-from apps.target_tracking import lock_reason as reacquire  # noqa: F401 - public lock policy
 
 DEFAULT_MODE = "hybrid"
 MODES = ("cadence", "track", "relay", "adaptive", "chase", "lock", "hybrid", "macro")
@@ -89,45 +87,10 @@ def cadence(combo, *, flurry=False, adaptive=False, macro=False):
     """Reconstruct holds in the legacy doubled-heavy encoding, for this team only."""
     if combo.id != "wuthering.tacet.l1" or combo.battle != HUMAN["tacet"]:
         raise ValueError("unsupported tacet rotation")
-    adaptive = adaptive or macro
-    steps = []
-    for (_, slot, op), group in groupby(combo.steps, key=lambda row: row[:3]):
-        rows = list(group)
-        if op == "field_heavy" and len(rows) == 2 and slot in (1, 3):
-            # Across three demonstrations slot 1 held ~2s and slot 3 ~4.9s.
-            steps.append(("FIGHT", slot, "wu_sustain" if slot == 3 else "wu_charge", 0.14))
-        elif op == "field_heavy" and len(rows) == 1 and slot == 1:
-            # Brief finish tap in the recording, not another long hold.
-            steps.append(("FIGHT", slot, "field_attack", 0.16))
-        else:
-            steps.extend(rows)
-    if flurry or adaptive:
-        grouped = []
-        for (_, slot, op), group in groupby(steps, key=lambda row: row[:3]):
-            rows = list(group)
-            if op == "field_attack":
-                # Reobserve between four-tap gestures. In the short rotation
-                # keep one gesture at each transition and recheck skills.
-                count = 1 if adaptive else min(3, (len(rows) + 1) // 2)
-                if adaptive and slot == 2 and grouped and grouped[-1][2] == "field_burst":
-                    # Demonstration frames 193-194: R flows directly into slot 1.
-                    continue
-                gesture = "wu_flurry"
-                if macro:
-                    # L1 66..234. The original fit clipped every run at three taps.
-                    # Keep the four-tap relay around slot 3's transformation.
-                    prev = grouped[-1][2] if grouped else None
-                    if slot == 1:
-                        gesture = "wu_pair" if prev is None else "wu_series"
-                    elif slot == 3 and prev in ("field_3", "field_skill"):
-                        gesture = "wu_pair" if prev == "field_3" else "wu_link"
-                grouped.extend([("FIGHT", slot, gesture, 0.16)] * count)
-            else:
-                grouped.extend(rows)
-        steps = grouped
-        if adaptive and steps[-1][2] == "wu_charge" and steps[1][2] == "wu_charge":
-            steps.pop()  # The recording ends partway into the next opener.
-    return replace(combo, steps=tuple(steps))
+    from .characters import resonator_party
+
+    style = "macro" if macro else "adaptive" if adaptive else "flurry" if flurry else "cadence"
+    return replace(combo, steps=resonator_party(combo, combo.battle, style=style).combo.steps)
 
 
 def skill_cue(im, slot):

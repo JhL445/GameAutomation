@@ -8,8 +8,8 @@
         <mxCell id="tag-2" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=33;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="绝区零   /   01   免费日常">
           <mxGeometry x="44" y="12" width="504" height="42" as="geometry" />
         </mxCell>
-        <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="进入大世界后按 O 检查免费签到，再查邮箱。返回手册按活跃选任务，每项完成后重读。">
-          <mxGeometry x="44" y="69" width="815" height="29" as="geometry" />
+        <mxCell id="tag-3" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=20;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="按 O 查签到，再查邮箱。NEW 只辅助定位页签，按活跃和档位核实进度。">
+          <mxGeometry x="44" y="69" width="687" height="29" as="geometry" />
         </mxCell>
         <mxCell id="tag-4" vertex="1" parent="1" style="rounded=1;arcSize=12;fillColor=#E3F1FC;strokeColor=#22587B;strokeWidth=1.8;fontFamily=Microsoft YaHei UI;" value="">
           <mxGeometry x="783" y="32" width="24" height="21" as="geometry" />

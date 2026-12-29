@@ -56,6 +56,7 @@ class FieldEntry:
             self.trace.record(frame)
             self.trace.append(
                 "entry",
+                frame_id=frame.frame_id,
                 node=self.review.node,
                 scene=scene,
                 count=self.run.count,

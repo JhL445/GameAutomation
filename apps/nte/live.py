@@ -246,7 +246,7 @@ class Live:
             from .session import TRACES
 
             s = self.s
-            if s.state.get("package") == "1.6.8" and tuple(s.state.get("stage") or ()) == STAGE:
+            if tuple(s.state.get("stage") or ()) == STAGE:
                 images = [f.pixels for f in s.pair]
                 require(
                     len(images) == 2 and all(s.vision.read(im) == "DOOR" for im in images),

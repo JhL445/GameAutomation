@@ -349,7 +349,7 @@ def draw(map_type, game):
     if n:
         group(
             "纪念品",
-            "战斗中双帧见屏外骷髅才重锁。通关后双帧确认纪念品才拾取，练习只定位不领取。",
+            "按角色切换连招。前进后双帧确认纪念品翻向才短退，练习只定位不领取。",
             [
                 "combat.FIGHT seek.VICTORY seek.LOOT pay.PAY",
                 "- - seek.FREE_EXIT world.WORLD@practice",
@@ -422,7 +422,7 @@ def draw(map_type, game):
         )
         group(
             "古树与结算",
-            "古树旁复检队伍。核账与本批筛选后，低血先退出回血，再回秘境。",
+            "近树按树轴纠偏，核账后逐件检查本批五星圣遗物。低血先退出恢复。",
             [
                 "combat.FIGHT combat.CLEAR seek.SEEK seek.TREE",
                 "- drops.ARTIFACT pay.LOOT pay.RESIN",

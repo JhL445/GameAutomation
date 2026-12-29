@@ -99,9 +99,12 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
     until = time.monotonic() + timeout
     update_gate = None
     if game == "wuthering" and entry:
+        from apps.wuthering.supervision import GIFT_REVIEW_SECONDS
         from apps.wuthering.update import UpdateGate
 
         update_gate = UpdateGate(entry)
+        if entry.pending:
+            until = min(until, time.monotonic() + GIFT_REVIEW_SECONDS)
     with (
         FrameCapture(profile, reference_1080=True, shared=entry is not None, fps=4) as cam,
         InputController(profile, allow_elevation=True) as ctrl,
@@ -181,7 +184,10 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                 raise LaunchError("UNSAFE_WINDOW", "窗口、焦点或显示器发生变化")
             if receipt:
                 validate_after(receipt, before, frame)
-                if frame.captured_ns - receipt.completed_ns < 750_000_000:
+                # A2.gift can start looking earlier. Two fresh matching frames
+                # are still mandatory, and this never shortens login loading.
+                settle = 250_000_000 if update_gate and entry.pending else 750_000_000
+                if frame.captured_ns - receipt.completed_ns < settle:
                     continue
             if update_gate and entry.sent == {"wuthering"} and w.is_foreground:
                 from apps.wuthering.update import SERVER, confirm_maintenance, maintenance_window
@@ -403,7 +409,10 @@ def travel(profile, owner, identify, route, check, *, timeout=120, toggled=None,
                 toggled()
             if entry:
                 entry.sent_once(name)
-                until = time.monotonic() + (24 if not entry.startup else timeout)
+                delay = timeout if entry.startup else 24
+                if update_gate and entry.pending:
+                    delay = GIFT_REVIEW_SECONDS
+                until = time.monotonic() + delay
             seen.add(name)
             previous = None
             before = frame
@@ -431,7 +440,7 @@ def login(port, check):
     def identify(source):
         im = source.pixels
         if game == "wuthering":
-            label = asyncio.run(login_prompt(source, port.steps, vp))
+            label = asyncio.run(login_prompt(source, port.steps, vp, pending=entry.pending))
             if label:
                 return label
             if check_practice and not entry.pending and unclaimed(port.model, im):
@@ -490,6 +499,10 @@ def login(port, check):
         from apps.wuthering.tacet import unclaimed
         from apps.wuthering.tacet_daily import unfinished_practice, leave_practice
 
+        if getattr(port, "resume_gift", False) is True:
+            port.resume_gift = False
+            entry.sent.update(("wuthering", "monthly_card"))
+            entry.arm("A2.gift")
         check_practice = (
             supervisor.owned
             and getattr(port, "practice", False) is not True

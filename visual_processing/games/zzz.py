@@ -133,6 +133,7 @@ class Vision:
         gray = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
         scores = {}
         key_score = None
+        daily_header = None
         for label, regions in CUES.items():
             score = 1.0
             for j, box in enumerate(regions):
@@ -145,6 +146,15 @@ class Vision:
                     ),
                     default=0.0,
                 )
+                if self.keycaps and box == DAILY and 0.45 <= value < 0.77:
+                    # Substitute the tab header only. Neither the red tier
+                    # notifier nor checkmarks, task text or totals are masked.
+                    if daily_header is None:
+                        from ..navigation_badges import support
+
+                        hit = support("zzz", "DAILY", pixels)
+                        daily_header = hit.filtered if hit else 0.0
+                    value = max(value, daily_header)
                 if self.keycaps and box == HUD and value < 0.77:
                     # Check all three keycap interiors. After area downsampling
                     # their top/bottom edge pixels can pick up moving scenery.

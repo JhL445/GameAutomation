@@ -25,7 +25,7 @@ def operations(game):
             else {"field_echo"}
         )
         if game != "nte":
-            omit.add("nte_guide")
+            omit.update(("nte_guide", "nte_step"))
         if game != "genshin":
             omit.update(GENSHIN_KEYS)
         keys += tuple(key for key in FIELD_KEYS if key not in omit)

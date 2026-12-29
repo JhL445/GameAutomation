@@ -7,8 +7,8 @@ from apps.combo_library import (
     STEEL_TEAM,
     Battle,
     Unavailable,
+    bind_combat,
     formation_combo,
-    party_rotation,
     select,
 )
 from apps.human_rotation import Feedback
@@ -174,9 +174,8 @@ class Rotation:
         self.combo = None
         self.index = self.retries = 0
         self.preparations = 0
-        self.extra_kicks = 0
-        self.support_at = None
-        self.burst_at = {}
+        self.party = self.source = None
+        self._members = {}
         self.checked = False
         self.policy = self.pending = self.roster = None
         self.steps = ()
@@ -192,16 +191,23 @@ class Rotation:
         battle = Battle("genshin", self.version, *self.domain, roster, 1) if self.domain else None
         # In supervised daily runs the advisor may have handled the entire
         # entrance. Absence of a local difficulty read must not disable swaps.
-        fitted = (
-            party_rotation(battle)
-            if self.macro
-            else formation_combo("genshin", self.version, roster)
-        )
-        if fitted:
-            self.policy = Feedback(fitted)
-            self.combo = fitted.id
-            self.steps = tuple(row[1:] for row in fitted.steps)
-            self.index = 0
+        # A reordered squad requires two independent, agreeing HUD samples.
+        # A plan, a single OCR result or a replay placeholder cannot verify it.
+        reference = roster
+        if (
+            roster != STEEL_TEAM
+            and set(roster) == set(STEEL_TEAM)
+            and getattr(pair[0], "session_id", None)
+            and pair[0].session_id == pair[1].session_id
+            and pair[0].frame_id < pair[1].frame_id
+            and 0 < pair[1].captured_ns - pair[0].captured_ns <= 1_500_000_000
+        ):
+            reference = STEEL_TEAM
+        self.source = formation_combo("genshin", self.version, reference)
+        if self.source:
+            live = battle or Battle("genshin", self.version, "", "", roster, 1)
+            live = replace(live, opener=roster.index(STEEL_TEAM[0]) + 1)
+            self._bind(live, self.macro)
             return
         if self.macro or not battle:
             return
@@ -218,6 +224,31 @@ class Rotation:
         self.steps = tuple(row[1:] for row in combo.steps)
         self.index = 0
 
+    def _bind(self, battle, macro):
+        self.party = bind_combat(
+            self.source, battle, style="macro" if macro else "raw", as_party=self.macro
+        )
+        self.policy = Feedback(self.party.combo)
+        self.combo = self.party.combo.id
+        self.steps = tuple(row[1:] for row in self.party.combo.steps)
+        self.index = 0
+
+    def _actor(self, slot):
+        if self.party:
+            return self.party.members[slot - 1]
+        # Isolated feedback replays can start directly on a single segment.
+        from .characters import CHARACTERS
+
+        name = self.policy.combo.battle.slots[slot - 1]
+        if name in CHARACTERS and slot not in self._members:
+            self._members[slot] = CHARACTERS[name](name, slot=slot)
+        return self._members.get(slot)
+
+    @property
+    def extra_kicks(self):
+        members = self.party.members if self.party else self._members.values()
+        return sum(getattr(member, "kicks", 0) for member in members)
+
     def prepare(self, model, pair):
         """Only at the verified START prompt. Keep pre-fight taps out of the rotation."""
         if self.policy and self.preparations < 2:
@@ -231,18 +262,19 @@ class Rotation:
         """Run only before the opener, after identifying the demonstrated roster."""
         if self.practice or not self.policy or self.policy.last is not None or self.pending:
             raise Review("bad_segment_start")
-        from .steel import cadence
-
-        fitted = cadence(self.policy.combo)
-        self.policy = Feedback(fitted)
-        self.steps = tuple(row[1:] for row in fitted.steps)
+        self._bind(self.policy.combo.battle, True)
 
     def propose(self, model, pair):
         """The practice loop and the formal executor consume the same paired HUD."""
         a, b = [model.slot(f.pixels) for f in pair]
         if not self.policy:
             return self.next(b)
-        self.pending = self.policy.propose(b if a == b else None, pair[-1].captured_ns)
+        active = b if a == b else None
+        if self.party and getattr(pair[-1], "session_id", None):
+            from .characters import estimate_health
+
+            self.party.observe(pair[-1], active, estimate_health(pair, active))
+        self.pending = self.policy.propose(active, pair[-1].captured_ns)
         if self.pending is None:
             return None, None
         if (
@@ -267,67 +299,25 @@ class Rotation:
                         )
                     break
         if (
-            self.macro
-            and a == b == 2
+            active in (1, 2, 3, 4)
             and self.pending.reason == "combo"
-            and self.pending.operation == "field_4"
-            and self.policy.combo.battle.slots == STEEL_TEAM
+            and self.pending.operation in ("field_1", "field_2", "field_3", "field_4")
+            and self.pending.operation != f"field_{active}"
         ):
-            self.finish_support(pair)
-        if (
-            not self.practice
-            and a == b
-            and self.policy.combo.battle.slots == STEEL_TEAM
-            and self.pending.reason == "combo"
-            and self.pending.operation in ("field_1", "field_3", "field_4")
-            and a in (2, 3, 4)
-            and self.steps[self.pending.index][0] == a
-            and self.pending.operation != f"field_{a}"
-        ):
-            self.before_swap(pair, a)
+            actor = self._actor(active)
+            if actor:
+                self.pending = actor.before_swap(
+                    self.pending,
+                    pair,
+                    daily=not self.practice,
+                    macro=self.macro,
+                    single_taps=self.single_taps,
+                    lead=self.party.combo.battle.opener if self.party else 1,
+                )
         if self.single_taps and self.pending.operation in PULSED["genshin"]:
             # Preserve the cursor, swap feedback and original evidence.
             self.pending = replace(self.pending, operation="field_attack", delay=0.15)
         return self.pending.operation, self.pending.delay
-
-    def before_swap(self, pair, slot):
-        from visual_processing.games.genshin_domain import health_ink, lit_party_burst
-
-        if slot in self.burst_at and pair[-1].captured_ns - self.burst_at[slot] < 12_000_000_000:
-            return
-        if all(
-            lit_party_burst(f.pixels, slot) and (health_ink(f.pixels) or 0) >= 0.56 for f in pair
-        ):
-            # Feedback deliberately keeps the swap at the cursor until a fresh pair
-            # confirms the HUD again. A burst is never proof of a successful swap.
-            self.pending = replace(
-                self.pending, operation="field_burst", delay=0.32, reason="ready_burst"
-            )
-
-    def finish_support(self, pair):
-        # Input receipts are not hit confirmations. Never advance past the
-        # switch on a supplemental attack. Slot feedback is checked again.
-        from visual_processing.games.genshin_domain import health_ink, sampler_open, support_ready
-
-        if not all((health_ink(f.pixels) or 0) >= 0.56 for f in pair):
-            return
-        now = pair[-1].captured_ns
-        if self.support_at is not None and 0 <= now - self.support_at < 4_000_000_000:
-            return
-        if (
-            not self.single_taps
-            and self.extra_kicks < 2
-            and all(sampler_open(f.pixels) for f in pair)
-        ):
-            self.pending = replace(
-                self.pending, operation="gi_triple", delay=0.14, reason="finish_kicks"
-            )
-        elif (self.support_at is None or now - self.support_at > 15_000_000_000) and all(
-            support_ready(f.pixels) for f in pair
-        ):
-            self.pending = replace(
-                self.pending, operation="field_burst", delay=0.25, reason="support_heal"
-            )
 
     def continue_contact(self, scene, model, pair, trace):
         """Only bridge a briefly occluded tally inside a known ongoing fight."""
@@ -422,14 +412,10 @@ class Rotation:
                 else self.pending
             )
             self.policy.sent(sent, completed_ns)
-            if sent.reason == "ready_burst":
-                self.burst_at[self.steps[sent.index][0]] = completed_ns
-            if sent.reason == "finish_kicks":
-                self.extra_kicks += 1
-            elif sent.reason == "support_heal":
-                self.support_at = completed_ns
-            elif sent.operation == "field_4":
-                self.extra_kicks = 0
+            if sent.reason in ("combo", "rejoin", "ready_burst", "finish_kicks", "support_heal"):
+                actor = self._actor(self.policy.combo.steps[sent.index][1])
+                if actor:
+                    actor.sent(sent, completed_ns)
             self.index, self.pending = self.policy.cursor, None
 
     def next(self, slot):

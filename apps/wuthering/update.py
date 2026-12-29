@@ -84,6 +84,72 @@ def patch_child(manager, report, day):
             return proc
 
 
+def gift_rejoin(report, day, pid, hwnd):
+    """Reconstruct only the sent monthly-card edge, never the claim itself."""
+    from dataset_paths import DATASET
+    from visual_processing.demonstration import events
+    import re
+
+    try:
+        reply = report["external_reviews"][-1]
+        if not (
+            report["day"] == day
+            and report["game"] == "wuthering"
+            and report["mode"] == "production"
+            and report["node"] == "login"
+            and report["pending"] is None
+            and report["spent"] == 0
+            and not report["events"]
+            and report["disposition"] == "hold"
+            and report["stop"] == "ROUTE_TIMEOUT"
+            and reply["phase"] == "A2.gift"
+            and reply["choice"] == "hold"
+            and reply["pending"] is True
+            and reply["scene"] == "MONTHLY_RECEIVED"
+            and re.fullmatch("[a-f0-9]{32}", report["run_id"])
+        ):
+            return False
+        folder = DATASET / "wuthering" / "daily" / report["run_id"]
+        sent = events(folder / "002-entry")
+        check = events(folder / "003-entry")
+        cmd, rc = sent[-2:]
+        frames = [r["frame"] for r in sent + check if r["event"] == "frame"]
+        return bool(
+            pid
+            and hwnd
+            and cmd["event"] == "decision"
+            and cmd["intent"] == "monthly_card"
+            and rc["event"] == "receipt"
+            and rc["state"] == "SENT"
+            and rc["action"] == "reviewed_click"
+            and rc["frame_id"] == cmd["command"]["frame_id"]
+            and rc["session_id"] == cmd["command"]["session_id"] == reply["session_id"]
+            and all(
+                (f["pid"], f["hwnd"], f["session_id"]) == (pid, hwnd, reply["session_id"])
+                for f in frames
+            )
+            and any(
+                f["frame_id"] == reply["frame_id"] and f["captured_ns"] > rc["completed_ns"]
+                for f in frames
+            )
+            and any(r.get("result") == reply for r in check if r["event"] == "external_review")
+            and all(
+                r["event"]
+                in {
+                    "begin",
+                    "frame",
+                    "entry",
+                    "delegation",
+                    "external_review",
+                    "login_capture_wait",
+                }
+                for r in check
+            )
+        )
+    except (OSError, ValueError, IndexError, KeyError, TypeError):
+        return False
+
+
 def world_rejoin(report, day, pid, hwnd):
     from dataset_paths import DATASET
     from visual_processing.demonstration import events

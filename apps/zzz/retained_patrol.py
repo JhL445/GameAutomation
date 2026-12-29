@@ -135,8 +135,16 @@ def retained(ledger, runs, monitor, base, profile, window, budget):
         and c["cost"] == SUNBRINGER.cost
         and c["target"] == monitor.view()["snapshot"]["target"] == SUNBRINGER.target
         and c["rules"] == "perfect-v1"
-        and c["source"] == "external"
-        and old["plan"] == asdict(Selection(SUNBRINGER, "external"))
+        and c["source"] in {"external", "history"}
+        and old["plan"] == asdict(Selection(SUNBRINGER, c["source"]))
+        and (
+            "daily" in old["runs"]
+            or (
+                old.get("meter_verified", {}).get("power") == c["before"]
+                and old.get("resume_meter")
+                and old.get("meter_return")
+            )
+        )
         and c["planned"] == min(c["before"], budget) // c["cost"]
         and c["planned"] > 0
         and re.fullmatch("[0-9a-f]{32}", old["run_id"])
@@ -172,10 +180,17 @@ def retained(ledger, runs, monitor, base, profile, window, budget):
         )
     }
     data.update(
+        {
+            k: old[k]
+            for k in ("extras", "login_gift", "resume_meter", "meter_verified", "meter_return")
+            if k in old
+        }
+    )
+    data.update(
         resume_patrol=True,
         resumed_from=old["run_id"],
         runs={
-            "daily": old["runs"]["daily"],
+            **({"daily": old["runs"]["daily"]} if "daily" in old["runs"] else {}),
             "disc": {"actions": rows, "inherited": len(rows)},
         },
     )
@@ -203,7 +218,7 @@ def resume_campaign(campaign, provider, status):
     campaign.run = status["campaign"]
     campaign.limit = campaign.run["planned"]
     campaign.target = campaign.run["target"]
-    campaign.selection = Selection(SUNBRINGER, "external")
+    campaign.selection = Selection(SUNBRINGER, campaign.run["source"])
     for key in ("disposition", "error", "failure"):
         campaign.run.pop(key, None)
     if "observed" in campaign.run:

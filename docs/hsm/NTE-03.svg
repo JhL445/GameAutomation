@@ -61,7 +61,7 @@
   <text x="888.0" y="314.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">已对账</text>
   <rect x="24" y="458" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="490" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">纪念品</text>
-  <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">战斗中双帧见屏外骷髅才重锁。通关后双帧确认纪念品才拾取，练习只定位不领取。</text>
+  <text x="1350" y="489" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">按角色切换连招。前进后双帧确认纪念品翻向才短退，练习只定位不领取。</text>
   <g id="combat.FIGHT">
     <rect x="47" y="528" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
     <text x="172.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">切人、索敌与战斗</text>

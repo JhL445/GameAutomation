@@ -48,6 +48,14 @@ def _signature(obs):
         return obs.scene, bool(world_evidence(obs))
     if obs.scene == "LOGIN_NETWORK_ERROR":
         return obs.scene, obs.status, facts, obs.issues, obs.elements
+    if obs.scene == "PHONE":
+        # A flashing indicator must not invalidate an otherwise identical menu.
+        # Preserve the original observations and every underlying action box.
+        controls = [
+            {k: v for k, v in item.items() if k not in ("red_badge", "badge_box_client")}
+            for item in obs.elements
+        ]
+        return obs.scene, facts, obs.issues, controls
     if obs.facts.get("message") == "队伍角色已满":
         facts["blocked"] = True
     return (obs.scene, facts, obs.issues, obs.elements)
@@ -715,6 +723,17 @@ async def run_task(
                         break
                     confirmed = True
                     break
+                if daily and owned and not interrupt and obs.scene == "PHONE":
+                    from .assignments import eligible, visit_phone
+
+                    if eligible(task, obs):
+                        await asyncio.to_thread(
+                            visit_phone, task, camera, control, check_stop, note, obs.frame
+                        )
+                        # Nothing from the pre-visit phone pair can authorize the next click.
+                        previous = previous_obs = None
+                        deadline = time.monotonic() + budget
+                        continue
                 if (
                     daily
                     and owned
@@ -798,7 +817,22 @@ async def run_task(
                                     selector(i, target_count, task.expected_count)
                                     for i in (previous_obs, obs)
                                 ]
-                                if repair.start(advisor, frame, rows[-1], pending=locked, log=note):
+                                if repair.start(
+                                    advisor,
+                                    frame,
+                                    rows[-1],
+                                    pending=locked,
+                                    log=note,
+                                    prior=previous_obs.frame,
+                                    recent=[
+                                        (
+                                            last_intent,
+                                            "SENT"
+                                            if getattr(receipt, "state", None) == "SENT"
+                                            else "UNKNOWN",
+                                        )
+                                    ],
+                                ):
                                     previous = previous_obs = None
                                     deadline = time.monotonic() + 10
                                     continue

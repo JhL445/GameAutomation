@@ -196,6 +196,8 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
     """Only a previous production hold for this profile, game day and exact process."""
     old = json.loads(ledger.read_text(encoding="utf8"))
     current = monitor.view().get("current") or {}
+    if not probe and not recording and old.get("daily_verified"):
+        return after_meter_hold(old, current, ledger, runs, monitor, profile, window, budget)
     if probe:
         require(
             old.get("probe_menus")
@@ -305,3 +307,117 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
         "saved_plan": old.get("saved_plan"),
         "runs": {"daily": {"actions": rows, "inherited": len(rows)}},
     }
+
+
+def after_meter_hold(old, current, ledger, runs, monitor, profile, window, budget):
+    """Resume only the reversible DONE -> training navigation, before any farm."""
+    top = old
+    if old.get("resume_meter"):
+        # The former trace adapter could fail before the first command.
+        # Only walk back one such journal, with its unchanged navigation receipt.
+        parent = old.get("resumed_from", "")
+        require(
+            re.fullmatch("[a-f0-9]{32}", parent)
+            and old.get("code") == "UNSUPPORTED_GAME"
+            and current.get("day") == game_day().isoformat()
+            and current.get("node") == "D6"
+            and current.get("failure") == old.get("failure")
+            and current.get("extras") == old.get("extras")
+            and current.get("rounds") == current.get("spent") == 0
+            and not current.get("observed")
+            and not any(
+                k in old for k in ("runs", "plan", "meter_return", "meter_verified", "campaign")
+            )
+        )
+        original = json.loads((runs / parent / "summary.json").read_text("utf8"))
+        require(
+            original["run_id"] == parent
+            and all(
+                original.get(k) == v
+                for k, v in old.items()
+                if k
+                not in (
+                    "run_id",
+                    "resumed_from",
+                    "resume_meter",
+                    "code",
+                    "message",
+                    "failure",
+                    "incidents",
+                )
+            )
+        )
+        old, current = original, original["campaign"]
+    last = old.get("runs", {}).get("daily", {})
+    nav = old.get("closing") or []
+    command = old.get("pending") or {}
+    rid = old.get("run_id", "")
+    require(
+        old.get("mode") == "production"
+        and old.get("game") == "zzz"
+        and old.get("version") == monitor.version
+        and old.get("state") == "review"
+        and old.get("closed") is False
+        and old.get("retained") is True
+        and old.get("disposition") == "hold"
+        and old.get("code") == "F2_REVIEW"
+        and old.get("active") == "daily"
+        and old.get("daily_verified") is True
+        and old.get("free_fund") is True
+        and not old.get("resume_meter")
+        and old.get("farm_pending") is False
+        and not old.get("rewards", {}).get("pending")
+        and not old.get("restore_random")
+        and not old.get("plan")
+        and current == old.get("campaign")
+        and current.get("node") == "D6"
+        and current.get("day") == game_day().isoformat()
+        and current.get("daily") is True
+        and current.get("activity") == 400
+        and current.get("farming") == "meter_unknown"
+        and current.get("failure") == old.get("failure")
+        and current.get("planned") == 0
+        and current.get("rounds") == current.get("spent") == 0
+        and not current.get("observed")
+        and 0 <= budget <= current["budget"]
+        and last.get("verified") is True
+        and last.get("meter_exhausted") is True
+        and last.get("power_after") is None
+        and (last.get("last") or {}).get("scene") == "DONE"
+        and len(nav) == 1
+        and nav[0].get("scene") == "DONE"
+        and nav[0].get("step") == "click_element"
+        and command == {"phase": "closing", "step": "click_element", "frame": nav[0]["frame"]}
+        and re.fullmatch("[a-f0-9]{32}", rid)
+        and Path(old["executable"]) == profile.executable
+        and (old["pid"], old["hwnd"], old["process_started"])
+        == (window.pid, window.hwnd, window.process_started)
+        and old["client_size"] == list(window.client_size)
+        and old["monitor"] == window.monitor
+    )
+    require(
+        re.fullmatch("[a-f0-9]{32}", top["run_id"])
+        and (runs / top["run_id"] / "summary.json").read_bytes() == ledger.read_bytes()
+    )
+    check_entries(monitor.root, ledger=ledger, retained=top)
+    return dict(
+        resumed_from=top["run_id"],
+        resume_meter=True,
+        active="daily",
+        pending=command,
+        **{
+            k: old[k]
+            for k in (
+                "pid",
+                "hwnd",
+                "process_started",
+                "rewards",
+                "extras",
+                "login_gift",
+                "activity_reward_source",
+                "daily_verified",
+                "farm_pending",
+            )
+            if k in old
+        },
+    )

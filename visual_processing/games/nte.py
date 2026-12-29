@@ -607,6 +607,17 @@ class Vision(Templates):
         other = min(p for n, p in enumerate(peaks, 1) if n != slot)
         if (active < 190 and other > 205) or (active < 195 and other - active >= 40):
             return True
+        if active < 200 and other > 215:
+            # A few bright edge pixels can mask the one dim key. Require all
+            # three other keys to have a bright core, not just a single pixel.
+            import numpy as np
+
+            core = [
+                np.partition(im[2 * y - 8 : 2 * y + 9, 1874:1890, :3].mean(2).ravel(), -4)[-4]
+                for y in (125, 190, 256, 323)
+            ]
+            if core[slot - 1] < 190 and min(p for n, p in enumerate(core, 1) if n != slot) > 210:
+                return True
         if max(peaks) < 180 or active >= 175 or sum(v < 195 for v in peaks) < 2:
             return False
         # A just-departed character can be dimmed by swap cooldown too.
@@ -662,14 +673,16 @@ class Vision(Templates):
 
         from .field import patch
 
-        if not self.team(im):
-            return False
         if hasattr(self, "gallery_start"):
+            if self.portrait_order(im) is None:
+                return False
             return self.score(im, "FIGHT") > 0.70 and any(
                 cv2.matchTemplate(patch(im, (41, 168, 70, 185)), ref, cv2.TM_CCOEFF_NORMED)[0, 0]
                 > 0.75
                 for ref in self.gallery_start
             )
+        if not self.team(im):
+            return False
         if (
             cv2.matchTemplate(patch(im, (42, 159, 71, 177)), self.start, cv2.TM_CCOEFF_NORMED)[0, 0]
             > 0.8
@@ -680,6 +693,30 @@ class Vision(Templates):
             and cv2.matchTemplate(im[337:375, 82:142, :3], self.start, cv2.TM_CCOEFF_NORMED).max()
             > 0.8
         )
+
+    def portrait_order(self, im):
+        """Return one reference index per HUD row. Reject ties and duplicate faces."""
+        import cv2
+        from .field import patch
+
+        if len(self.portraits) != 4:
+            return None
+        refs = [ref for _, ref in self.portraits]
+        refs.extend(getattr(self, "extra_portraits", {}).values())
+        order = []
+        for (x, y, r, b), _ in self.portraits:
+            row = patch(im, (x - 5, y - 5, r + 5, b + 5))
+            best, alternate = sorted(
+                (
+                    (cv2.matchTemplate(row, ref, cv2.TM_CCOEFF_NORMED).max(), i)
+                    for i, ref in enumerate(refs)
+                ),
+                reverse=True,
+            )[:2]
+            if not (best[0] > 0.68 and best[0] - alternate[0] >= 0.08) or best[1] in order:
+                return None
+            order.append(best[1])
+        return tuple(order)
 
     def team(self, im):
         import cv2

@@ -105,8 +105,12 @@ class Gallery(Routine):
         # Only the reference crops are shared. Each live lineup still has to match.
         portraits = reviewed_portraits(s.vision, TRACES, GALLERY_REFERENCE)
         require(portraits, "NO_PARTY")
+        from .characters import EXTRA_PORTRAITS
+
+        extras = {name: load() for name, load in EXTRA_PORTRAITS.items()}
         for v in (s.vision, adapter.model, adapter.arena):
             v.portraits = portraits
+            v.extra_portraits = extras
             v.city = True
         from .lineup import bind_gallery_hud
 
@@ -262,7 +266,14 @@ class Gallery(Routine):
                     self.restore_before_repeat(scene)
                     repeat = False  # Back at the book, not on a receipt's repeat button.
                 require(not d.get("pending") and d["balance"] >= costs[i], "GALLERY_LEDGER")
-                self.report(gallery_step="arena", batch=i + 1, party_hp={}, active_hp="unknown")
+                self.report(
+                    gallery_step="arena",
+                    batch=i + 1,
+                    party_hp={},
+                    active_hp="unknown",
+                    rotation_binding=None,
+                    human_combo=None,
+                )
                 retained_arena = False
                 scene = self.step(
                     Step(
@@ -317,6 +328,7 @@ class Gallery(Routine):
                 frame=s.pair[-1].frame_id,
                 health=d.get("active_hp", "unknown"),
                 party_hp=d.get("party_hp", {}),
+                rotation=d.get("rotation_binding"),
                 decision=d.get("claim_evidence"),
             )
             self.advance(

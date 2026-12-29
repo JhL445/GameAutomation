@@ -332,7 +332,7 @@ def _layout_arcs(im, cx):
     radii = np.arange(38, 41)[:, None]
     x = np.rint(cx + radii * np.cos(theta)).astype(int)
     y = np.rint(radii * np.sin(theta)).astype(int)
-    values = []
+    values, levels = [], []
     for cy in (250, 382, 514, 646):
         b, g, r = np.median(im[cy + y, x, :3], axis=0).T
         red = (r > 143) & (b < 117) & (g < 95)
@@ -347,20 +347,37 @@ def _layout_arcs(im, cx):
             values.append("empty")
         else:
             values.append("unknown")
+        # 46 visible ticks and one guard. The unfilled arc is translucent:
+        # count from the start to the first two missing ticks, ignoring
+        # background highlights farther along the arc. Status still gates entry.
+        status = values[-1]
+        level = {"full": 100, "empty": 0}.get(status)
+        if status in ("ok", "low"):
+            fill = white if status == "ok" else red
+            gaps = np.flatnonzero(~fill[:-1] & ~fill[1:])
+            if gaps.size:
+                count = int(gaps[0])
+                if count >= (2 if status == "low" else 14) and fill[:count].sum() >= count - 1:
+                    level = round(100 * count / 46)
+        levels.append(level)
     # A black screen cannot establish that anyone is down.
     if sum(v in ("ok", "low", "full") for v in values) < 3 or (
         values == ["full"] * 4 and im[205:700, 1750:1850, :3].std() < 12
     ):
-        return ("unknown",) * 4
-    return tuple(values)
+        return ("unknown",) * 4, (None,) * 4
+    return tuple(values), tuple(levels)
+
+
+def _party_reading(im):
+    """The overworld shifts the whole party HUD nine pixels left of the arena HUD."""
+    if im.shape[:2] != (1080, 1920) or im.ndim != 3 or im.shape[2] < 3:
+        return ("unknown",) * 4, (None,) * 4
+    fight = _layout_arcs(im, 1797)
+    return _layout_arcs(im, 1788) if fight[0] == ("unknown",) * 4 else fight
 
 
 def party_arcs(im):
-    """The overworld shifts the whole party HUD nine pixels left of the arena HUD."""
-    if im.shape[:2] != (1080, 1920) or im.ndim != 3 or im.shape[2] < 3:
-        return ("unknown",) * 4
-    fight = _layout_arcs(im, 1797)
-    return _layout_arcs(im, 1788) if fight == ("unknown",) * 4 else fight
+    return _party_reading(im)[0]
 
 
 def city_hud(im):
@@ -382,7 +399,7 @@ def party_health(pair):
         or not (0 < pair[1].captured_ns - pair[0].captured_ns <= 1_500_000_000)
     ):
         return {"status": "unknown", "slots": [], "active": "unknown"}
-    left, right = (party_arcs(f.pixels) for f in pair)
+    (left, a_pct), (right, b_pct) = (_party_reading(f.pixels) for f in pair)
     active, other = (health_check(f.pixels) for f in pair)
     active = active if active == other else "unknown"
     slots = [
@@ -397,9 +414,14 @@ def party_health(pair):
         status = "full"
     else:
         status = "ok"
+    percentages = [
+        b if label != "unknown" and a is not None and b is not None and abs(a - b) <= 5 else None
+        for label, a, b in zip(slots, a_pct, b_pct)
+    ]
     return dict(
         status=status,
         slots=slots,
+        percentages=percentages,
         active=active,
         session_id=pair[-1].session_id,
         frames=[f.frame_id for f in pair],

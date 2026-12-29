@@ -1902,6 +1902,12 @@ def start_daily(args, root=ROOT, clock=None, provider=None):
         task = prepare(args, root, clock, provider, version=None if drops_log else version)
         if readback:
             task.snapshot["login_claim_readback"] = readback
+        if same_day and not (args.refresh_build or args.trial):
+            assignment = (previous.get("rewards") or {}).get("assignments")
+            if assignment and (
+                assignment.get("pending") or assignment.get("status") == "claimed_running"
+            ):
+                rewards(task.snapshot)["assignments"] = assignment
         if (
             getattr(args, "resume_echo", False)
             or getattr(args, "resume_phone", False)

@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-from apps.terra_context import GAMES, preflight
+from apps.terra_context import CONTEXT_GAMES as GAMES, preflight
 from apps.claude_guide import load_guide
 
 ROOT = Path(__file__).resolve().parents[1]

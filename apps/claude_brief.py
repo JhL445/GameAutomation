@@ -89,6 +89,21 @@ def _plan(data):
 
 def _review(data):
     ctrl = data["control"]
+    if data.get("game_id") == "silverpalace":
+        if ctrl.get("scope") == "sp_daily_review_v1":
+            return (
+                "按 detail 和本轮画面复核异常，自主判断应恢复到哪一步，严格使用 allowed 和匹配的 targets。"
+                "以当前余额和任务进度交叉核账，不根据已发送操作推断到账。缺证 hold/UNKNOWN。"
+            )
+        if ctrl.get("scope") == "sp_practice_v1":
+            return (
+                "按 detail 决定练习分支和养成建议。choice 从 allowed 选择，scene 必须与 targets 对应该项完全一致。"
+                "只在确实需要核对队伍时选 need_team。证据不足说明局限，不得编造掉落或收益。"
+            )
+        return (
+            "仅标注离线画面。observe 时从 targets.observe 中选唯一场景。"
+            "遮挡或缺证时 hold，scene=UNKNOWN。reason 简述可见线索。"
+        )
     if data.get("local") == "discovery":
         if data["mode"] != "replay" or ctrl.get("scope") != "learning":
             raise ValueError("learning is read-only")

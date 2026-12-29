@@ -1,0 +1,12 @@
+# Example only. Configure local paths under .local/profiles/.
+name: 白银之城
+subtitle: Silver Palace
+order: 60
+executable: 'C:\Example\SilverPalace\Game\SilverPalaceClient-Win64-Shipping.exe'
+launcher: 'C:\Example\SilverPalace\Launcher.exe'
+mode: launcher
+window_class: UnrealWindow
+monitor: primary
+placement: window
+unity_monitor: auto
+timeout_seconds: 240

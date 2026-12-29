@@ -110,9 +110,17 @@ def close_tasks(live, vp, ctrl, campaign, check_window):
                 continue
             if receipt:
                 validate_after(receipt, before, f)
+            if o.scene == "UNKNOWN" and (receipt or checked) and training_header(f.pixels):
+                from dataclasses import replace
+
+                # The tab is identifiable. No training values are inferred here.
+                o = replace(o, scene="DISC_TRAINING", facts={"training": None}, issues=[])
+                header_only = True
+            else:
+                header_only = False
             if o.scene != "DISC_TRAINING" or o.facts.get("training") or o.issues:
                 missing.clear()
-            if item.decision.kind != "accept" or o.issues:
+            if (item.decision.kind != "accept" and not header_only) or o.issues:
                 previous = None
                 continue
             old, previous = previous, o
@@ -185,3 +193,125 @@ def close_tasks(live, vp, ctrl, campaign, check_window):
             receipt = ctrl.perform(f, cmd)
             before, cutoff, previous = f, receipt.completed_ns, None
         raise LaunchError("F2_REVIEW", "未取得稳定的训练目标或城募返回画面")
+
+
+def training_header(image):
+    """The selected F2 training tab survives a changed target or card layout."""
+    from visual_processing.l3_ocr import recognizer
+
+    if image.shape[:2] != (1080, 1920):
+        return False
+
+    def active(x):
+        b, g, r = image[153:205, x : x + 100, :3].transpose(2, 0, 1)
+        return ((b < 75) & (g > 155) & (r > 195)).mean() > 0.55
+
+    if not active(1120) or active(932):
+        return False
+    model = recognizer()
+    if model is None:
+        return False
+    for x, r, text in ((931, 1048, "日常"), (1120, 1221, "训练"), (1320, 1406, "作战")):
+        line = model.recognize(image[154:209, x:r, :3], compact=True)
+        if (line.score or 0) < 0.9 or "".join(line.text.split()) != text:
+            return False
+    return True
+
+
+def resume_meter(live, vp, ctrl, campaign, check_window):
+    """Look for a fresh DONE pair. No reward controls or replayed historical click."""
+    from visual_processing.games.zzz_energy import pair_energy
+    from visual_processing.demonstration import Trace
+
+    state = live.status
+    campaign.run.update(
+        extras=state.get("extras", {}), activity_reward_source=state.get("activity_reward_source")
+    )
+    proof = Trace(live.folder / "recheck", "zzz", source="meter_resume")
+    cutoff = time.perf_counter_ns()
+    end = time.monotonic() + 14
+    old = sent = receipt = None
+    window = live.supervisor.window("select")
+    window.enable(ctrl)
+    with ObservationStream(live.profile, vision_policy, processor=vp) as stream:
+        stream.request(vision_policy.DETAIL)
+        while True:
+            live.check()
+            campaign.check_day()
+            item = stream.take(after_ns=cutoff, timeout=8, max_age_ms=850)
+            o = item.observation
+            f = o.frame
+            check_window(live.owner, f)
+            if not f.input_ready or not f.window.is_foreground:
+                raise LaunchError("NOT_FOREGROUND", "续接已失焦")
+            cutoff = f.captured_ns
+            if receipt:
+                validate_after(receipt, sent, f)
+            if not window.admit(f):
+                old = None
+                continue
+            if time.monotonic() > end:
+                proof.record(f)
+                if not window.attempted and window.ask(
+                    f,
+                    "timeout",
+                    scene=o.scene,
+                    expected=["DONE", "DISC_TRAINING"],
+                    targets={"recover": {"DONE", "DISC_TRAINING"}},
+                    pending=False,
+                    level=o.detail,
+                    detail={
+                        "goal": "本轮已领400四档，未进本，仅恢复至F2日常页读电量，不重领、不消费。"
+                    },
+                ):
+                    end = time.monotonic() + window.duration
+                    cutoff = time.perf_counter_ns()
+                    old = None
+                    continue
+                window.unresolved()
+                raise LaunchError("METER_REVIEW", "保留现场，未能回到日常页")
+            previous, old = old, o
+            if not previous or not stable(previous, o, "meter"):
+                continue
+            if (
+                o.scene == "DONE"
+                and item.decision.kind == "accept"
+                and not o.issues
+                and not previous.issues
+                and o.facts.get("engagement") == 400
+                and o.facts.get("rewards_claimed") is True
+            ):
+                value = pair_energy(previous, o)
+                if value is None:
+                    continue
+                for basis in (previous.frame, f):
+                    proof.record(basis)
+                state.pop("pending", None)
+                state["meter_verified"] = {
+                    "pair": [previous.frame.frame_id, f.frame_id],
+                    "power": value,
+                }
+                live.supervisor.record("select", o.scene, "verify_power")
+                live.persist()
+                return {"power_after": value}
+            if (
+                not sent
+                and o.scene in ("UNKNOWN", "DISC_TRAINING")
+                and all(training_header(q.frame.pixels) for q in (previous, o))
+            ):
+                proof.record(previous.frame)
+                proof.record(f)
+                state["pending"] = {
+                    "phase": "resume_meter",
+                    "frame": f.frame_id,
+                    "step": "daily_tab",
+                }
+                live.persist()
+                live.check()
+                sent = f
+                receipt = ctrl.perform(
+                    f, Command.for_frame(f, "click_element", (982, 176, 990, 184))
+                )
+                cutoff = receipt.completed_ns
+                state["meter_return"] = {"frame": f.frame_id, "completed_ns": cutoff}
+                old = None

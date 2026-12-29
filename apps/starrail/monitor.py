@@ -24,6 +24,7 @@ STATES = {
     "INTERRUPTED": "进程中断",
 }
 ACTIVITY = {
+    "ASSIGNMENT_STATE": "核对委托奖励与自动续派",
     "CHECK_SIGNIN": "核对活动签到",
     "OPEN_EVENTS": "从手机菜单打开旅情事记",
     "OPEN_GIFT_EVENT": "打开当期签到活动",
@@ -166,6 +167,21 @@ def _remember(days, data):
     )
     if data.get("rewards"):
         summary["signin"] = data["rewards"]["signin"]
+        assignment = data["rewards"].get("assignments")
+        if assignment:
+            summary["assignments"] = {
+                k: assignment.get(k)
+                for k in (
+                    "status",
+                    "slots",
+                    "phase",
+                    "receipt_seen",
+                    "hours_after",
+                    "pending",
+                    "trace",
+                    "review",
+                )
+            }
     if data.get("allocation"):
         summary.update(allocation=data["allocation"], power_allocation=data.get("power_allocation"))
     if previous and summary["honor"] == "待核对" and not data.get("missions"):

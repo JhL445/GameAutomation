@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 from apps.agent_recovery import SCOPE, SCOPED, Delegation, receipt_observation, scoped_choice
 from apps.growth import atomic, read
 
-from .terra_context import GAMES, context
+from .terra_context import GAMES, DRAFT_GAMES, context, supports_request
 
 PROJECT = Path(__file__).resolve().parents[1]
 MAIL = PROJECT / ".local" / "terra"
@@ -47,6 +47,26 @@ TARGETS = {
 
 
 def allowed_review(req, choice, scene):
+    if req.get("game") in DRAFT_GAMES:
+        from apps.silverpalace.nodes import BY_SCENE
+        from apps.silverpalace.delegation import SCOPE as SP_SCOPE, DAILY_SCOPE, authorized
+
+        if req.get("control", {}).get("scope") in (SP_SCOPE, DAILY_SCOPE):
+            return (
+                authorized(req["mode"], req)
+                and isinstance(choice, str)
+                and choice in req["control"]["allowed"]
+                and req["control"]["targets"][choice] == scene
+            )
+        return (
+            req.get("mode") == "replay"
+            and req.get("control", {}).get("simulation_only") is True
+            and choice in req["control"].get("allowed", ())
+            and (
+                (choice == "hold" and scene == "UNKNOWN")
+                or (choice == "observe" and scene in BY_SCENE and not req.get("pending"))
+            )
+        )
     allowed = req.get("control", {}).get("allowed", ("observe", "hold"))
     if (
         not isinstance(choice, str)
@@ -114,13 +134,13 @@ def fingerprint(value):
     return sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def queue(thread, message):
-    """Queue on the existing desktop writer. Never resume/fork a second writer."""
+def queue(thread, message, *, resume=False):
+    """Queue on the configured desktop thread. A backup may wake the same idle writer."""
     exe = shutil.which("codex.exe") or shutil.which("codex")
     if not exe:
         raise FileNotFoundError("Codex CLI")
     subprocess.run(
-        [exe, "queue", "--thread", thread, "--message", message],
+        [exe, "queue", "--thread", thread, *(["--resume"] if resume else []), "--message", message],
         cwd=PROJECT,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -169,7 +189,7 @@ def validate(req, result):
         result["id"] != req["id"]
         or result["binding"] != fingerprint(req)
         or req["schema"] != SCHEMA
-        or req["game"] not in GAMES
+        or not supports_request(req["game"], req.get("mode"), req["kind"])
     ):
         raise ValueError("different request")
     choice, scene, reason = result["choice"], result["scene"], result["reason"]
@@ -184,7 +204,7 @@ def validate(req, result):
             raise ValueError("invalid strategy selection")
     elif req["kind"] == "review":
         if (
-            choice not in RECOVERY
+            (req["game"] not in DRAFT_GAMES and choice not in RECOVERY)
             or not isinstance(scene, str)
             or not re.fullmatch("[A-Z][A-Z0-9_]{0,63}", scene)
         ):
@@ -302,7 +322,23 @@ def prompt(req):
                     "abort 结束本轮自启实例，hold 保留现场，escalate 上报。未决只能 hold 或 escalate。"
                     "不确定场景填 UNKNOWN。"
                 )
+    if (
+        req["kind"] == "review"
+        and req["game"] == "silverpalace"
+        and req.get("phase") in ("settle", "extras")
+    ):
+        instructions = (
+            f"只读 {path}/evidence.png，按 control.detail 和 targets 独立判断白银每日异常，"
+            "只选择允许的恢复分支。禁止执行动作或消费，不确定时 hold UNKNOWN。"
+        )
+    if req["kind"] == "review" and req["game"] == "silverpalace" and req.get("phase") == "seek":
+        instructions = (
+            f"只读 {path}/evidence.png，按 control.targets 判断发光点朝向，"
+            "只选允许的寻路分支。禁止执行动作、领取或消费，不确定时 hold UNKNOWN。"
+        )
     if req["kind"] == "review" and req["game"] in GAMES:
+        if "control" in req.get("control", {}).get("allowed", []):
+            instructions += "如选择 control，须按 control_intf 当前范围附加 --command 参数传入单个 JSON 指令。只提交建议，LA 负责核实与输入。"
         if req.get("control", {}).get("adaptive", {}).get("operation") == "learn_reader":
             instructions += "若页面证据吻合，选 learn_reader 与本次指定场景，交给本地双帧复读。不得推断完成或资源数值。"
         elif req.get("control", {}).get("adaptive"):
@@ -442,13 +478,44 @@ class Terra:
             self.send(self.thread, prompt(req))
 
     def _ask(self, game, kind, payload, image=None, *, recapture=None):
-        if game not in GAMES or self.bound_game not in (None, game):
+        if not supports_request(game, self.mode, kind) or self.bound_game not in (None, game):
             raise ValueError("unsupported game")
+        if game in DRAFT_GAMES:
+            from apps.silverpalace.delegation import authorized
+
+            c = payload.get("control", {})
+            label_only = (
+                self.mode == "replay"
+                and c.get("simulation_only") is True
+                and c.get("allowed") == ["observe", "hold"]
+            )
+            daily_review = c.get("scope") == "sp_daily_review_v1"
+            practice = authorized(self.mode, payload) and (
+                self.mode == "replay"
+                or getattr(self, "practice", False)
+                and (not daily_review or getattr(self, "silver_daily", False))
+            )
+            l1_seek = (
+                self.provider_name == "Codex L1"
+                and self.mode == "live"
+                and practice
+                and payload.get("phase") in ("seek", "settle", "extras")
+                and kind == "review"
+            )
+            if (
+                self.bound_game != game
+                or (self.provider_name != "Claude" and not l1_seek)
+                or not image
+                or not (label_only or practice)
+            ):
+                raise ValueError("Expected dedicated replay or no-claim practice")
         token = uuid4().hex
         folder = self.root / token
         folder.mkdir(parents=True, exist_ok=False)
         start = time.monotonic()
         timeout = review_window(game, kind, self.mode, self.timeout)
+        if self.provider_name == "Codex L1" and kind == "review" and self.mode == "live":
+            timeout = min(self.timeout, 45)
         if (
             kind == "review"
             and self.mode == "live"
@@ -818,6 +885,8 @@ class Terra:
             from ext_intf.frame_capture import Frame
 
             evidence = None
+            if game in DRAFT_GAMES and not isinstance(pixels, Frame):
+                raise ValueError("Expected identified practice or replay frame")
             if (control or {}).get("simulation_only") is True and (
                 self.mode != "replay"
                 or not isinstance(pixels, Frame)
@@ -897,7 +966,7 @@ class Terra:
 
 
 def live_advisor(game, *, claude=False, session=None, cancel=None):
-    """Create the one explicitly selected provider. Never fall back across providers."""
+    """Use the selected primary. Live timeout backup requires an explicit private binding."""
     if claude:
         if session is not None:
             raise ValueError("Choose Claude or an existing Terra listener")

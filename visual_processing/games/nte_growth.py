@@ -519,6 +519,12 @@ class GrowthVision(Vision):
 
             if return_world(pixels):
                 return "WORLD"
+            # Both the session and its VP verifier use this same reader.
+            # Never override a popup, ambiguous template match or world HUD.
+            from ..navigation_badges import support
+
+            if support("nte", "PHONE", pixels):
+                return "PHONE"
         return hits[0] if len(hits) == 1 else "UNKNOWN"
 
     @staticmethod

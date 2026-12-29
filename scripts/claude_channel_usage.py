@@ -1,4 +1,4 @@
-"""Offline accounting for a completed five-game Channels replay. No API calls."""
+"""Offline accounting for completed Channels replays. No API calls."""
 
 import argparse
 import json
@@ -17,6 +17,24 @@ FIELDS = (
 )
 
 
+def _tool_notice(entry, blocks, prompt, search_result):
+    """Claude can announce a newly loaded tool as a synthetic user message."""
+    if not (
+        prompt
+        and search_result
+        and entry.get("promptId") == prompt
+        and entry.get("parentUuid") == search_result
+        and entry.get("isMeta") is True
+        and entry.get("turnCompanion") is True
+    ):
+        return False
+    return blocks in {
+        f"<system-reminder>\nBeing added to this conversation: {tool}. "
+        "The announcement after this result says how to call it.\n</system-reminder>"
+        for tool in ("Read", "WebSearch", "WebFetch")
+    }
+
+
 def measure(lines, session, receipts, *, mode="replay"):
     """Count each model response once, including intermediate tool turns.
 
@@ -25,7 +43,7 @@ def measure(lines, session, receipts, *, mode="replay"):
     message, a background task or compact summary to that span.
     """
     results, turns = {}, {}
-    active = None
+    active = prompt = search_result = None
     for line in lines:
         if not active and not any(ref in line for ref in receipts):
             continue
@@ -42,6 +60,9 @@ def measure(lines, session, receipts, *, mode="replay"):
         blocks = message["content"]
         if role == "user" and isinstance(blocks, str):
             if active:
+                if _tool_notice(entry, blocks, prompt, search_result):
+                    search_result = None
+                    continue
                 raise ValueError("Concurrent conversation in a measured request")
             if not blocks.startswith(f'<channel source="{SERVER}"'):
                 continue
@@ -56,6 +77,8 @@ def measure(lines, session, receipts, *, mode="replay"):
             ):
                 raise ValueError("Different session or mode")
             active = ref
+            prompt = entry.get("promptId")
+            search_result = None
             research = {}
             stats = dict.fromkeys(FIELDS, 0)
             stats.update(
@@ -72,6 +95,7 @@ def measure(lines, session, receipts, *, mode="replay"):
             continue
         if not isinstance(blocks, list):
             raise TypeError("Unsupported message format")
+        search_result = None
         if role == "user":
             for part in blocks:
                 if part["type"] != "tool_result":
@@ -79,6 +103,8 @@ def measure(lines, session, receipts, *, mode="replay"):
                 stats["errors"] += int(bool(part.get("is_error")))
                 tool = research.pop(part.get("tool_use_id"), None)
                 if tool and not part.get("is_error"):
+                    if tool == "ToolSearch" and entry.get("promptId") == prompt:
+                        search_result = entry.get("uuid")
                     tools = stats["research_tools"]
                     tools[tool] = tools.get(tool, 0) + 1
             continue

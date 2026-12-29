@@ -38,12 +38,25 @@ class Entry(FieldEntry):
         )
 
 
-async def login_prompt(frame, steps, vp):
-    """Only escalate the animated prompt crop to OCR when both anchors match."""
+# A paid-card receipt is a short modal transition, not a new client launch.
+GIFT_REVIEW_SECONDS = 8
+
+
+async def login_prompt(frame, steps, vp, *, pending=False):
+    """Probe the animated +90 receipt only behind a confirmed card input."""
     from visual_processing.levels.wuthering import card_anchors
 
     label = steps.identify(frame.pixels)
-    if label in ("monthly_card", "monthly_received"):
+    if label == "monthly_received":
+        return label
+    if pending:
+        from visual_processing.games.waveplate_ocr import monthly_receipt
+
+        if monthly_receipt(frame.pixels):
+            return "monthly_received"
+        # Keep observing the original card without submitting it again.
+        return "monthly_card" if label == "monthly_card" else None
+    if label == "monthly_card":
         return label
     if not label and card_anchors(frame.pixels, steps.pages):
         o = await vp.process(frame, level="L3")

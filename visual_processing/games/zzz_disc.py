@@ -13,7 +13,7 @@ SCREENS = {
     "DAILY": ("b35", (457, 73, 527, 105), (563, 76, 608, 103), (331, 125, 812, 162)),
     "TRAINING": (
         "b36",
-        (562, 76, 612, 102),
+        (562, 82, 612, 102),  # The NEW badge overlaps only the top of the active tab.
         (115, 170, 189, 195),
         (113, 288, 193, 313),
     ),
@@ -168,6 +168,12 @@ class PatrolMenus:
 
     def score(self, image, name, threshold=0.90):
         score = self.pages.accepted_score(image, name, threshold)
+        if name in ("TRAINING", "DAILY") and score < threshold <= 0.90:
+            from ..navigation_badges import support
+
+            match = support("zzz", name, image)
+            if match:
+                return match.filtered
         if name != "TEAM" or score >= threshold:
             return score
         # After 4K capture the three nameplates can land one 1080p row

@@ -32,6 +32,22 @@ def steer_axis(x, previous=None):
     return ("field_fine_" if distance < 270 else "field_") + side
 
 
+def drift_correction(walked, session, x, y, age_ns):
+    if not walked or walked[0] != session or not 0 < age_ns <= 2_000_000_000:
+        return None
+    # In the broad forward deadband only correct if BOTH axes have drifted
+    # outwards by 20 px, or crossed to the opposite outer edge after walking.
+    previous = walked[1]
+    a, b = x - 480, y - 480
+    if a * b <= 0 or min(abs(a), abs(b)) < 80:
+        return None
+    if min(abs(a - previous), abs(b - previous)) < (150 if previous * b < 0 else 20):
+        return None
+    if previous * b >= 0 and min(abs(a), abs(b)) <= abs(previous):
+        return None
+    return "field_fine_left" if b < 0 else "field_fine_right"
+
+
 def detailed_pair(pair):
     """Pack one temporary BGR view per exposure for repeated L3 slicing.
 
@@ -84,6 +100,18 @@ class TreeApproach:
     stalled: bool = False
     confirmed_stall: bool = False
     nudged: bool = False
+    walked_axis: tuple | None = None
+    candidate_axis: tuple | None = None
+
+    def drift(self, pair, x, y):
+        """A trunk has no rear arrow. Turn only on a confirmed near-side drift."""
+        if not self.evidence or not all(e.near for e in self.evidence):
+            return None
+        axis = round((x + 2 * y) / 3) - 480
+        self.candidate_axis = (pair[-1].session_id, axis)
+        return drift_correction(
+            self.walked_axis, pair[-1].session_id, x, y, pair[-1].captured_ns - self.after_ns
+        )
 
     def blocked_side(self, pair, x, y):
         """Two sent walks, no displacement, and a visible off-center trunk."""
@@ -110,12 +138,14 @@ class TreeApproach:
         return None
 
     def completed(self, op, timestamp):
+        """Only actual recorded receipts, never hypothetical replay moves."""
+        self.walked_axis = self.candidate_axis if op == "field_walk" else None
+        self.candidate_axis = None
         if self.reason == "blocked_side" and op in ("field_fine_left", "field_fine_right"):
             self.nudged = True
         self.walk_view = self.candidate_view if op == "field_walk" else None
         self.confirmed_stall = self.walk_view is not None and self.stalled
         self.candidate_view = None
-        """Only actual recorded receipts, never hypothetical replay moves."""
         self.previous = op if op in MOTION else None
         self.after_ns = timestamp + round(self.tracker.settle(op) * 1e9)
 
@@ -127,6 +157,7 @@ class TreeApproach:
 
     def propose(self, model, pair, index, domain):
         self.evidence = ()
+        self.candidate_axis = None
         self.candidate_view = None
         self.stalled = False
         a, b = pair
@@ -210,6 +241,9 @@ class TreeApproach:
         self.last_tree_ns = b.captured_ns
         self.reason = "approach" if any(e.near for e in self.evidence) else "align"
         op = steer_axis(round((x + 2 * y) / 3), self.previous)
+        if op == "field_walk" and (adjust := self.drift(pair, x, y)):
+            self.reason = "near_axis_drift"
+            return None, Cue("TRUNK", value=adjust)
         if op == "field_walk" and (adjust := self.blocked_side(pair, x, y)):
             self.reason = "blocked_side"
             return None, Cue("SCAN", value=adjust)

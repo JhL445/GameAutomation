@@ -64,7 +64,7 @@ class VisualProcessor:
             level is not None
             or requested is not None
             or temporal
-            or frame.window.game in ("wuthering", "zzz", "genshin", "nte")
+            or frame.window.game in ("wuthering", "zzz", "genshin", "nte", "silverpalace")
         ):
             if brief:
                 raise ValueError("brief is v1 only. Select L1 explicitly for v2.")

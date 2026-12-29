@@ -90,17 +90,16 @@ def terminal(image, steps):
     }
 
 
+def terminal_visible(r):
+    return (
+        r["terminal_anchors"] >= 5
+        and r["terminal_min_corr"] >= 960
+        and r["terminal_max_delta"] <= 22
+    )
+
+
 def allow_terminal(scene, op, pair):
-    if (
-        scene == "WU_TERMINAL"
-        and op == "wu_terminal"
-        and all(
-            r["terminal_anchors"] >= 5
-            and r["terminal_min_corr"] >= 960
-            and r["terminal_max_delta"] <= 22
-            for r in pair
-        )
-    ):
+    if scene == "WU_TERMINAL" and op == "wu_terminal" and all(map(terminal_visible, pair)):
         return op
 
 
@@ -171,7 +170,66 @@ def allow_commission(scene, op, pair):
         return op
 
 
+def silver_state(la, scene, f):
+    return {
+        "phase": la.phase,
+        "page": scene,
+        "marker": int("marker_x" in f),
+        "prompt": int(bool(f.get("f_visible"))),
+        "verified_tiers": int(la.tiers == [20, 40, 60, 80, 100]),
+        "won": int(la.battled or la.carry),
+        "unsettled": int(la.reserved is not None or la.auditing),
+        "payment_seen": int(la.payment_seen),
+        "attempts": la.attempts,
+        "planned": la.planned - len(la.pairs),
+        "steps": (f.get("steps") or {}).get("value"),
+    }
+
+
+def allow_silver(scene, op, pair):
+    """An accepted condition may only return to an existing observation state."""
+    for f in pair:
+        if f["page"] != scene or f["unsettled"]:
+            return None
+        phase = f["phase"]
+        if op == "reacquire":
+            if not (
+                phase in ("pay", "seek")
+                and f["won"]
+                and 0 < f["planned"] <= 3
+                and not f["payment_seen"]
+                and f["attempts"] < 3
+                and (scene == "PICKUP" and f["prompt"] or scene == "SEEK" and f["marker"])
+            ):
+                return None
+        elif op == "resume_schedule":
+            if not (
+                phase in ("post", "return", "menu", "balance", "schedule")
+                and scene == "DAILY"
+                and f["steps"] is not None
+            ):
+                return None
+        elif op == "reopen_pass":
+            if not (
+                phase in ("menu", "pass", "pass_tasks", "pass_levels", "return")
+                and scene in ("PASS", "PASS_REWARDS")
+                and f["verified_tiers"]
+            ):
+                return None
+        elif op == "resume_menu":
+            if not (
+                phase in ("return", "menu", "pass", "mail", "events", "city", "income")
+                and scene in ("MENU", "WORLD")
+            ):
+                return None
+        else:
+            return None
+    if len(pair) == 2 and pair[0]["phase"] == pair[1]["phase"]:
+        return op
+
+
 GUARDS = {
+    "silverpalace": allow_silver,
     "starrail": allow_selector,
     "zzz": allow_cafe,
     "wuthering": allow_terminal,

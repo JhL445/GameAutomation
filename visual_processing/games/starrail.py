@@ -439,7 +439,15 @@ async def extract(reader: Reader, *, brief=False):
     assignments = await reader.text("assignments", ASSIGNMENTS)
     world = bool(area)
     feedback = row == "背包任务游戏工具问题反馈"
-    menu = (row == "编队背包任务游戏工具" or feedback) and assignments == "委托"
+    row_known = row == "编队背包任务游戏工具" or feedback
+    menu = row_known and assignments == "委托"
+    if not world and not menu and row_known and not assignments:
+        from ..navigation_badges import support
+
+        menu = support("starrail", "PHONE", result.frame.pixels) is not None
+        if menu:
+            reader.note("phone_anchor", method="badge_filtered")
+        # _phone still checks the full set of menu labels before any action.
     guide = await reader.text("guide", GUIDE) == "星际和平指南"
     daily = guide and await reader.text("guide_tab", DAILY) == "每日实训"
     prompt = await _login_line(reader, "entry", ENTRY, (879, 994, 1040, 1034), "点击进入")

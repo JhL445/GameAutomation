@@ -244,6 +244,15 @@ def reward_line(report):
             ("pass_rewards", "等级奖励"),
         )
     ]
+    assignment = report.get("assignments")
+    if assignment:
+        status = {
+            "claimed_running": "已领并自动续派",
+            "already_running": "进行中，无待领",
+            "running_unverified": "进行中，领取待核对",
+        }.get(assignment.get("status"), "待核对")
+        count = assignment.get("slots")
+        result.append("委托 " + status + (f" {count}/4" if count else ""))
     if report.get("mission_xp"):
         result.append(f"经验 +{report['mission_xp']}")
     if report.get("pending"):

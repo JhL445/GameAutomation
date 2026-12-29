@@ -6,6 +6,26 @@ from . import combo_data as moves
 
 
 @dataclass(frozen=True)
+class HeatRoutine:
+    """Resource-driven rehearsal for a verified heat HUD, independent of stage."""
+
+    id: str = "silverpalace.heat.v1"
+    full: float = 0.90
+    empty: float = 0.12
+    e_limit: float = 6.6
+    heavy_seconds: float = 1.75
+    tap_interval: float = 0.17
+    approved: bool = False
+
+
+# Separate from executable CATALOG. Never interpret inferred holds as live input.
+def resource_combo(game, kit):
+    if (game, kit) == ("silverpalace", "heat_swords"):
+        return HeatRoutine()
+    return None
+
+
+@dataclass(frozen=True)
 class Battle:
     game: str
     version: str
@@ -53,6 +73,11 @@ HUMAN = {
 }
 
 
+# First entry is the team default. A stage may prefer another demonstrated
+# rotation, but never authorizes a different party, route or reward.
+NTE_ROTATIONS = {NTE_COIN_168: ("gallery", "clock", "judge")}
+
+
 def demonstrated(battle, *, directory=None):
     """Look up a locally trained profile after the caller verifies team and stage."""
     from apps.human_rotation import read_combo
@@ -61,6 +86,13 @@ def demonstrated(battle, *, directory=None):
         if observed == battle:
             return read_combo(key, observed, directory)
     return None
+
+
+def valid_client_version(version):
+    # A client update alone does not invalidate a verified character rotation.
+    import re
+
+    return isinstance(version, str) and bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+){2,3}", version))
 
 
 def formation_combo(game, version, slots):
@@ -72,7 +104,7 @@ def formation_combo(game, version, slots):
     source = {"wuthering": "tacet", "genshin": "steel"}.get(game)
     if source:
         ref = HUMAN[source]
-        if version == ref.version and slots == ref.slots:
+        if slots == ref.slots and valid_client_version(version):
             return demonstrated(ref)
 
 
@@ -93,35 +125,34 @@ def party_rotation(battle, *, macro=True):
     base = formation_combo(battle.game, battle.version, battle.slots)
     if not base:
         return None
-    if macro:
-        if battle.game == "genshin":
-            from .genshin.steel import cadence
-
-            base = cadence(base)
-        else:
-            from .wuthering.tacet import cadence
-
-            base = cadence(base, macro=True)
-    # Start at a slot boundary, never halfway through an ultimate or a hold.
-    steps = base.steps
-    i = next(
-        (
-            n
-            for n, (_, slot, _, _) in enumerate(steps)
-            if slot == battle.opener and (n == 0 or steps[n - 1][2] == f"field_{slot}")
-        ),
-        None,
-    )
-    if i is None:
+    try:
+        return bind_combat(base, battle, style="macro" if macro else "raw", as_party=True).combo
+    except (KeyError, ValueError):
         return None
-    return replace(
-        base,
-        id=f"{battle.game}.party.l1",
-        battle=battle,
-        steps=steps[i:] + steps[:i],
-        evidence=f"combat only, source={base.id}, macro={macro}",
-        approved=False,
-    )
+
+
+def bind_combat(source, battle, *, style="raw", as_party=False):
+    """Share one compiler between the library, practice, and daily executors."""
+    start = battle.opener if as_party else None
+    if battle.game == "genshin":
+        from .genshin.characters import steel_party
+
+        if style not in ("raw", "macro"):
+            raise ValueError("unsupported Genshin style")
+        party = steel_party(source, battle, macro=style == "macro", start_slot=start)
+    elif battle.game == "wuthering":
+        from .wuthering.characters import resonator_party
+
+        party = resonator_party(source, battle, style=style, start_slot=start)
+    else:
+        raise ValueError("unsupported team")
+    if as_party:
+        party.combo = replace(
+            party.combo,
+            id=f"{battle.game}.party.l1",
+            evidence=f"combat only, source={source.id}, macro={style == 'macro'}",
+        )
+    return party
 
 
 CATALOG = (
@@ -273,17 +304,22 @@ class ComboLibrary:
         self._validate(battle)
         if battle in self._active:
             return self._active[battle]
-        if battle.game == "nte" and battle.stage == "雕塑展馆":
-            from dataclasses import replace
-            from version_manager.nte import REFERENCE, gallery_compatible
+        if battle.game == "nte" and battle.mode == "standard":
+            from version_manager.nte import gallery_compatible
 
-            if battle.version != REFERENCE and gallery_compatible(battle.version):
-                reference = self.select(replace(battle, version=REFERENCE))
-                return replace(
-                    reference,
-                    battle=battle,
-                    evidence=f"{REFERENCE} reference: {reference.evidence}",
-                )
+            if gallery_compatible(battle.version):
+                matches = [
+                    entry
+                    for key, entry in self._active.items()
+                    if replace(key, version=battle.version) == battle
+                ]
+                if len(matches) == 1:
+                    reference = matches[0]
+                    return replace(
+                        reference,
+                        battle=battle,
+                        evidence=f"{reference.battle.version} reference: {reference.evidence}",
+                    )
         raise Unavailable("NEEDS_CALIBRATION", battle)
 
 

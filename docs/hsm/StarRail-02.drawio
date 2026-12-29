@@ -196,11 +196,11 @@
         <mxCell id="tag-63" vertex="1" parent="1" style="rounded=1;arcSize=12;fillColor=#F1F5F8;strokeColor=none;strokeWidth=1.8;fontFamily=Microsoft YaHei UI;" value="">
           <mxGeometry x="24" y="952" width="1352" height="48" as="geometry" />
         </mxCell>
-        <mxCell id="tag-64" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="勋礼">
-          <mxGeometry x="45" y="958" width="60" height="31" as="geometry" />
+        <mxCell id="tag-64" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="委托与勋礼">
+          <mxGeometry x="45" y="958" width="126" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-65" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="手机菜单未见入口时记为未确认。只有返回后的新证据可恢复，不能重复领奖。">
-          <mxGeometry x="704" y="961" width="646" height="27" as="geometry" />
+        <mxCell id="tag-65" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="先从手机检查委托，领取后核实原派遣继续运行。返回手机用新帧检查勋礼入口。">
+          <mxGeometry x="686" y="961" width="664" height="27" as="geometry" />
         </mxCell>
         <mxCell id="B1.phone@r" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#E3F1FC;strokeColor=#22587B;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#22587B&quot;&gt;&lt;b&gt;手机菜单&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:16px;color:#22587B&quot;&gt;B1.phone  ·  L3 / 2&lt;/span&gt;">
           <mxGeometry x="47" y="1022" width="250" height="86" as="geometry" />

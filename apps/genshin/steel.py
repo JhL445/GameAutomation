@@ -2,7 +2,6 @@
 
 from contextlib import closing
 from dataclasses import replace
-from itertools import groupby
 import time
 
 from apps.combo_library import HUMAN
@@ -17,39 +16,9 @@ def cadence(combo):
     """Expand only the verified team's clipped taps and doubled heavy."""
     if combo.id != "genshin.steel.l1" or combo.battle != HUMAN["steel"]:
         raise ValueError("unsupported steel rotation")
-    rows = []
-    for (scene, slot, op), group in groupby(combo.steps, key=lambda row: row[:3]):
-        steps = list(group)
-        if op == "field_attack":
-            # L1 1066..1124 and 1186..1246. Both slot 2 chains have eight
-            # presses. Slots 1 and 4 use the longer of the two short variants.
-            op = {1: "gi_triple", 2: "gi_series", 4: "gi_pair", 3: "gi_pair"}[slot]
-            rows.append((scene, slot, op, 0.08))
-        elif op == "field_heavy":
-            if slot != 1 or len(steps) != 2 or not rows or rows[-1][2] != "field_burst":
-                raise ValueError("unexpected steel hold")
-            rows.append((scene, slot, "gi_charge", 0.10))
-        else:
-            rows.extend(steps)
-    if [(slot, op) for _, slot, op, _ in rows] != [
-        (1, "field_skill"),
-        (1, "gi_triple"),
-        (1, "field_2"),
-        (2, "field_skill"),
-        (2, "gi_series"),
-        (2, "field_4"),
-        (4, "field_skill"),
-        (4, "gi_pair"),
-        (4, "field_3"),
-        (3, "field_skill"),
-        (3, "gi_pair"),
-        (3, "field_1"),
-        (1, "field_burst"),
-        (1, "gi_charge"),
-        (1, "field_skill"),
-    ]:
-        raise ValueError("steel training sequence changed")
-    return replace(combo, steps=tuple(rows))
+    from .characters import steel_party
+
+    return replace(combo, steps=steel_party(combo, combo.battle, macro=True).combo.steps)
 
 
 def valid_frame(model, frame, slot):

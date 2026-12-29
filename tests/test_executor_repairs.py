@@ -55,7 +55,9 @@ class GrammarTests(TestCase):
 class SafetyTests(TestCase):
     def test_body_is_bound_to_each_game(self):
         self.assertEqual(set(SITES), set(GUARDS))
-        self.assertEqual(len(SITES), 5)
+        from apps.claude_sessions import CHANNEL_TITLES
+
+        self.assertEqual(set(SITES), set(CHANNEL_TITLES))
         for g, site in SITES.items():
             f = frame(1)
             f.window.game = g
@@ -106,11 +108,25 @@ class SafetyTests(TestCase):
         event, _, digest = repair_event(
             "nte", site.node, site.intent, site.pages, f, mode="replay", fields=fields
         )
+        event["data"]["frame_source"] = {
+            "frame_id": f.frame_id,
+            "captured_ns": f.captured_ns,
+            "latest_id": f.frame_id,
+            "latest_ns": f.captured_ns,
+        }
         return (
             f,
             fields,
             {
                 "event": event,
+                "frame_reads": [
+                    {
+                        "view": "latest",
+                        "sha256": event["preview"],
+                        "frame_id": f.frame_id,
+                        "captured_ns": f.captured_ns,
+                    }
+                ],
                 "frame_id": 1,
                 "binding": event_hash(event),
                 "source_sha256": digest,

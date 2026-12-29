@@ -1,13 +1,24 @@
 """Closed-loop combat, then follow the souvenir marker. Never authorize payment here."""
 
 import time
+from dataclasses import dataclass, replace
 
-from apps.combo_library import HUMAN, NTE_TEAM, Battle, demonstrated, select
+from apps.combo_library import (
+    HUMAN,
+    NTE_ROTATIONS,
+    NTE_TEAM,
+    Battle,
+    demonstrated,
+    select,
+)
 from apps.human_rotation import Feedback
+from apps.party import PartyState, TeamPlan
 from apps.target_tracking import TargetTrackingController
+from apps.tracking import rim_turn
 from ext_intf import LaunchError
 
 from .agent import VERSION
+from .characters import CHARACTERS, TEAM_BUILDERS
 from .city import CITY_AFTER
 
 
@@ -22,23 +33,96 @@ def direction(x, y=250):
     return "field_" + ("fine_" if abs(offset) < 205 else "") + ("left" if offset < 0 else "right")
 
 
-def fitted_rotation(vision, pair, battle):
-    """Rebind on each entry. Never infer an ordered lineup from the requested slot."""
+@dataclass
+class SouvenirApproach:
+    """The lower rim can mean behind, not necessarily close enough to back up."""
+
+    last: tuple | None = None
+    previous: str | None = None
+    backed: bool = False
+    sweep: str = "field_right"
+
+    completed_ns: int | None = None
+
+    def steer(self, marker, now_ns=None):
+        if marker is None:
+            # An obscured icon alone does not locate a reward behind us.
+            return self.sweep
+        action = direction(*marker)
+        if action == "field_walk" and marker[1] >= 235:
+            # Approaching a near marker, resample after 250 ms rather than
+            # committing to another full 800 ms forward walk.
+            return "nte_step"
+        if action != "field_back":
+            return action
+        fresh = (now_ns is None and self.completed_ns is None) or (
+            now_ns is not None
+            and self.completed_ns is not None
+            and 0 < now_ns - self.completed_ns <= 4_000_000_000
+        )
+        if (
+            fresh
+            and not self.backed
+            and self.previous in ("field_walk", "nte_step")
+            and self.last
+            and abs(self.last[0] - 480) < 74
+            and self.last[1] <= 350
+            and abs(marker[0] - 480) <= 180
+        ):
+            return "field_back"
+        return rim_turn(marker, self.last, self.previous, lower=426)
+
+    def sent(self, action, marker, completed_ns=None):
+        self.completed_ns = completed_ns
+        self.last, self.previous = marker, action
+        self.backed |= action == "field_back"
+        if action in ("field_left", "field_fine_left", "field_right", "field_fine_right"):
+            self.sweep = "field_left" if action.endswith("left") else "field_right"
+
+
+def fitted_party(vision, pair, battle):
+    """Verify both exposures. Reference IDs describe portraits, not current keys."""
     if (
         len(pair) != 2
+        or battle.game != "nte"
         or battle.mode != "standard"
-        or not all(vision.team(f.pixels) and vision.read(f.pixels) == "FIGHT" for f in pair)
+        or not all(vision.read(f.pixels) == "FIGHT" for f in pair)
     ):
         return None
-    for spec in HUMAN.values():
+    profiles = NTE_ROTATIONS.get(battle.slots)
+    if not profiles:
+        return None
+    order = getattr(vision, "portrait_order", None)
+    if order:
+        first, last = (order(f.pixels) for f in pair)
+        bank = (*battle.slots, *getattr(vision, "extra_portraits", {}))
         if (
-            spec.game == battle.game == "nte"
-            and spec.stage == battle.stage
-            and spec.version == battle.version
-            and spec.difficulty == battle.difficulty
-            and spec.slots == battle.slots
+            first is None
+            or first != last
+            or len(first) != len(battle.slots)
+            or len(set(first)) != len(first)
+            or any(not 0 <= n < len(bank) for n in first)
         ):
-            return demonstrated(spec)
+            return None
+        battle = replace(battle, slots=tuple(bank[n] for n in first))
+    elif not all(vision.team(f.pixels) for f in pair):
+        return None
+    spec = next((HUMAN[k] for k in profiles if HUMAN[k].stage == battle.stage), HUMAN[profiles[0]])
+    source = demonstrated(spec)
+    if not source:
+        return None
+    try:
+        plan = TeamPlan.from_demo(source, CHARACTERS)
+        build = TEAM_BUILDERS.get(frozenset(battle.slots))
+        return (build(plan) if build else plan).bind(battle)
+    except (KeyError, ValueError):
+        return None
+
+
+def fitted_rotation(vision, pair, battle):
+    """Expose the compiled steps for the existing cross-game replay report."""
+    party = fitted_party(vision, pair, battle)
+    return party.combo if party else None
 
 
 def reward_view(image, battle):
@@ -46,9 +130,21 @@ def reward_view(image, battle):
     from visual_processing.games.human_cues import matches
     from visual_processing.games.nte_growth import result_energy
 
-    if battle not in (HUMAN["gallery"], HUMAN["clock"], HUMAN["judge"]):
+    route = next(
+        (
+            key
+            for key in ("gallery", "clock", "judge")
+            if battle.game == "nte"
+            and battle.stage == HUMAN[key].stage
+            and battle.difficulty == HUMAN[key].difficulty
+            and battle.mode == "standard"
+            and sorted(battle.slots) == sorted(HUMAN[key].slots)
+        ),
+        None,
+    )
+    if not route:
         return None
-    boss = battle == HUMAN["judge"]
+    boss = route == "judge"
     if matches("nte", "boss_loot" if boss else "souvenir", image):
         return "BOSS_PROMPT" if boss else "LOOT", None
     if matches("nte", "boss_offer" if boss else "cassette_offer", image):
@@ -66,12 +162,51 @@ def active_pair(v, pair):
     return b if a == b else None
 
 
-def play_fitted(s, combo, wait, *, mid_fight=False):
-    """Scene changes cancel the rotation, including during a blocked swap."""
-    from . import canhong
+def paired_health(s):
+    """Use only the current pair for an entry or repeat decision."""
+    from visual_processing.games.nte_city import party_health
 
-    rotation, v = Feedback(combo), s.vision
-    swap = canhong.enabled_segment(combo, s.state)
+    party = getattr(s, "party_state", None)
+    if (
+        isinstance(party, PartyState)
+        and party.health
+        and party.health.get("session_id") == s.pair[-1].session_id
+        and party.health.get("frames") == [f.frame_id for f in s.pair]
+    ):
+        return party.health
+    return party_health(s.pair)
+
+
+def observe_party(s, pair, *, health=None, world=False):
+    """Refresh from accepted HUD pairs only. Never transfer a roster across entries."""
+    from visual_processing.games.nte_city import party_health
+
+    party = getattr(s, "party_state", None)
+    if (
+        not isinstance(party, PartyState)
+        or (world and party.combo)
+        or party.session_id not in (None, pair[-1].session_id)
+    ):
+        party = s.party_state = PartyState("nte", 4)
+    if party.frame_id != pair[-1].frame_id:
+        slot = active_pair(s.vision, pair) if hasattr(s.vision, "active_slot") else None
+        if party.observe(pair[-1], slot, health if health is not None else party_health(pair)):
+            s.state["party"] = party.snapshot()
+    return party.active_slot
+
+
+def play_fitted(s, combo, wait, *, mid_fight=False, party=None):
+    """Scene changes cancel the rotation, including during a blocked swap."""
+    if party is None:
+        party = TeamPlan.from_demo(combo, CHARACTERS).bind(combo.battle)
+    s.party_state = party
+    combo = party.combo
+    rotation = Feedback(combo)
+
+    def observed_slot(_vision, pair):
+        return observe_party(s, pair)
+
+    special, swap = party.opening(s.state)
     targets = TargetTrackingController(
         "nte",
         mid_fight=mid_fight,
@@ -79,11 +214,14 @@ def play_fitted(s, combo, wait, *, mid_fight=False):
         middle_bound=s.state.get("lock_binding", "middle") == "middle",
     )
     deadline = time.monotonic() + 85
-    s.state["human_combo"] = combo.id
+    s.state.pop("rotation_issue", None)
+    binding = combo.metadata()
+    binding["source_version"] = party.source_version
+    s.state.update(human_combo=combo.id, rotation_binding=binding, team_binding=binding)
     for _ in range(105):
         if time.monotonic() >= deadline:
             break
-        slot = active_pair(v, s.pair)
+        slot = observe_party(s, s.pair)
         frame = s.pair[-1]
         move = rotation.propose(slot, frame.captured_ns)
         if not move:
@@ -103,6 +241,7 @@ def play_fitted(s, combo, wait, *, mid_fight=False):
             reason=move.reason,
             frame=frame.frame_id,
             tracking=target.log(),
+            **party.step(move.index),
         )
         if target.operation:
             intent = {"LOCK": "relock", "SEEK": "turn_target"}.get(target.phase)
@@ -119,14 +258,14 @@ def play_fitted(s, combo, wait, *, mid_fight=False):
             eligible
             and swap
             and rotation.cursor == 0
-            and slot == 2
+            and slot == combo.battle.opener
             and s.guard
             and not s.state.get("pending")
-            and canhong.cue(s.pair[-1].pixels) in ("blade", *canhong.SPECIAL)
+            and special.ready(s.pair[-1].pixels)
         ):
             before = targets.last
             try:
-                scene = canhong.run(s, active_pair, deadline, targets=targets, opening=target)
+                scene = special.run(s, observed_slot, deadline, targets=targets, opening=target)
                 if scene == "FIGHT" and targets.last == before:
                     # No opener was sent. Resume the feedback loop on fresh
                     # evidence, without virtually consuming the first segment.
@@ -186,23 +325,37 @@ def fight(
             raise LaunchError("NO_PARTY", "开场队伍或进度未确认")
         combo = getattr(v, "coin_trial", None) or getattr(v, "coin_combo", None)
         if combo is None:
-            combo = select(Battle("nte", VERSION, stage, level, NTE_TEAM, 1))
-        elif (stage, level, s.state.get("package")) != (
-            combo.battle.stage,
-            combo.battle.difficulty,
-            combo.battle.version,
+            combo = select(
+                Battle("nte", s.state.get("package") or VERSION, stage, level, NTE_TEAM, 1)
+            )
+        elif (stage, level) != (combo.battle.stage, combo.battle.difficulty) or (
+            getattr(v, "coin_trial", None) and s.state.get("package") != combo.battle.version
         ):
-            raise LaunchError("TRIAL_SCOPE", "试用连招仅限原关卡和版本")
+            raise LaunchError("TRIAL_SCOPE", "关卡不匹配或试用连招超出授权")
+        elif s.state.get("package"):
+            combo = replace(combo, battle=replace(combo.battle, version=s.state["package"]))
         fitted = (
-            fitted_rotation(v, s.pair, combo.battle)
+            fitted_party(v, s.pair, combo.battle)
             if getattr(s, "use_demonstrations", False) is True
             and not getattr(v, "coin_trial", None)
             else None
         )
+        if (
+            not fitted
+            and combo.battle.slots in NTE_ROTATIONS
+            and not getattr(v, "coin_trial", None)
+            and getattr(s, "use_demonstrations", False) is True
+        ):
+            s.state.update(
+                rotation_binding=None,
+                human_combo=None,
+                rotation_issue="unverified_party_or_profile",
+            )
+            raise LaunchError("NO_PARTY", "展馆双帧配队或连招未核实，需要复核，禁止套用旧一号位宏")
         if continuing and not fitted:
             raise LaunchError("NO_PARTY", "续战需双帧确认原四人编队和当前战斗")
         if fitted:
-            scene = play_fitted(s, fitted, wait, mid_fight=bool(continuing))
+            scene = play_fitted(s, fitted.combo, wait, mid_fight=bool(continuing), party=fitted)
             steps = ()
         else:
             s.submit("opener", "field_1")
@@ -238,10 +391,8 @@ def fight(
                 raise LaunchError("SWITCH", "未确认二号位上场")
     if combat_only:
         return scene
-    backed = False
+    seek = SouvenirApproach()
     sweeps = 0
-    turn = "field_right"
-    previous = None
     reported = None
     from apps.state_watch import ActionProgress
 
@@ -256,7 +407,7 @@ def fight(
         s.state.setdefault("executor_repairs", []).append(dict(kind=kind, **data))
 
     for step in range(23):
-        if scene == "PAY" and resume and previous is None:
+        if scene == "PAY" and resume and seek.previous is None:
             return scene
         # Each accepted scene came from Session.observe. Stop combat even when
         # the souvenir prompt appeared before we sampled the victory banner.
@@ -266,9 +417,7 @@ def fight(
             reported = scene
         if scene == "LOOT":
             if stage == "雕塑展馆" and hasattr(s, "state"):
-                from visual_processing.games.nte_city import party_health
-
-                hp = party_health(s.pair)
+                hp = paired_health(s)
                 s.state.update(active_hp=hp["active"], party_hp=hp)
             if stop_at_souvenir:
                 return scene
@@ -278,6 +427,7 @@ def fight(
             raise LaunchError("NOT_WON", "未确认挑战成功 " + scene)
         # The VP pair already checked two distinct exposures and the 56px
         # drift limit. A fresh thumbnail-only query would lose L2 recoveries.
+        bearing = None
         gate = getattr(s, "gate", None)
         if gate and gate.last and gate.last.scene == "VICTORY":
             if gate.last.frame.frame_id != s.pair[-1].frame_id or (
@@ -285,32 +435,26 @@ def fight(
             ):
                 raise LaunchError("MARKER", "纪念品定位与当前画面不一致")
             if gate.last.evidence.get("search_only") is True and not gate.last.facts.get("marker"):
-                if not backed and (previous == "field_walk" or (resume and sweeps == 2)):
-                    backed = True
-                    action = "field_back"
-                elif sweeps >= 10 and (recoveries >= 2 or not getattr(s, "supervisor", None)):
+                if sweeps >= 10 and (recoveries >= 2 or not getattr(s, "supervisor", None)):
                     raise LaunchError("MARKER", "转动视角后仍无纪念品方向")
-                else:
-                    sweeps += 1
-                    action = turn
+                sweeps += 1
             else:
                 mx, my = gate.last.facts["marker"]
-                action = direction(mx // 2, my // 2)
+                bearing = mx // 2, my // 2
         else:
             x, y = [v.marker(f.pixels) for f in s.pair]
             if x is not None and y is not None and max(abs(a - b) for a, b in zip(x, y)) <= 28:
-                action = direction(*y)
+                bearing = y
             elif (
-                not backed
-                and previous == "field_walk"
-                and stage != "硬币记"
-                and x is None
+                x is None
                 and y is None
+                and stage != "硬币记"
+                and seek.previous in ("field_walk", "nte_step")
             ):
-                backed = True
-                action = "field_back"
+                sweeps += 1
             else:
                 raise LaunchError("MARKER", "未连续确认纪念品坐标")
+        action = seek.steer(bearing, getattr(s.pair[0], "captured_ns", None))
         # Re-read the scene after a delegated move; never act on the old marker.
         if (
             getattr(s, "supervisor", None)
@@ -332,6 +476,8 @@ def fight(
                     s.supervisor.advisor,
                     s.pair[-1],
                     marker(xy, movement.actions),
+                    prior=s.pair[0],
+                    recent=[(op, "SENT") for op in movement.actions],
                     pending=False,
                     log=audit,
                 ):
@@ -348,15 +494,14 @@ def fight(
             if not fix:
                 scene = s.recover_stall("VICTORY", CITY_AFTER["navigate"], movement.actions)
             movement.clear()
-            sweeps, previous = 0, None
+            sweeps = 0
+            seek.last = seek.previous = None
             if not fix:
                 continue
             action = fix
-        # A short occlusion on the left must not reverse the previous camera sweep.
-        if action in ("field_left", "field_fine_left", "field_right", "field_fine_right"):
-            turn = "field_left" if action.endswith("left") else "field_right"
-        previous = action
+            bearing = None  # delegated advice did not use the old pair
         s.submit("navigate", action)
+        seek.sent(action, bearing, getattr(getattr(s, "receipt", None), "completed_ns", None))
         movement.sent(action, scene)
         wait(s.tracker.settle(action) if getattr(s, "tracker", None) else 0.36)
         scene = s.observe(10, expected=CITY_AFTER["navigate"])

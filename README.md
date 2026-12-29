@@ -6,21 +6,23 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 ## 开发进度
 
-**五款游戏的接手指南**　[星铁](skills/starrail/SKILL.md) · [绝区零](skills/zzz/SKILL.md) · [鸣潮](skills/wuthering/SKILL.md) · [原神](skills/genshin/SKILL.md) · [异环](skills/nte/SKILL.md)
+**六款游戏的接手指南**　[星铁](skills/starrail/SKILL.md) · [绝区零](skills/zzz/SKILL.md) · [鸣潮](skills/wuthering/SKILL.md) · [原神](skills/genshin/SKILL.md) · [异环](skills/nte/SKILL.md) · [白银之城](skills/silverpalace/SKILL.md)
 
 **视觉处理**　五款游戏的系统界面从首帧使用 L3，目标每秒 2 帧。战斗或追踪需要快速响应时使用 L1，丢失目标再升档。[观测策略与移动对照](docs/Visual-Stream.md#tracking) · [各游戏的实测范围](docs/Development.md)
 
-**本轮更新**　[五款游戏的回归记录](docs/Daily-Followup.md)列出每款的改动和待实测步骤。动作游戏分别处理[战斗索敌](docs/Target-Tracking.md)与[战后移动](docs/Tracking-Controller.md)。[装备筛选](docs/Equipment-Screening.md)区分策略保留和识别缺口。阻塞问题按需走[临时纠错](docs/Adaptive-Rules.md#executor-repair)，其他疑点由[学习队列](docs/Continuous-Learning.md)在游戏退出后复核。
+**六款游戏的更新**　[白银之城](docs/SilverPalace-Control-Flow.md)增加独立的回放、战斗练习和实验性每日入口。星铁加入[委托领取与自动续派](docs/StarRail-Daily.md#assignments)。菜单识别可过滤 [NEW、红点和角标](docs/Navigation-Badges.md)。动作游戏可按[队伍和角色](docs/Combat-Routines.md)复用连招，并根据[奖励点方向](docs/Reward-Tracking.md)修正移动。
+
+**每日主流程**　[五款游戏的回归记录](docs/Daily-Followup.md)列出每款的改动和待实测步骤。动作游戏分别处理[战斗索敌](docs/Target-Tracking.md)与[战后移动](docs/Tracking-Controller.md)。[装备筛选](docs/Equipment-Screening.md)区分策略保留和识别缺口。阻塞问题按需走[临时纠错](docs/Adaptive-Rules.md#executor-repair)，其他疑点由[学习队列](docs/Continuous-Learning.md)在游戏退出后复核。
 
 **外部协助**　[Ext Agent 实机手册](docs/Ext-Agent-Handbook.md)说明何时等待、何时恢复、哪些操作必须先核账。每轮只选一个会话，可使用 [Claude Code](docs/Claude-Control.md) 或 [Terra](docs/Terra.md)。默认由本地 IA 执行。
 
-[五款游戏分别加载 Ext Agent 上下文](docs/Ext-Agent-Context.md)。[绝区零和鸣潮每日复盘](docs/Daily-Recovery.md)记录了多段登录、柜台交互、声骸盒补分和结算重挑的验证范围。
+[六款游戏分别加载 Ext Agent 上下文](docs/Ext-Agent-Context.md)。[绝区零和鸣潮每日复盘](docs/Daily-Recovery.md)记录了多段登录、柜台交互、声骸盒补分和结算重挑的验证范围。
 
 五款游戏共用 [L3 文字识别](docs/L3-OCR-Replay.md) 和 [Action Retry](docs/VP-IA-Retry-OCR.md)。本地 IA 按节点选择识别级别，复核结果后再转移。共 21 项可重复导航或柜台交互有明确的补发上限。领奖、消耗和装备标记未决时只复核。
 
 [星铁和鸣潮菜单实验](docs/L3-Menu-Replay.md) · [绝区零、原神和异环菜单实验](docs/L3-Menu-Three.md) · [本地异常恢复](docs/IA-Recovery.md) · [可选外部 Agent](docs/Terra.md)
 
-公开版更新于 2026-12-25。先看[五款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
+公开版更新于 2026-12-29。先看[六款游戏的开发状态](docs/Development.md)，再按需查看状态机、实验结果与源码。公开分支包含开发实现和汇总指标。原始游戏画面、逐帧操作、训练数据集、账号配置和本机标定均留在开发环境。
 
 | 游戏 | 任务流程 | IA 与 VP | 当前证据 |
 |---|---|---|---|
@@ -29,6 +31,7 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 | [绝区零](docs/Development.md#zzz) | [日常和清电量](docs/ZZZ-Control-Flow.md) | [状态机](docs/IA-States.md#绝区零) · [节点](docs/IA-Nodes.md#绝区零) | 已分段核实四档、巡防和城募，驱动盘槽位复核已回放 |
 | [原神](docs/Development.md#genshin) | [树脂和历练点](docs/Genshin-Control-Flow.md) | [状态机](docs/IA-States.md#原神) · [节点](docs/IA-Nodes.md#原神) | 7.3 培养检查、秘境和领奖已分段验证，完整连续流程待复测 |
 | [异环](docs/Development.md#nte) | [培养与补给](docs/NTE-Control-Flow.md) | [状态机](docs/IA-States.md#异环) · [节点](docs/IA-Nodes.md#异环) | 1.6.9 雕塑展馆、纪念品与每日收尾分段通过，需本地标定 |
+| [白银之城](docs/Development.md#silverpalace) | [足迹、历练与奖励](docs/SilverPalace-Control-Flow.md) | [状态机](docs/IA-States.md#白银之城) · [节点](docs/IA-Nodes.md#白银之城) | 独立实验入口，需本地校准，未加入默认每日队列 |
 
 - **Visual Processing (VP)**　[分级观测](docs/Visual-Levels.md) · [持续观测与轻量网络](docs/Visual-Stream.md) · [置信度与未知场景](docs/Visual-Quality.md) · [局部可用证据](docs/Visual-Handlers.md)
 - **Intelligent Agent (IA)**　[各游戏本地控制](docs/Local-Control.md) · [状态机图集](docs/IA-States.md) · [节点与转移表](docs/IA-Nodes.md) · [默认策略](docs/Daily-Fallback.md)
@@ -36,11 +39,11 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 ### 分层状态机
 
-每款游戏都有一张主图，展开子图可以查看节点、识别档位、采样率和恢复条件。星铁和鸣潮每批结算后回到每日复核。五款游戏共 [5 张主图和 22 张子图](docs/IA-States.md)，提供 SVG、PNG 与 draw.io 源文件。
+每款游戏都有一张主图，展开子图可以查看节点、识别档位、采样率和恢复条件。星铁和鸣潮每批结算后回到每日复核。六款游戏共 [6 张主图和 22 张子图](docs/IA-States.md)，提供 SVG、PNG 与 draw.io 源文件。
 
 星铁、鸣潮和绝区零共用[启动规划与任务监控](docs/Growth-Monitor.md)。普通自动化任务在游戏启动时并行请求养成方案，首次选本时检查答复。外部方案未及时返回时使用成功历史或本地保底。退出前重新核实的目标只影响下一轮。点击对应游戏行的监控图标即可查看。
 
-[分层状态机图集](docs/IA-States.md)包含五款游戏的主图和子图。星铁按实训缺口安排挑战，五档领完后检查勋礼。鸣潮把波片消耗和活跃合并完成。绝区零先做免费日常，再按电量分派素材本或驱动盘本。详见[三款游戏的回归结果](docs/VP-IA-Regression.md)。[原神与异环](docs/Field-Nodes.md)分别核对委托奖励和活跃宝箱，副本结算后重新读进度。
+[分层状态机图集](docs/IA-States.md)包含六款游戏的主图，前五款附子图。星铁按实训缺口安排挑战，五档领完后检查勋礼。鸣潮把波片消耗和活跃合并完成。绝区零先做免费日常，再按电量分派素材本或驱动盘本。详见[三款游戏的回归结果](docs/VP-IA-Regression.md)。[原神与异环](docs/Field-Nodes.md)分别核对委托奖励和活跃宝箱，副本结算后重新读进度。
 
 [星铁主图](docs/hsm/StarRail-00.svg) · [鸣潮主图](docs/hsm/Wuthering-00.svg) · [绝区零主图](docs/hsm/ZZZ-00.svg) · [原神主图](docs/hsm/Genshin-00.svg) · [异环主图](docs/hsm/NTE-00.svg) · [182 个画面节点](docs/IA-Nodes.md) · [关键帧留存](docs/Trace-Curation.md#新实验怎样留帧)
 
@@ -74,13 +77,13 @@ $py = ".\.venv-capture\Scripts\python.exe"
 
 [四款游戏的实测配队与策略](docs/Teams.md)展示了队伍槽位、起手顺序和选本依据。例如，原神同一队伍在冰蚀 I 和 IV 采用不同轮换，绝区零则为单波和多波准备了两支队伍。完成上面的安装后，运行 `& $py -X utf8 -m examples.teams` 可以查看本地策略输出。
 
-[五款游戏进度](docs/Development.md)按实机、回放、模拟标注证据，列出各游戏待验收的场景。新场景首次接入需要独立校准。
+[六款游戏进度](docs/Development.md)按实机、回放、模拟标注证据，列出各游戏待验收的场景。新场景首次接入需要独立校准。
 
 [动作游戏连招库](docs/Combat-Routines.md) · [原神和鸣潮的策略交接](docs/Field-Policy.md) · [星铁养成规则](docs/StarRail-Policy.md)
 
 ## 配置本机
 
-运行 `& $py -m apps.launcher`，编辑目标游戏的 EXE 路径和显示器。随仓库分发的五份 [YAML](profiles/) 使用示例路径，GUI 的修改保存在本机 `.local/profiles/`。默认使用主屏，也可以为每个游戏选择副屏。4K 全屏截图在内存中转换成 1080p 模型视图，游戏和系统分辨率保持不变。配置完成后先按[只读检查](docs/Ext-Intf.md)核对窗口、分辨率和权限。
+运行 `& $py -m apps.launcher`，编辑目标游戏的 EXE 路径和显示器。随仓库分发的六份 [YAML](profiles/) 使用示例路径，GUI 的修改保存在本机 `.local/profiles/`。默认使用主屏，也可以为每个游戏选择副屏。4K 全屏截图在内存中转换成 1080p 模型视图，游戏和系统分辨率保持不变。配置完成后先按[只读检查](docs/Ext-Intf.md)核对窗口、分辨率和权限。
 
 **实机操作会占用前台，部分任务会消耗游戏资源或标记装备。** 请先确认游戏规则、安装版本、简体中文界面、[全屏尺寸与输入映射](docs/Ext-Intf.md#primary-4k)和策略适合自己的账号。安装后不会定时启动。请勿上传窗口截图、账号信息、日志或本机配置。诊断和训练文件默认写入本机 `traces/`。可通过[数据目录设置](docs/Trace-Curation.md#本机数据目录)将它们放在仓库外。异环和新版画面识别需要补充本地标定。参阅[运行与隐私](SECURITY.md)。
 

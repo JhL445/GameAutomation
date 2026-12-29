@@ -12,6 +12,7 @@ def main():
     cli.add_argument(
         "choice",
         choices=(
+            "resume_seek",
             "adopt",
             "weekly_then_cavern",
             "disc",
@@ -31,8 +32,11 @@ def main():
     cli.add_argument("reason")
     cli.add_argument("--scene")
     cli.add_argument("--advice", type=json.loads)
+    cli.add_argument("--command", type=json.loads)
     args = cli.parse_args()
-    submit(args.token, args.choice, args.reason, args.scene, advice=args.advice)
+    submit(
+        args.token, args.choice, args.reason, args.scene, advice=args.advice, command=args.command
+    )
     print("submitted")
 
 

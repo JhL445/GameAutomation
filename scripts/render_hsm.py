@@ -13,6 +13,7 @@ GAMES = {
     "zzz": ("ZZZ", "绝区零"),
     "genshin": ("Genshin", "原神"),
     "nte": ("NTE", "异环"),
+    "silverpalace": ("SilverPalace", "白银之城"),
 }
 PALETTE = {
     "event": ("#E3F1FC", "#22587B"),
@@ -600,7 +601,7 @@ def planning(g):
         (
             "进入游戏后检查月卡。领取后复核结果，未见弹窗需连续 5 秒稳定世界画面，地图名可缺失。"
             if rail
-            else "连续 3 秒世界 HUD 可通过。点过日赠后必须核对结果，禁止重复领取。"
+            else "世界 HUD 稳定 3 秒可通过。已点月卡需核回执，8 秒未决转复核，不重领。"
         ),
         (
             ["A2.entry A2.supply A2.gift A2.world", "- A2.world@skip"]
@@ -634,7 +635,7 @@ def daily(g):
         (
             "每轮联网核对当期签到名，按名称匹配活动。实训五档、勋礼、活动签到分别核账。"
             if rail
-            else "活动列表找当期签到线索，名称不明交外部核对。已领、暂无和未核实分开记录，返回行迹继续。"
+            else "活动列表无匹配时补查一次，名称不明交外部核对。返回行迹后双帧核验。"
         ),
     )
     m.section(
@@ -676,8 +677,8 @@ def daily(g):
             visual=True,
         )
         m.section(
-            "勋礼",
-            "手机菜单未见入口时记为未确认。只有返回后的新证据可恢复，不能重复领奖。",
+            "委托与勋礼",
+            "先从手机检查委托，领取后核实原派遣继续运行。返回手机用新帧检查勋礼入口。",
             ["B1.phone@r B1.missions B1.honor B1.back", "- B1.gift@r B1.daily@back"],
             [
                 "B1.phone@r B1.missions B1.honor B1.back",
@@ -1030,7 +1031,7 @@ def zzz():
         "zzz",
         1,
         "01   免费日常",
-        "进入大世界后按 O 检查免费签到，再查邮箱。返回手册按活跃选任务，每项完成后重读。",
+        "按 O 查签到，再查邮箱。NEW 只辅助定位页签，按活跃和档位核实进度。",
     )
     m.section(
         "入场与手册",
@@ -1163,6 +1164,11 @@ def render(games=None):
     if FONT not in QFontDatabase().families():
         raise RuntimeError(f"Missing font for Chinese labels: {FONT}")
     for game in games or GAMES:
+        if game == "silverpalace":
+            from scripts.render_silverpalace_hsm import draw
+
+            draw(Map)
+            continue
         if game in ("genshin", "nte"):
             from scripts.render_field_hsm import draw
 

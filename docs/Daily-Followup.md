@@ -28,3 +28,11 @@
 ```powershell
 python -B -m unittest tests.test_daily_followup tests.test_genshin_expedition tests.test_action_screening tests.test_executor_repairs
 ```
+
+## 鸣潮的月卡、活动与行迹复核
+
+[入场控制](../apps/sweep_routes.py)把已点月卡后的等待与登录、加载分开计时。双帧确认获得物品与关闭提示，8 秒未确认交接复核，避免重复领取。[活动检查](../apps/field_live.py)在列表未匹配时补查一次，仍未知就记录并交由外部核对。角标无法证明存在可领的签到。
+
+[行迹判断](../apps/wuthering/menus.py)允许模板和 L3 互相补位。两张图的方式不同就重新读两张，逐张核实同一任务、波片进度和奖励档位。[任务识别](../visual_processing/games/wuthering_daily.py)并行处理双帧，不能用前一帧补后一帧的缺项。
+
+历史离线对照中，37 对详细识别的中位耗时从 220.8 毫秒下降至 150.4 毫秒。该数值只衡量识别，实际登录和每日总时长还需要单独测量。[菜单单元测试](../tests/test_wu_menus.py)可独立运行。

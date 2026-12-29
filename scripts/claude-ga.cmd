@@ -7,7 +7,7 @@ if not "%~2"=="" goto usage
 if "%~1"=="" goto run
 if /i "%~1"=="status" goto status
 if /i "%~1"=="--status" goto status
-for %%G in (starrail hsr zzz wuwa wuthering genshin nte) do if /i "%~1"=="%%G" (
+for %%G in (starrail hsr zzz wuwa wuthering genshin nte silverpalace sp) do if /i "%~1"=="%%G" (
   set "GA_ACTION=here %%G"
   goto run
 )
@@ -19,18 +19,19 @@ if /i "%~1"=="--help" goto help
 if /i "%~1"=="-h" goto help
 :clearGame
 if not "%~3"=="" goto usage
-for %%G in (starrail hsr zzz wuwa wuthering genshin nte) do if /i "%~2"=="%%G" (
+for %%G in (starrail hsr zzz wuwa wuthering genshin nte silverpalace sp) do if /i "%~2"=="%%G" (
   set "GA_ACTION=clear %%G"
   goto run
 )
 goto usage
 :usage
-echo Usage: claude-ga [all / status / context / clear GAME / starrail / zzz / wuwa / genshin / nte] 1>&2
+echo Usage: claude-ga [all / status / context / clear GAME / starrail / zzz / wuwa / genshin / nte / silverpalace / sp] 1>&2
 exit /b 2
 :help
 echo claude-ga          Select and resume the original shared session in this terminal.
-echo claude-ga all      Prepare five dedicated game tabs. Reuse existing tabs.
+echo claude-ga all      Prepare five game tabs and resume opted-in drafts.
 echo claude-ga zzz      Select a game tab for debugging. Also starrail, wuwa, genshin, nte.
+echo claude-ga sp       Open the Silver Palace replay channel in this terminal.
 echo claude-ga clear zzz  Clear one idle game conversation and rebind in its running tab.
 echo claude-ga status   Show channel readiness without starting Claude.
 echo claude-ga context  Show recent compaction and token counts without calling Claude.

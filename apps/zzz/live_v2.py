@@ -665,6 +665,7 @@ class Live:
                         self.supervisor.advisor,
                         f,
                         cafe(f.pixels, cafe_vision, agent.controller.cafe_clicks),
+                        recent=[("next_dialog", receipt.state)],
                         pending=False,
                         log=audit,
                     ):
@@ -1078,7 +1079,12 @@ def full_task(live, vp, ctrl, campaign):
     live.campaign = campaign
     status = live.status
     if not status.get("resume_patrol"):
-        daily = live.run(vp, "daily", ctrl)
+        if status.get("resume_meter"):
+            from .closing import resume_meter
+
+            daily = resume_meter(live, vp, ctrl, campaign, check_window)
+        else:
+            daily = live.run(vp, "daily", ctrl)
         campaign.authorize(
             daily=status.get("daily_verified"),
             pending=bool(

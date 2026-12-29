@@ -2,7 +2,7 @@
 
 [分层状态机总览](IA-States.md) · [回放结果与接入说明](IA-Replay.md) · [公用状态机](../apps/node_control.py) · [生成脚本](../scripts/render_ia_nodes.py)
 
-星铁、鸣潮与绝区零启动时并行规划。星铁与鸣潮首次需要挑战才取答复，后续批次复用冻结方案。绝区零先做日常，再按电量分派副本。原神核对委托与树脂，异环分别核对活跃、五档和赏令。业务节点由上游已核实的事件驱动，画面节点根据新帧、局部特征和历史位置定位。非视觉任务不调用 VP。系统界面直接使用 L3，实时战斗和移动追踪从 L1 开始。漏检时按需升 L2，仍不明确再升 L3。复查不改变节点的常规档位。表中 FPS 是目标采样率。
+星铁、鸣潮与绝区零启动时并行规划。星铁与鸣潮首次需要挑战才取答复，后续批次复用冻结方案。绝区零先做日常，再按电量分派副本。原神核对委托与树脂，异环分别核对活跃、五档和赏令。白银之城单独核对足迹、精力、战后寻奖和结算。业务节点由上游已核实的事件驱动，画面节点根据新帧、局部特征和历史位置定位。非视觉任务不调用 VP。系统界面直接使用 L3，实时战斗和移动追踪从 L1 开始。漏检时按需升 L2，仍不明确再升 L3。复查不改变节点的常规档位。表中 FPS 是目标采样率。
 
 所有普通任务还可因阻塞进入 D4，因异常进入 D1。有未核实输入时禁止正常推进和重启。D2 最多恢复三次。子节点可停留原处，只有目标证据成立才允许跨节点切换。等待和升档不增加有效失败次数。即使识别正常，动作后进度不变或反复往返也会触发当前游戏的 Ext Agent 复核。移动追踪按寻路进展单独判断，战斗循环不计为菜单重试。未决操作只核账，不重发。
 
@@ -409,3 +409,57 @@
 | drops.DETAIL | 卡带与标记 | 事件 | L3 / 2 | pay.DROPS、pay.GALLERY_REWARD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
 | D1.RECONNECT | 网络重连 | 周期 | L3 / 2 | login.ENTRY、login.MONTHLY、world.WORLD、entry.DOOR | 登录中连续重连满 60 秒才评估重启，3 次 / 120 秒 |
 | D4.FULL | 背包已满 | 事件 | L3 / 2 | 结束 | 停止并归档 |
+
+## 白银之城
+
+[主状态机](hsm/SilverPalace-00.svg) · [任务流程](SilverPalace-Control-Flow.md) · [配置及判定条件](../apps/silverpalace/nodes.py)
+
+### 业务节点
+
+| ID | 任务 | 模式 | VP / FPS | 已核实事件 → 下一节点 | 本地预案 |
+|---|---|---|---|---|---|
+| A1 | 归档回放 | 事件 | 无 / 0 | `recorded` → login | 复查上游证据，3 次 |
+| login | 入场与弹窗 | 事件 | L3 / 2 | `hud` → world | 等加载和前台稳定，4 次 |
+| world | 大世界与入口 | 事件 | L3 / 2 | `open` → daily、`extras` → extras | 重读关键区域，3 次 |
+| extras | 签到与信箱 | 事件 | L3 / 2 | `checked` → daily、`defer` → daily | 重读关键区域，3 次 |
+| daily | 城中漫游与足迹 | 事件 | L3 / 2 | `gap` → plan、`available` → rewards、`verified` → pass | 重读关键区域，3 次 |
+| plan | 核对目标与缺口 | 事件 | L3 / 2 | `property` → property、`farm` → entry、`unknown` → D4 | 重读关键区域，3 次 |
+| property | 房产证券 | 事件 | L3 / 2 | `checked` → daily | 重读关键区域，3 次 |
+| entry | 历练与精力 | 事件 | L3 / 2 | `verified` → combat | 重读关键区域，3 次 |
+| combat | 队伍、索敌与连招 | 连续 | L1 / 24 | `clear` → seek、`result` → settle | 中断连招并重认战斗状态，3 次 |
+| seek | 定位发光点与领取提示 | 连续 | L1 / 18 | `prompt` → settle、`reacquired` → settle | 暂停移动并重找目标，3 次 |
+| settle | 结算与资源变化 | 事件 | L3 / 2 | `receipt` → daily、`repeat_verified` → entry | 只复核结果，禁止重复提交，3 次 |
+| rewards | 足迹与逐档领取 | 事件 | L3 / 2 | `receipt` → daily、`defer` → daily | 只复核结果，禁止重复提交，3 次 |
+| pass | 侦探行令 | 事件 | L3 / 2 | `checked` → end | 重读关键区域，3 次 |
+| end | 行令回执核验 | 事件 | 无 / 0 | 结束 | 停止并归档 |
+| D1 | 仅重读当前步骤 | 周期 | L3 / 2 | `unresolved` → D4、`unsafe` → D6 | 只复核结果，禁止重复提交，3 次 |
+| D4 | 冻结现场待复核 | 事件 | 无 / 0 | 结束 | 停止并归档 |
+| D6 | 停止并记录 | 事件 | 无 / 0 | 结束 | 停止并归档 |
+
+### 画面节点
+
+| ID | 定位依据 | 模式 | VP / FPS | 允许到达的下一个画面节点 | 本地预案 |
+|---|---|---|---|---|---|
+| login.LOGIN | 登录与加载 | 事件 | L3 / 2 | login.MONTHLY、world.WORLD | 等加载和前台稳定，4 次 / 120 秒 |
+| login.MONTHLY | 月卡展示 | 事件 | L3 / 2 | login.MONTHLY_REWARD、world.WORLD | 等加载和前台稳定，4 次 / 120 秒 |
+| login.MONTHLY_REWARD | 月卡回执 | 事件 | L3 / 2 | world.WORLD | 等加载和前台稳定，4 次 / 120 秒 |
+| extras.EVENTS | 浏览活动 | 事件 | L3 / 2 | extras.SIGN_IN、world.WORLD、daily.DAILY | 重读关键区域，3 次 / 14 秒 |
+| property.ASSIST | 协助报告 | 事件 | L3 / 2 | property.DISPATCHED、property.PROPERTY | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| property.DISPATCHED | 已派出 | 事件 | L3 / 2 | property.PROPERTY、world.WORLD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| entry.MAP | 传送入口 | 事件 | L3 / 2 | world.WORLD、entry.ENTRANCE | 等加载和前台稳定，4 次 / 120 秒 |
+| entry.ENTRANCE | 发光入口 | 连续 | L1 / 18 | entry.STAGE | 暂停移动并重找目标，3 次 / 5 秒 |
+| entry.STAGE | 难度确认 | 事件 | L3 / 2 | combat.FIGHT | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| seek.PICKUP | 领取奖励提示 | 连续 | L1 / 18 | settle.PAY | 暂停移动并重找目标，3 次 / 5 秒 |
+| settle.PAY | 精力倍率确认 | 事件 | L3 / 2 | settle.SETTLEMENT | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pass.PASS_REWARDS | 行录奖励 | 事件 | L3 / 2 | pass.RECEIPT | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pass.RECEIPT | 获得回执 | 事件 | L3 / 2 | pass.PASS_REWARDS、world.WORLD | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| world.WORLD | 大世界 HUD | 事件 | L3 / 2 | extras.EVENTS、extras.SIGN_IN、extras.MAIL、daily.DAILY | 重读关键区域，3 次 / 14 秒 |
+| extras.SIGN_IN | 登录活动 | 事件 | L3 / 2 | extras.MAIL、world.WORLD、daily.DAILY | 重读关键区域，3 次 / 14 秒 |
+| extras.MAIL | 信箱 | 事件 | L3 / 2 | world.WORLD、daily.DAILY | 重读关键区域，3 次 / 14 秒 |
+| daily.DAILY | 城中漫游 | 事件 | L3 / 2 | property.PROPERTY、entry.TRIALS、pass.PASS、world.WORLD | 重读关键区域，3 次 / 14 秒 |
+| property.PROPERTY | 房产证券 | 事件 | L3 / 2 | property.ASSIST、world.WORLD、daily.DAILY | 重读关键区域，3 次 / 14 秒 |
+| entry.TRIALS | 历练 | 事件 | L3 / 2 | entry.MAP、entry.STAGE、combat.FIGHT、world.WORLD | 重读关键区域，3 次 / 14 秒 |
+| combat.FIGHT | 战斗 | 连续 | L1 / 24 | seek.SEEK、settle.SETTLEMENT | 中断连招并重认战斗状态，3 次 / 4 秒 |
+| seek.SEEK | 场内交互 | 连续 | L1 / 18 | seek.PICKUP、settle.PAY、settle.SETTLEMENT | 暂停移动并重找目标，3 次 / 5 秒 |
+| settle.SETTLEMENT | 战后结算 | 事件 | L3 / 2 | world.WORLD、daily.DAILY、entry.TRIALS | 只复核结果，禁止重复提交，3 次 / 22 秒 |
+| pass.PASS | 行录纪事 | 事件 | L3 / 2 | pass.PASS_REWARDS、world.WORLD | 重读关键区域，3 次 / 14 秒 |

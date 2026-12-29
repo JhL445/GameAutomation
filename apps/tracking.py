@@ -7,8 +7,35 @@ from visual_processing.stream import VisionRequest
 RATES = {"genshin": 18, "wuthering": 18, "nte": 20}
 DETAIL = VisionRequest("L3", 2)
 MOTION = frozenset(
-    ("field_left", "field_right", "field_fine_left", "field_fine_right", "field_walk", "field_back")
+    (
+        "field_left",
+        "field_right",
+        "field_fine_left",
+        "field_fine_right",
+        "field_walk",
+        "field_back",
+        "nte_step",
+    )
 )
+
+
+def rim_turn(marker, previous, sent, *, lower):
+    """Keep the chosen sweep as a rear arrow crosses the centre seam.
+
+    Marker coordinates are in the two Unreal games' half-size plane. A fresh
+    front bearing releases the latch. A first sighting uses its own side.
+    """
+    x, y = marker
+    if y < lower:
+        return None
+    if (
+        previous
+        and previous[1] >= lower
+        and abs(x - 480) <= 100
+        and sent in ("field_left", "field_right")
+    ):
+        return sent
+    return "field_left" if x < 480 else "field_right"
 
 
 def motion(game):
@@ -45,7 +72,7 @@ class TrackingController:
         if op not in MOTION:
             return 0.65
         if self.game == "nte":
-            return 0.23 if op in ("field_walk", "field_back") else 0.16
+            return 0.23 if op in ("field_walk", "field_back", "nte_step") else 0.16
         if self.game == "wuthering":
             return 0.32 if op == "field_walk" else 0.23
         return 0.18 if op == "field_walk" else 0.12

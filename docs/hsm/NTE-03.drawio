@@ -98,8 +98,8 @@
         <mxCell id="tag-32" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=22;fontColor=#1B3045;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="纪念品">
           <mxGeometry x="45" y="464" width="82" height="31" as="geometry" />
         </mxCell>
-        <mxCell id="tag-33" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="战斗中双帧见屏外骷髅才重锁。通关后双帧确认纪念品才拾取，练习只定位不领取。">
-          <mxGeometry x="668" y="467" width="682" height="27" as="geometry" />
+        <mxCell id="tag-33" vertex="1" parent="1" style="text;align=right;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="按角色切换连招。前进后双帧确认纪念品翻向才短退，练习只定位不领取。">
+          <mxGeometry x="740" y="467" width="610" height="27" as="geometry" />
         </mxCell>
         <mxCell id="combat.FIGHT" vertex="1" parent="1" style="html=1;rounded=1;arcSize=20;strokeWidth=2;fillColor=#DDF4EA;strokeColor=#166755;fontFamily=Microsoft YaHei UI;" value="&lt;span style=&quot;font-size:21px;color:#166755&quot;&gt;&lt;b&gt;切人、索敌与战斗&lt;/b&gt;&lt;/span&gt;&lt;br&gt;&lt;span style=&quot;font-size:15px;color:#166755&quot;&gt;combat.FIGHT  ·  L1 / 20&lt;/span&gt;">
           <mxGeometry x="47" y="528" width="250" height="86" as="geometry" />

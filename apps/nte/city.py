@@ -244,17 +244,17 @@ def missing_source(port, target):
 
 def check_party(port, scene, *, recovery=False):
     """Do not leave the world for another fight with a red or empty party slot."""
-    from visual_processing.games.nte_city import party_health
+    from .battle import paired_health
 
     s = port.s
     require(scene in ("WORLD", "DOOR") and not s.state.get("pending"), "HEALTH_PENDING")
-    hp = party_health(s.pair)
+    hp = paired_health(s)
     port.report(party_hp=hp, active_hp=hp["active"])
     if hp["status"] == "full" or (not recovery and hp["status"] != "low"):
         return scene
     port.report(health_review="低血或血量未确认，前往电话亭免费恢复全队", heal_before=hp)
     scene = s.restore_party()
-    after = party_health(s.pair)
+    after = paired_health(s)
     require(
         scene in ("WORLD", "DOOR")
         and after["status"] == "full"

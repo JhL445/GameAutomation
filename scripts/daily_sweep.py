@@ -334,19 +334,23 @@ class Live:
     @contextmanager
     def retained_wuthering_login(self, profile, update):
         import psutil
-        from apps.wuthering.update import world_rejoin
+        from apps.wuthering.update import world_rejoin, gift_rejoin
 
         latest = next(
             reversed(Journal(ROOT / "state" / "field", "wuthering", ACCOUNT).log.values()), {}
         )
         w = WindowManager(profile).get_info()
         proc = psutil.Process(w.pid)
+        self.resume_gift = self.resume_wuthering_login and gift_rejoin(
+            latest, game_day(OFFSET), w.pid, w.hwnd
+        )
         if (
             latest.get("launch_owner") != [w.pid, w.hwnd, w.process_started]
             or not (
                 self.resume_daily == (latest.get("run_id"), latest.get("signin"))
                 and self.resume_wuthering_daily
                 and latest.get("day") == game_day(OFFSET)
+                or self.resume_gift
                 or self.resume_wuthering_login
                 and world_rejoin(latest, game_day(OFFSET), w.pid, w.hwnd)
             )
@@ -814,6 +818,9 @@ class Live:
                 port.resume_events = True
                 self.resume_events = False
                 return
+            if port.game == "wuthering" and getattr(self, "resume_gift", False):
+                self.resume_gift = False
+                port.resume_gift = True
             update("等待进入世界 · 如有登录确认请处理")
             login(port, guard)
 

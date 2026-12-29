@@ -85,3 +85,7 @@ $py = ".\.venv-capture\Scripts\python.exe"
 [启动规划与统一档案](Growth-Monitor.md)连接星铁、鸣潮及绝区零完整任务。各游戏的 IA 决定何时选本与更新快照。VP 只处理观测，控制接口继续核实前台、目标窗口和帧时效。[联测范围](VP-IA-Regression.md)单独列出。
 
 绝区零由[一张主状态机](hsm/ZZZ-00.svg)串起日常与清电量两个阶段。外部 Agent 在启动时读取上次培养快照，一次给出养成分析、目标副本和筛选规则。日常完成后本地 Agent 核实电量、冻结方案并分派素材本或驱动盘本。退出前复核 F2 特训目标。Launcher 每行的监控按钮可查本地记录，详见[完整任务与 Monitor](ZZZ-Campaign.md)。 外部请求协议、账号隔离、证据有效期和失败条件见[任务接口](ZZZ-Campaign.md)。窗口身份、输入时效与目标电量仍由本地复核。
+
+## 白银之城的接入边界
+
+[示例配置](../profiles/silverpalace.yaml)供启动器读取，路径按本地安装单独覆盖。VI 向[专属 VP](../visual_processing/levels/silverpalace.py)传递游戏帧。控制接口限制练习动作，收到领取提示即停。独立每日按[单独的结算规则](SilverPalace-Control-Flow.md)核对预算与回执。

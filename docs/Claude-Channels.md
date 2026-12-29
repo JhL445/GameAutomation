@@ -1,4 +1,4 @@
-# 五款游戏的 Claude 通信与离线回放
+# 六款游戏的 Claude 通信与离线回放
 
 [当轮异常修复](Adaptive-Rules.md#executor-repair)和[退出后复盘](Continuous-Learning.md)共用分游戏绑定。常驻规则从手册和目标游戏的 `SKILL.md` 读取。每个游戏只接受自己的请求、帧、回复和授权。后台复盘要求独立通道，未就绪就保留本地待办。
 
@@ -90,7 +90,7 @@ claude-ga context
 
 ### 识别挂起和注册冲突
 
-五款游戏共用[通道归属检查](../apps/claude_owner.py)。每个通道只接受启动器直接创建的 Claude CLI，核对进程启动时间、会话、设置文件和 MCP 配置。后台派生会话可能沿用这些配置，不能改写原会话身份、注册读帧进程、抢走请求或提交回执。单个通道同时只允许一个读帧进程。`/clear` 仍通过原进程核验新对话。
+六款游戏共用[通道归属检查](../apps/claude_owner.py)。每个通道只接受启动器直接创建的 Claude CLI，核对进程启动时间、会话、设置文件和 MCP 配置。后台派生会话可能沿用这些配置，不能改写原会话身份、注册读帧进程、抢走请求或提交回执。单个通道同时只允许一个读帧进程。`/clear` 仍通过原进程核验新对话。
 
 | 状态 | 处理 |
 | --- | --- |
@@ -174,3 +174,9 @@ python -B -m unittest tests.test_claude_transport tests.test_claude_recapture te
 ```
 
 [共享帧接口](Frame-Capture.md) · [消息传输](../apps/claude_transport.py) · [证据读取](../apps/claude_frame_bridge.py) · [用量统计](../scripts/claude_channel_usage.py)
+
+## 独立的白银之城通道
+
+`claude-ga sp` 和 `claude-ga silverpalace` 指向同一个专属会话。默认池保留五款，`all` 可以恢复已启用的实验通道。此设置不把白银加入每日主队列。
+
+[本地配置读取](../apps/claude_control.py)要求将 `silverpalace` 纳入 `replay_games`。只做回放时保持受限模式。独立实测另需本地显式授权。会话、工具权限、真实路径、证据和请求日志均由部署者保存在本地。详见[职责边界](Ext-Agent-Handbook.md)与[六款游戏的交接回放](Adaptive-Rules.md#executor-repair)。

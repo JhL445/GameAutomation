@@ -524,7 +524,13 @@ class Session:
                         ):
                             op, basis, box = "click_element", "REPAIR_DISMISS", recovered.box
                         elif repair.start(
-                            self.s.advisor, f, rows[-1], pending=False, log=trace.append
+                            self.s.advisor,
+                            f,
+                            rows[-1],
+                            pending=False,
+                            log=trace.append,
+                            prior=pair[0],
+                            recent=[("EXCHANGE", "UNKNOWN")],
                         ):
                             trace.record(pair[0])
                             trace.record(f)
@@ -804,6 +810,17 @@ class Session:
                         ready = True
                         if "LOW_HP" in expected:
                             hp = party_health(self.model, pair, minimum=70)
+                            if moves.party and hp.get("slots"):
+                                levels = hp["slots"]
+                                moves.party.observe(
+                                    f,
+                                    hp["active"],
+                                    {
+                                        "percentages": levels,
+                                        "slots": ["low" if n < 70 else "ok" for n in levels],
+                                    },
+                                )
+                                self.r["combat_party"] = moves.party.snapshot()
                             trace.append("party_health", minimum=70, **hp)
                             if hp["status"] == "low":
                                 return self.exit(
@@ -981,6 +998,7 @@ class Session:
                         "rotation",
                         combo=moves.combo,
                         step=moves.pending.index,
+                        party=moves.party.record(moves.pending.index) if moves.party else None,
                         reason=moves.pending.reason,
                         frame_id=f.frame_id,
                         observed_slots=[self.model.slot(i.pixels) for i in pair],

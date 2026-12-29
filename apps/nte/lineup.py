@@ -4,6 +4,7 @@ from copy import copy
 from hashlib import sha256
 
 from apps.combo_library import NTE_COIN_168, Battle, select
+from version_manager.nte import REFERENCE, gallery_compatible
 from visual_processing.demonstration import events, load_image
 from visual_processing.games.field import patch
 
@@ -11,9 +12,9 @@ from .agent import STAGE
 
 
 def coin_lineup(vision, root, images, package, stage):
-    """Fail closed for other versions, trials, missing assets and ambiguous teams."""
+    """Require the reviewed team and both exposures, irrespective of the live build."""
     if (
-        package != "1.6.8"
+        not gallery_compatible(package)
         or stage != STAGE
         or len(images) != 2
         or getattr(vision, "coin_trial", None)
@@ -22,7 +23,7 @@ def coin_lineup(vision, root, images, package, stage):
         return None
     if any(vision.team(im) for im in images):
         return None
-    portraits = reviewed_portraits(vision, root, package)
+    portraits = reviewed_portraits(vision, root, REFERENCE)
     if not portraits:
         return None
     candidate = copy(vision)

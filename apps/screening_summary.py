@@ -39,6 +39,17 @@ def action_rows(run):
             counts["核实标弃" if confirmed == "discard" else "核实锁定"] += 1
         else:
             counts[{"review": "暂留", "existing": "原有标记"}.get(item["decision"], "待核实")] += 1
+    for spent, batch in run.get("artifact_batches", {}).items():
+        total = batch.get("expected")
+        if total is None:
+            rows.append((f"累计 {spent} 树脂", "金色列表待核实"))
+            continue
+        visited = batch.get("visited", 0)
+        read = batch.get("detail_pairs", 0)
+        note = f"五星 {total} · 打开 {visited} · 读全 {read}"
+        if batch.get("stop"):
+            note += " · " + batch["stop"]
+        rows.append((f"累计 {spent} 树脂", note))
     if counts:
         rows.append(("本轮核验", "  ".join(f"{k} {n}" for k, n in counts.items())))
     return rows
@@ -65,8 +76,10 @@ def cassette_rows(day):
         rows.append(
             (
                 name,
-                f"主属性 {'、'.join(row['main'])} · 四条全中锁定 {'、'.join(row['subs'])}"
-                f" · 暂留条件 {hold} · 其余已知标弃",
+                (
+                    f"主属性 {'、'.join(row['main'])} · 四条全中锁定 {'、'.join(row['subs'])}"
+                    f" · 暂留条件 {hold} · 其余已知标弃"
+                ),
             )
         )
     counts = Counter()
@@ -118,8 +131,10 @@ def relic_rows(data):
                     rows.append(
                         (
                             f"{slot} · {main}",
-                            f"命中 {spec.get('lock_min')} 条锁定 · "
-                            f"{'、'.join(spec['effective'])} · {suffix}",
+                            (
+                                f"命中 {spec.get('lock_min')} 条锁定 · "
+                                f"{'、'.join(spec['effective'])} · {suffix}"
+                            ),
                         )
                     )
     for i, battle in enumerate(data.get("battles", []), 1):
@@ -138,8 +153,10 @@ def relic_rows(data):
             rows.append(
                 (
                     f"{i}–{j} · {label}",
-                    f"{item.get('set') or '套装待核'} · "
-                    f"{item.get('slot')} · {item.get('main')} · {reason}",
+                    (
+                        f"{item.get('set') or '套装待核'} · "
+                        f"{item.get('slot')} · {item.get('main')} · {reason}"
+                    ),
                 )
             )
     return rows

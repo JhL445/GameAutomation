@@ -118,6 +118,48 @@ class UsageTests(TestCase):
         with self.assertRaises(ValueError):
             measure([self.request, use, self.answer], "bound", self.receipts)
 
+    def test_only_correlated_native_tool_announcement_is_not_an_interruption(self):
+        request = json.dumps(dict(json.loads(self.request), promptId="p"))
+        search = self.entry(
+            "assistant",
+            [
+                {"type": "tool_use", "name": "ToolSearch", "id": "lookup", "input": {}},
+            ],
+        )
+        found = self.entry(
+            "user",
+            [
+                {"type": "tool_result", "tool_use_id": "lookup", "content": "Read"},
+            ],
+            promptId="p",
+            uuid="found",
+        )
+        msg = (
+            "<system-reminder>\nBeing added to this conversation: Read. "
+            "The announcement after this result says how to call it.\n</system-reminder>"
+        )
+        tags = {"parentUuid": "found", "isMeta": True, "turnCompanion": True, "promptId": "p"}
+        notice = self.entry("user", msg, **tags)
+        prefix = [request, search, found]
+        good = measure([*prefix, notice, self.answer], "bound", self.receipts)
+        self.assertEqual(good[self.ref]["research_tools"], {"ToolSearch": 1})
+        for other in (
+            {"isMeta": False},
+            {"promptId": "bad"},
+            {"parentUuid": "bad"},
+            {"turnCompanion": False},
+        ):
+            fake = self.entry("user", msg, **{**tags, **other})
+            with self.assertRaises(ValueError):
+                measure([*prefix, fake, self.answer], "bound", self.receipts)
+        for lines in (
+            [*prefix, notice, notice],
+            [request, notice],
+            [*prefix, self.entry("user", msg + "extra", **tags)],
+        ):
+            with self.assertRaises(ValueError):
+                measure([*lines, self.answer], "bound", self.receipts)
+
     def test_partial_or_unrelated_turn_is_not_a_success(self):
         for lines in (
             [self.request],

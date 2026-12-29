@@ -63,3 +63,7 @@ python -B -m unittest tests.test_zzz_campaign tests.test_zzz_recovery tests.test
 遇到新画面或预案耗尽，按[现场恢复协议](../../docs/IA-Recovery.md#delegation)交给本轮 Ext Agent。日常可核实空白关闭提示，清电量与驱动盘标记独立核账。本地确认新帧与原出口，Design Agent 在结束后复盘。
 
 核对跨段每日动作时，清电量续跑若没有新增每日目录且原样保留同一实例的已完成摘要，只计一次。存在新目录或动作变化仍需独立校验。见[本地异常恢复回放](../../docs/Local-Recovery-2026-12-22.md)。
+
+## 菜单角标与核验
+
+训练和日常页签的黄色 NEW! 可随扫光变白。只修正标题匹配，档位红标、绿线、完成勾和领取弹窗仍逐项核对。见[六款游戏角标回放](../../docs/Navigation-Badges.md)。

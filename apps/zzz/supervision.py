@@ -23,12 +23,31 @@ def pending(status):
         and row.get("intent") == TRAVEL[row["scene"]]
         and (row.get("receipt") or {}).get("state") == "SENT"
     )
+    # F2 navigation can be reviewed against the new tab, even if a NEW badge
+    # obscures a template. Admit only these sent, non-spending controls.
+    switch = {
+        ("DONE", "DISC_DAILY"): [1162, 174, 1170, 182],
+        ("DISC_TRAINING", "DISC_TRAINING"): [308, 598, 316, 606],
+    }.get((row.get("scene"), row.get("intent")))
+    cmd, receipt = row.get("command") or {}, row.get("receipt") or {}
+    tab = (
+        switch is not None
+        and cmd.get("box_client") == switch
+        and cmd.get("operation") == "click_element"
+        and receipt.get("state") == "SENT"
+        and receipt.get("action") == "reviewed_click"
+        and bool(cmd.get("session_id"))
+        and receipt.get("session_id") == cmd["session_id"]
+        and row.get("frame") is not None
+        and receipt.get("frame_id") == cmd.get("frame_id") == row["frame"]
+    )
     return bool(
         status.get("farm_pending")
         or (status.get("rewards") or {}).get("pending")
         or (
             row
             and not travel
+            and not tab
             and row.get("scene") not in NAVIGATION
             and row.get("phase") != "closing"
         )

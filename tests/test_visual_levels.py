@@ -133,7 +133,7 @@ class VisualLevels(TestCase):
             self.p.prepare("nte")
 
     def test_other_games_stay_on_existing_paths(self):
-        other = replace(self.frame, window=replace(self.frame.window, game="silverpalace"))
+        other = replace(self.frame, window=replace(self.frame.window, game="no_visual_adapter"))
         with self.assertRaises(LaunchError) as ctx:
             asyncio.run(self.p.process(other, level="L1"))
         self.assertEqual(ctx.exception.code, "UNSUPPORTED_GAME")

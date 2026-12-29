@@ -83,3 +83,13 @@ python -B -m unittest tests.test_nte_growth tests.test_nte_navigation tests.test
 赏令末段 `pass_tasks` 的 TASKS_READY 可能只是“有任务可领”的泛称。仅当两帧都核实四项完成与领取按钮时，按 TASKS_FINAL 处理。不能把它视为 PASS_DONE。1.6.9 分段实测已完成三件赠礼。好感动画期间只重读，补给后按余额增量和库存减量核账。用 `python -B -m unittest tests.test_nte_patch` 回放[本轮异常](../../docs/Development.md#nte)，下次实机重点验证首次裁定直接续跑和月卡到账。
 
 异环的操作后前 200 毫秒只作过场参考。已有合格目标帧时，截止点可再读一次，不能重发领取。传送字标只支持等待。五箱与满活跃在账本和画面一致、弹层消失且无未决时，最多再退出一次指南。见[本地异常恢复回放](../../docs/Local-Recovery-2026-12-22.md)。
+
+## 配队与切人轴
+
+按[角色注册表](../../apps/nte/characters.py)和[整队示范](../../apps/party.py)识别。版本更新不切回旧宏。双帧确认同队换位时重排数字键，头像不明或换员未配轴时查 `rotation_issue` 与当下帧。核实新角色的头像与连招后只补角色和切人轴。先回放原始示范，核对拆分再组装的按键、延时、切人目标，再用异场数据评估。见[异环战斗说明](../../docs/Combat-Routines.md#nte-canhong)。
+
+## 菜单角标与核验
+
+半透明手机里的感叹号和活动列表的 NEW 是页面线索。先排除弹窗、战斗与城市界面，原读图无命中时才用图标补判。领取、送礼、补充体力仍核原图与账本。见[六款游戏角标回放](../../docs/Navigation-Badges.md)。
+
+[战后方向纠偏](../../docs/Reward-Tracking.md) · [角色编队与切人](../../docs/Combat-Routines.md)

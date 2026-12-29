@@ -180,7 +180,7 @@ class Visit:
         self.log["events"].append(item)
         return trace, item
 
-    def send(self, pair, purpose, command):
+    def send(self, pair, purpose, command, *, settle_ns=850_000_000):
         f = pair[-1]
         self.validate(f)
         trace, row = self.trace(pair, purpose)
@@ -199,7 +199,7 @@ class Visit:
         ):
             raise LaunchError("EXTRAS_RECEIPT", "未核对免费操作回执")
         row["sent"] = receipt.frame_id
-        self.after = receipt.completed_ns + 850_000_000
+        self.after = receipt.completed_ns + settle_ns
         self.persist()
 
     def ask(self, pair, lookup=False):

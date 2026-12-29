@@ -20,6 +20,35 @@ def active_health(image):
     return None
 
 
+def combat_health(image):
+    """Estimate only the unoccluded part of the active bar. No OCR in the hot loop.
+
+    The number in the middle hides the fill boundary between about 30 and
+    70 percent. Abstain there. Recovery still needs the original numeric proof.
+    """
+    import numpy as np
+
+    if getattr(image, "shape", ())[:2] != (1080, 1920):
+        return None
+    pixels = image[1033:1039, 805:1097, :3]
+    bright = (pixels.min(2) >= 200).sum(0) >= 4
+    if not bright[:12].all():
+        return None
+
+    def filled(part):
+        stop = np.flatnonzero(~part)
+        n = int(stop[0]) if stop.size else len(part)
+        return n if part[n:].sum() <= 2 else None
+
+    left, right = filled(bright[:88]), filled(bright[207:])
+    if left is None or right is None:
+        return None
+    if left == 88 and right >= 5:
+        return round(100 * (207 + right) / len(bright))
+    if left < 84 and not right:
+        return round(100 * left / len(bright))
+
+
 def zero_health(image):
     """Do not put OCR on the normal combat path. A dark bar alone proves nothing."""
     if (

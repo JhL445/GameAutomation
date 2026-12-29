@@ -137,11 +137,12 @@ def attest(lines, session, receipt, event):
                     raise ValueError("Read outside this LA entry")
                 tools.add(part["id"])
             elif part["type"] == "tool_result" and part.get("tool_use_id") in tools:
-                symbol = ENTRY[event["game"]][1]
                 if "operations" in event["data"]:
                     from apps.executor_repair import SITES
 
                     symbol = SITES[event["game"]].entry[1]
+                else:
+                    symbol = ENTRY[event["game"]][1]
                 verified |= not part.get("is_error") and symbol.split(".")[-1] in str(
                     part.get("content")
                 )
@@ -174,24 +175,42 @@ def request(cfg, game, node, intent, pages, frame, folder, *, repair=None, cance
             raise RuntimeError("no bound Channels host")
         log = transcript(cfg.resume)
         offset = log.stat().st_size
+        record = {}
+        bridge = None
         if repair is None:
             event, image, digest = make_request(game, node, intent, pages, frame)
         else:
             from apps.executor_repair import repair_event
+            from apps.repair_context import offer
 
+            repair = dict(repair)
+            prior = repair.pop("prior", None)
             event, image, digest = repair_event(game, node, intent, pages, frame, **repair)
+            event, bridge = offer(record, event, frame, prior)
         ref = event["ref"]
-        record = {
-            "event": event,
-            "binding": event_hash(event),
-            "source_sha256": digest,
-            "frame_id": frame.frame_id,
-        }
+        record.update(
+            {
+                "event": event,
+                "binding": event_hash(event),
+                "source_sha256": digest,
+                "frame_id": frame.frame_id,
+            }
+        )
         path = folder / "receipt.json"
         if path.exists():
             raise FileExistsError("A trial may be submitted only once")
         atomic(path, record)
-        answer, stats = send_event(root, cfg, event, image, cancel)
+        try:
+            answer, stats = send_event(root, cfg, event, image, cancel, bridge=bridge)
+        except (OSError, ValueError, RuntimeError) as exc:
+            # Retain the actual VI reads even when the Stop hook never confirmed a reply.
+            record["transport_failure"] = {
+                "type": type(exc).__name__,
+                "published": read(root / "sent.json").get("binding") == record["binding"],
+                "stage": record.get("timeout_stage"),
+            }
+            atomic(path, record)
+            raise
         record.update(answer=answer, transport=stats)
         atomic(path, record)
         receipt = read(root / (ref + ".json"))

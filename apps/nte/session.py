@@ -253,6 +253,7 @@ class Session:
         self.focus_requested = False
         self.last = None
         self.observed = None
+        self.party_state = None
         self.supervisor = None
         self.review = None
         self.prompt_ocr = None
@@ -836,6 +837,7 @@ class Session:
                 last_marker = point
             if adjacent(prev, name, f):
                 pair = (prev[1], f)
+                hp = None
                 # Party portraits fade in after the world. Wait for one fresh pair
                 # only on an ambiguous landing. Never defer a confirmed red slot.
                 if (
@@ -860,7 +862,7 @@ class Session:
                 if self.restoring:
                     from visual_processing.games.nte_city import party_health
 
-                    hp = party_health(pair)
+                    hp = hp or party_health(pair)
                     if name not in ("WORLD", "DOOR") or hp["status"] != "full":
                         evidence.reject("party_not_restored", pair=True)
                         prev = None
@@ -1043,6 +1045,14 @@ class Session:
                     if cached and self.trace:
                         self.trace.append("local_rule", evidence=cached.audit.copy())
                 self.pair = pair
+                if (
+                    name in ("WORLD", "DOOR", "VICTORY", "LOOT", "FIGHT")
+                    and getattr(f.pixels, "ndim", None) == 3
+                    and f.pixels.shape[:2] == (1080, 1920)
+                ):
+                    from .battle import observe_party
+
+                    observe_party(self, pair, health=hp, world=name in ("WORLD", "DOOR"))
                 if loading_recorded:
                     self.state["transfer"].update(
                         status="observed", destination=name, result_frame=f.frame_id
@@ -1112,6 +1122,9 @@ class Session:
             rotation = None
             if self.state.get("combat_step", {}).get("frame") == f.frame_id:
                 rotation = dict(combo=self.state.get("human_combo"), **self.state["combat_step"])
+                party = self.state.get("party", {})
+                if party.get("frame_id") == f.frame_id and party.get("session_id") == f.session_id:
+                    rotation["hp_percent"] = [m["hp_percent"] for m in party["members"]]
             self.state["trace_point"] = {
                 "event": "decision",
                 "node": self.state.get("node"),

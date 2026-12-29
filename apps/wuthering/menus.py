@@ -287,7 +287,16 @@ def verified_daily_pause(report, root, owner, day):
             or report["last"]["scene"] != "daily"
             or report["spent"] != 0
             or any(
-                not a.get("verified") or a["action"] == "challenge"
+                a["action"] == "challenge"
+                or (
+                    not a.get("verified")
+                    and not (
+                        a["action"] == "open_signin"
+                        and report["signin"] == "unverified"
+                        and a.get("navigation_verified") is True
+                        and a.get("rotation", {}).get("status") == "unverified"
+                    )
+                )
                 for a in (
                     report["events"][:-1] if report["stop"] == "daily_changed" else report["events"]
                 )
@@ -447,6 +456,50 @@ def return_events_unknown(port):
         return view
 
 
+def navigation_delay(action, expected, scope):
+    """A known destination can be checked early. Scrolling keeps the same header."""
+    if action == "escape" and scope is None and expected in ("wu_terminal", "wu_world"):
+        return 250_000_000
+    # Control translates the LA click_element operation into a reviewed_click receipt.
+    if action == "reviewed_click" and scope == "events":
+        return 250_000_000
+    return 750_000_000
+
+
+def login_row(row):
+    """Only the zero-score free login claim is interchangeable across readers."""
+    if not (
+        row.get("game", "wuthering") == "wuthering"
+        and row.get("scene") == "daily"
+        and row.get("activity") == 0
+        and row.get("task_ready") is True
+        and row.get("claimable") is False
+        and row.get("claimed_tiers") == 0
+        and type(row.get("waveplate_task_remaining")) is int
+        and 0 <= row["waveplate_task_remaining"] <= 180
+        and not any(
+            row.get(k)
+            for k in ("due", "temporary_ref", "complete", "pending", "network_error", "bag_full")
+        )
+    ):
+        return False
+    if row.get("label") == "login_ready":
+        return row.get("ready_task") in (None, "login") and row.get("ready_points") in (None, [20])
+    return (
+        row.get("label") == "wu_tasks"
+        and row.get("ready_task") == "login"
+        and row.get("ready_points") == [20]
+    )
+
+
+def same_login_claim(before, view):
+    return (
+        login_row(before)
+        and login_row(view)
+        and before["waveplate_task_remaining"] == view["waveplate_task_remaining"]
+    )
+
+
 def dynamic_claim(port, action, before):
     """One verified free task or tier and its result. Never repeat on missing proof."""
     from ext_intf import FrameCapture
@@ -455,7 +508,12 @@ def dynamic_claim(port, action, before):
 
     task = action == "claim_activity"
     if task:
-        if not before.get("task_ready") or before.get("ready_task") not in (
+        if before.get("label") == "login_ready":
+            # An exact login template can fade between observation and send.
+            # Do not transfer its identity or predicted score to another row.
+            if not login_row(before):
+                raise NotSent("unverified_login_row")
+        elif not before.get("task_ready") or before.get("ready_task") not in (
             "liberation",
             "waveplate",
             "supply",
@@ -492,6 +550,17 @@ def dynamic_claim(port, action, before):
             view, frame, trace = port._observe(cam)
             if view.get("activity") != before.get("activity") or view.get("scene") != "daily":
                 raise NotSent("daily_changed")
+            if task and same_login_claim(before, view):
+                if view["label"] != before["label"]:
+                    trace.append(
+                        "equivalent_login_row", source=before["label"], confirmed=view["label"]
+                    )
+                break
+            if task and (
+                before.get("label") == "login_ready"
+                or before.get("waveplate_task_remaining") != view.get("waveplate_task_remaining")
+            ):
+                continue
             if all(
                 view.get(k) == before.get(k)
                 for k in (
@@ -519,6 +588,17 @@ def dynamic_claim(port, action, before):
             close = Command.for_frame(frame, "click_element", (882, 942, 1036, 968))
             receipt = trace.send(ctrl, close, "dismiss_daily_reward")
             view, _, _ = port._observe(cam, receipt, frame)
+        if (
+            task
+            and before.get("label") == "login_ready"
+            and not (
+                view.get("scene") == "daily"
+                and view.get("activity") == 20
+                and view.get("claimable") is True
+                and view.get("claimed_tiers") == 0
+            )
+        ):
+            raise Review("unverified_login_points")
         # Routine independently checks the same context and advancing counter.
         return {"ack": action, "view": view}
 
@@ -584,7 +664,22 @@ def collect_calendar(port, cam, ctrl, view, frame, trace):
     return view, frame, trace
 
 
-def inspect_rotation(port, cam, ctrl, view, frame, trace, names=()):
+def list_scan(view):
+    """One read-only scroll on a proven preview, before the online name check."""
+    from visual_processing.games.wuthering_daily import calendar_names
+
+    entries = view.get("event_entries") or []
+    return bool(
+        view.get("label") == "events_unknown"
+        and view.get("scene") == "menu"
+        and not view.get("calendar")
+        and not view.get("event_name")
+        and len(entries) >= 4
+        and not calendar_names(entries)
+    )
+
+
+def inspect_rotation(port, cam, ctrl, view, frame, trace, names=(), *, pages=()):
     """Resolve an unfamiliar rotation on its own page before leaving for dailies."""
     from apps.ext_control import unchanged
 
@@ -592,6 +687,14 @@ def inspect_rotation(port, cam, ctrl, view, frame, trace, names=()):
     summary = {"status": "unverified", "steps": [], "candidates": list(names)}
     if not owner or not owner.advisor:
         return view, frame, trace, summary
+    clues = ""
+    if pages:
+        summary["local_pages"] = len(pages)
+        clues = (
+            "本地已下滚一次，双帧能读到的部分标题为"
+            + " / ".join("、".join(group) or "未读清" for group in pages)
+            + "。不代表已查完，勿重复同一滚动。"
+        )
     exits = {
         "SIGNIN_ABSENT": "absent",
         "SIGNIN_CLAIMED": "claimed",
@@ -615,7 +718,8 @@ def inspect_rotation(port, cam, ctrl, view, frame, trace, names=()):
             expected=set(exits),
             level="L3 / events",
             trace=trace,
-            detail=(
+            detail=(clues if not step else "")
+            + (
                 ("当前七日卡片依次为" + str(view.get("calendar")) + "。")
                 if view.get("calendar")
                 else ""
@@ -623,8 +727,13 @@ def inspect_rotation(port, cam, ctrl, view, frame, trace, names=()):
             + (
                 "列表候选为"
                 + ("、".join(names) or "未知")
-                + "，仅作线索。核对当期国服签到名称和有效期。"
-                "可下滚、选活动、领今日免费项。获得页只用 dismiss_blank 关闭。不要购买、跳转外站、"
+                + "，仅作线索。"
+                + (
+                    "本次请联网核对当期国服签到名称和有效期。"
+                    if not step
+                    else "复用本次查询，不重复检索。"
+                )
+                + "可下滚、选活动、领今日免费项。获得页只用 dismiss_blank 关闭。不要购买、跳转外站、"
                 "关闭活动页或重复领取。已领须看到今日勾选，确认当期无签到须有完整列表或公告证据。"
                 "在活动页用 rejoin 返回 SIGNIN_CLAIMED、SIGNIN_ABSENT 或 SIGNIN_UNVERIFIED。"
                 "理由写活动名、依据和来源。"
@@ -688,6 +797,7 @@ def inspect_rotation(port, cam, ctrl, view, frame, trace, names=()):
                 window.fresh(frame)
                 and window.admit(frame)
                 and view.get("label") in {"wu_events", "events_unknown"}
+                and "可领取" not in (view.get("calendar") or ())
                 and unchanged(original.pixels, frame.pixels, {"op": "observe"})
             ):
                 summary["status"] = exits[reply["scene"]]
@@ -803,7 +913,7 @@ def check_events(port, before):
     """Visit the event list on every fresh login, even without a red dot."""
     from ext_intf import FrameCapture
     from ext_intf.control import Command, InputController
-    from visual_processing.games.wuthering_daily import signin_candidates
+    from visual_processing.games.wuthering_daily import calendar_names, signin_candidates
 
     pages = port.steps.pages
     button = (457, 83, 496, 125)
@@ -825,7 +935,10 @@ def check_events(port, before):
         view, frame, trace = (
             port._observe(cam, scope="events", navigation=True) if resuming else port._observe(cam)
         )
-        if view != before:
+        # List titles can shimmer during a resume. They are not a receipt.
+        if {k: v for k, v in view.items() if k != "event_entries"} != {
+            k: v for k, v in before.items() if k != "event_entries"
+        }:
             raise NotSent("world_changed")
 
         def move(operation, box=None, expected=None):
@@ -842,21 +955,24 @@ def check_events(port, before):
             move("escape", expected="wu_terminal")
             move("click_element", tuple(v * 2 for v in button))
         names = []
-        for index in range(8):
-            if view["scene"] == "signin":
-                return {"ack": "open_signin", "view": view}
-            if view.get("label") in {"wu_events", "events_unknown"}:
-                names = signin_candidates(frame.pixels)
-                if names and getattr(getattr(port, "supervisor", None), "advisor", None):
-                    break
-            if view.get("label") == "events_unknown":
-                break
-            if view.get("label") != "wu_events":
+        pages_seen = []
+        for index in range(2):
+            if view.get("label") not in {"wu_events", "events_unknown"}:
                 raise Review("unexpected_event_tab")
-            if index == 7:
+            titles = view.get("event_entries") or []
+            names = calendar_names(titles) if titles else signin_candidates(frame.pixels)
+            if view.get("event_name") and view.get("calendar"):
+                names = list(dict.fromkeys([*names, view["event_name"]]))
+            if index or names or not list_scan(view):
+                if index:
+                    pages_seen.append(titles)
                 break
+            pages_seen.append(titles)
+            trace.append("event_list_scan", titles=titles, frame_id=frame.frame_id)
             move("wu_events_down")
-        view, frame, trace, rotation = inspect_rotation(port, cam, ctrl, view, frame, trace, names)
+        view, frame, trace, rotation = inspect_rotation(
+            port, cam, ctrl, view, frame, trace, names, pages=pages_seen
+        )
         from apps.learning import event_outcome
 
         event_outcome(
@@ -874,7 +990,7 @@ def check_events(port, before):
             raise Review("event_return_unverified")
         # An unseen rotation is never labelled absent from a missing red dot.
         move("escape", expected="wu_terminal")
-        move("escape")
+        move("escape", expected="wu_world")
         if view["scene"] != "world":
             raise Review("event_return_unverified")
         return {

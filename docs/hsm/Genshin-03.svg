@@ -100,7 +100,7 @@
   <text x="536.0" y="654.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">到上限</text>
   <rect x="24" y="798" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="830" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">古树与结算</text>
-  <text x="1350" y="829" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">古树旁复检队伍。核账与本批筛选后，低血先退出回血，再回秘境。</text>
+  <text x="1350" y="829" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">近树按树轴纠偏，核账后逐件检查本批五星圣遗物。低血先退出恢复。</text>
   <g id="combat.FIGHT">
     <rect x="47" y="868" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
     <text x="172.0" y="906.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">战斗与槽位</text>

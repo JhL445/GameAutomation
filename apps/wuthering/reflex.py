@@ -3,13 +3,20 @@
 import os
 import time
 from contextlib import closing
-from dataclasses import asdict, dataclass
-from apps.combo_library import HUMAN, demonstrated, party_rotation
+from dataclasses import asdict, dataclass, replace
+from apps.combo_library import (
+    HUMAN,
+    bind_combat,
+    demonstrated,
+    party_rotation,
+    valid_client_version,
+)
 from apps.human_rotation import Action, Feedback
 
 from ext_intf import LaunchError
 from ext_intf.control import Command, InputController, WU_PREPARED
-from .tacet import MODES, agrees, bearing, cadence, enemy_bar, may_hold, next_gate, skill_cue
+from .tacet import MODES, agrees, bearing, enemy_bar, may_hold, next_gate, skill_cue
+from .characters import CHARACTERS, Lili
 from .tacet import approach, middle_bound, obscured_fight, pursuit, same_target
 from .tacet import confirmed_pointer
 from apps.target_tracking import TargetTrackingController
@@ -88,19 +95,60 @@ class Rotation:
     FILL = ("field_attack", "field_skill", "field_attack", "field_heavy")
     SWAPS = ("field_1", "field_2", "field_3")
 
-    def __init__(self, combo, *, relay=False, adaptive=False):
+    def __init__(self, combo, *, relay=False, adaptive=False, party=None):
         self.combo = combo
-        self.relay = (relay or adaptive) and (
-            (combo.id == "wuthering.tacet.l1" and combo.battle == HUMAN["tacet"])
-            or (combo.id == "wuthering.party.l1" and combo.battle.slots == HUMAN["tacet"].slots)
+        self.party = party
+        roster = getattr(getattr(combo, "battle", None), "slots", ())
+        self.members = (
+            party.members
+            if party
+            else tuple(
+                CHARACTERS[name](name, slot=i)
+                for i, name in enumerate(roster, 1)
+                if name in CHARACTERS
+            )
+        )
+        self.transform = next((m for m in self.members if isinstance(m, Lili)), None)
+        # Older receipt-only logs have no Battle. Their sole known transform
+        # was the third slot. Never infer a party or enable a relay from that.
+        self.form_slot = self.transform.slot if self.transform else (3 if not roster else None)
+        self.relay = (
+            (relay or adaptive)
+            and combo.id in ("wuthering.tacet.l1", "wuthering.party.l1")
+            and (
+                roster == HUMAN["tacet"].slots or (party is not None and self.transform is not None)
+            )
         )
         self.adaptive = adaptive and self.relay
-        self.prepared_form = self.used_e = self.delayed_q = False
         self.relay_ns = None
         self.parked_form = False
         self.learned = Feedback(combo) if getattr(combo, "id", "").endswith(".l1") else None
         self.cursor = self.fills = 0
         self.last_ns = self.swap = self.echo_ns = None
+
+    def observe_party(self, pair, state, step):
+        """Record after dispatch. Never attribute a HUD from an animation to a teammate."""
+        if self.party is None:
+            return None
+        from visual_processing.games.wuthering_menu import combat_health
+
+        scene, slot = state
+        levels = [None] * len(self.members)
+        if scene == "FIGHT" and slot in (1, 2, 3):
+            a, b = (combat_health(f.pixels) for f in pair)
+            if a is not None and b is not None and abs(a - b) <= 5:
+                levels[slot - 1] = b
+        else:
+            slot = None
+        self.party.observe(
+            pair[-1],
+            slot,
+            {
+                "percentages": levels,
+                "slots": ["unknown" if hp is None else "low" if hp < 30 else "ok" for hp in levels],
+            },
+        )
+        return self.party.record(step)
 
     def propose(self, state, now_ns, image=None):
         scene, slot = state
@@ -113,22 +161,17 @@ class Rotation:
                 if now_ns - self.relay_ns >= 850_000_000:
                     return Move(self.cursor, "field_echo", 0.28, "exit_echo")
                 return None
-            if self.parked_form and self.swap and self.swap.operation == "field_3":
-                # The switch left slot 3 in its transformed state. On return,
-                # consume the original transform once, without advancing slot 3.
+            if self.parked_form and self.swap and self.swap.operation == f"field_{self.form_slot}":
+                # Returning to Lili after an early swap. End her transform once
+                # without advancing her routine.
                 return Move(self.cursor, "field_echo", 0.28, "exit_echo")
-            # Slot 3's transform has its own end button. Never toggle a normal
+            # Lili's transform has its own end button. Never toggle a normal
             # echo or infer a transform from missing portraits during a cutscene.
             if self.echo_ns is not None and now_ns - self.echo_ns >= 1_600_000_000:
                 if self.relay:
-                    # Skip only filler before the demonstrated 3 -> 2 switch.
-                    # Without a visible end-form prompt keep the original chain.
-                    for i in range(self.cursor, len(self.combo.steps)):
-                        _, source, op, delay = self.combo.steps[i]
-                        if source != 3 or op != "wu_flurry":
-                            if (source, op) == (3, "field_2"):
-                                return Move(i, op, delay, "combo")
-                            break
+                    switch = self.transform.relay(self.combo.steps, self.cursor)
+                    if switch:
+                        return Move(*switch, "combo")
                 return Move(self.cursor, "field_echo", 0.28, "exit_echo")
             return None
         if scene == "COMBAT_HUD" and slot is None:
@@ -138,15 +181,9 @@ class Rotation:
         if self.learned:
             move = self.learned.propose(slot, now_ns)
             if self.adaptive and move and move.reason == "combo":
-                cue = skill_cue(image, slot)
-                if move.operation == "wu_charge" and cue == "blue_form" and not self.prepared_form:
-                    return Move(move.index, "field_echo", 0.45, "prepare_form")
-                if move.operation == "field_echo" and cue in ("dark_q", "dark_q_only"):
-                    if not self.used_e and cue == "dark_q":
-                        return Move(move.index, "field_skill", 0.35, "charge_second")
-                    return Move(move.index, "wu_flurry", 0.16, "defer_q")
-                if self.delayed_q and cue == "lit_q" and move.operation == "wu_flurry":
-                    return Move(move.index, "field_echo", 0.46, "late_q")
+                actor = self.members[slot - 1]
+                cue = skill_cue(image, actor.cue_index) if actor.cue_index else None
+                move = actor.adjust(move, cue)
             return move and Move(move.index, move.operation, move.delay, move.reason)
         if self.swap and slot == self.swap.source:
             # Keep dealing damage through the swap cooldown. Retry once, then
@@ -175,22 +212,23 @@ class Rotation:
             self.last_ns = completed_ns
             return
         handoff = (
-            self.relay and slot is None and move.operation == "field_2" and self.echo_ns is not None
+            self.relay
+            and slot is None
+            and move.operation in self.SWAPS
+            and self.echo_ns is not None
         )
         self.relay_ns = completed_ns if handoff else None
         if handoff:
-            slot = 3  # the source comes from the confirmed transform receipt
+            slot = self.form_slot  # source confirmed by the transform receipt
             self.parked_form = True
-        elif slot == 3 or move.reason == "exit_echo":
+        elif slot == self.form_slot or move.reason == "exit_echo":
             self.parked_form = False
-        if move.operation in self.SWAPS:
-            self.prepared_form = self.used_e = self.delayed_q = False
-        if move.reason == "prepare_form":
-            self.prepared_form = True
-        if move.reason == "charge_second":
-            self.used_e = True
-        if move.reason in ("defer_q", "late_q"):
-            self.delayed_q = move.reason == "defer_q"
+        if self.adaptive:
+            if move.operation in self.SWAPS:
+                for actor in self.members:
+                    actor.sent(move)
+            elif slot in (1, 2, 3):
+                self.members[slot - 1].sent(move)
         reason = "combo" if move.reason in ("defer_q", "late_q") else move.reason
         if self.learned and reason not in (
             "hidden_slot",
@@ -204,7 +242,11 @@ class Rotation:
             self.fills += 1
             return
         self.fills = 0
-        self.echo_ns = completed_ns if slot == 3 and move.operation == "field_echo" else None
+        self.echo_ns = (
+            completed_ns
+            if slot and slot == self.form_slot and move.operation == "field_echo"
+            else None
+        )
         self.swap = (
             Swap(slot, move.operation, completed_ns, move.reason == "retry_swap")
             if move.operation in self.SWAPS
@@ -216,16 +258,19 @@ class Rotation:
 
 def fitted_rotation(vision, images, battle):
     """The planned stage, current objective and ordered HUD must independently agree."""
-    if len(images) != 2 or battle.version != vision.version:
+    if len(images) != 2 or not valid_client_version(vision.version):
         return None
-    key = next((k for k in ("tacet", "keto") if battle == HUMAN[k]), None)
+    key = next(
+        (k for k in ("tacet", "keto") if replace(battle, version=HUMAN[k].version) == HUMAN[k]),
+        None,
+    )
     if key and all(
         vision.arena(im) == key
         and vision.read(im)[0] == "FIGHT"
         and vision.party(im, hud=True) == battle.slots
         for im in images
     ):
-        return demonstrated(battle)
+        return demonstrated(HUMAN[key])
 
 
 def combat_view(vision, image):
@@ -373,7 +418,8 @@ def rescue(
     fitted = combo.id in ("wuthering.tacet.l1", "wuthering.keto.l1")
     if (
         profile.game != "wuthering"
-        or vision.version != combo.battle.version
+        or not valid_client_version(vision.version)
+        or (not fitted and vision.version != combo.battle.version)
         or (fitted and combo != demonstrated(combo.battle))
         or (
             not fitted
@@ -417,17 +463,30 @@ def rescue(
     lock_count = lock_until = 0
     targets = TargetTrackingController("wuthering", middle_bound=locking)
     adaptive = tacet_mode == "adaptive" or chase
-    if tacet_mode == "macro":
-        fitted_combo = party_rotation(combo.battle)
-        if fitted_combo is None:
+    party = None
+    fitted_combo = combo
+    if fitted or tacet_mode == "macro":
+        source = demonstrated(HUMAN["tacet"]) if tacet_mode == "macro" else combo
+        if source is None:
             raise LaunchError("NO_PLAN", "队伍没有可用的连续战斗宏")
-    else:
-        fitted_combo = (
-            cadence(combo, flurry=tacet_mode in ("track", "relay"), adaptive=adaptive)
+        style = (
+            "macro"
+            if tacet_mode == "macro"
+            else "adaptive"
+            if adaptive
+            else "flurry"
+            if tacet_mode in ("track", "relay")
+            else "cadence"
             if tacet_mode
-            else combo
+            else "raw"
         )
-    rotation = Rotation(fitted_combo, relay=tacet_mode == "relay", adaptive=adaptive)
+        try:
+            runtime = replace(combo.battle, version=vision.version)
+            party = bind_combat(source, runtime, style=style, as_party=tacet_mode == "macro")
+        except (ValueError, KeyError) as exc:
+            raise LaunchError("NO_PLAN", "角色或连招段不匹配") from exc
+        fitted_combo = party.combo
+    rotation = Rotation(fitted_combo, relay=tacet_mode == "relay", adaptive=adaptive, party=party)
     next_step = 0
     redirected = None
     previous_action = None
@@ -832,6 +891,7 @@ def rescue(
                             taps=getattr(warm, "tap_count", None) if tacet_mode else None,
                             policy=tacet_mode,
                             rotation=fitted_combo.id,
+                            party=rotation.observe_party((last[0], new), current, move.step),
                             pressed_ns=warm.sent_ns if tacet_mode else None,
                             pointer=arrow,
                             marker=marker,

@@ -3,7 +3,7 @@
 import os
 from dataclasses import dataclass
 
-from apps.combo_library import HUMAN, demonstrated
+from apps.combo_library import HUMAN, demonstrated, valid_client_version
 from apps.field_route import traverse
 from ext_intf import LaunchError
 from visual_processing.games import wuthering_tacet as vp
@@ -382,7 +382,7 @@ def trial(
     if (
         not tacet_name(stage)
         or not combo
-        or combo.battle.version != model.version
+        or not valid_client_version(model.version)
         or p.game != "wuthering"
         or not progress
         or type(multiplier) is not int

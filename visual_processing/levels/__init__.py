@@ -15,7 +15,9 @@ from ..observation import Observation, Reader
 from .confidence import Confidence
 
 SCHEMA = "gameautomation.observation.v2"
-GAMES = {game: "." + game for game in ("starrail", "wuthering", "zzz", "genshin", "nte")}
+GAMES = {
+    game: "." + game for game in ("starrail", "wuthering", "zzz", "genshin", "nte", "silverpalace")
+}
 
 
 @dataclass
@@ -62,6 +64,7 @@ class History:
 
     def __init__(self):
         self.last = {}
+        self.badges = None
 
     def update(self, obs):
         import cv2
@@ -79,6 +82,17 @@ class History:
             obs.detail,
             obs.requested,
         )
+        view = obs.evidence.get("navigation_badges")
+        if view and not obs.issues:
+            if self.badges is None:
+                from ..badges import BadgeHistory
+
+                self.badges = BadgeHistory()
+            gone = self.badges.observe(
+                game, group, f.frame_id, f.captured_ns, view, layout=obs.facts.get("menu_layout")
+            )
+            if gone:
+                view["no_longer_visible"] = list(gone)
         thumb = cv2.resize(f.pixels, (160, 90), interpolation=cv2.INTER_LINEAR)[:, :, 1]
         prior = self.last.get(game)
         count, since = 1, f.captured_ns
@@ -180,6 +194,10 @@ class Pipeline:
         if reuse:
             reader.probes = last[4]
         await adapter.extract(reader, depth, set(names))
+        if depth == 3 and evidence:
+            from ..badges import annotate
+
+            annotate(reader)
         if result.scene == "UNKNOWN" and not result.issues:
             result.issues.append("scene_unresolved")
         if names:

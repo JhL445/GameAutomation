@@ -249,22 +249,28 @@ def bundled_dodge(lines):
     )
 
 
-def signin_candidates(image):
-    """Names are research leads on the event list, never proof of a login reward."""
-    from .menu_ocr import for_image
-
+def event_entries(image):
+    """Keep other readable titles too: a new calendar may have no familiar suffix."""
     if getattr(image, "shape", ())[:2] != (1080, 1920):
         return []
-    lines = for_image(image)
     found = []
-    for text in lines.candidates("events.name", (157, 119, 390, 996), ("light", 186)):
-        if (
-            re.fullmatch(r"[\u4e00-\u9fff·]{2,12}", text)
-            and any(k in text for k in ("签到", "登录", "赠礼", "之礼", "七日", "累登"))
-            and text not in found
-        ):
-            found.append(text)
+    for name in for_image(image).candidates("events.name", (157, 119, 390, 996), ("light", 186)):
+        if re.fullmatch(r"[\u4e00-\u9fff·]{2,12}", name) and name not in found:
+            found.append(name)
     return found
+
+
+def calendar_names(entries):
+    """Research leads only. Neither the title nor a badge proves a claim."""
+    return [
+        s
+        for s in entries
+        if any(k in s for k in ("签到", "登录", "赠礼", "之礼", "七日", "累登", "登入", "累签"))
+    ]
+
+
+def signin_candidates(image):
+    return calendar_names(event_entries(image))
 
 
 CARD_CENTERS = (
@@ -297,8 +303,9 @@ def event_calendar(im):
 
 
 class MenuEvidence:
-    def __init__(self, steps):
+    def __init__(self, steps, *, parallel=True):
         self.pages = steps.pages
+        self.parallel = parallel
         self.zh, self.en = WindowsOCR(), WindowsOCR("en-US")
 
     async def _text(self, im, box, *, digits=False, scale=2):
@@ -307,7 +314,7 @@ class MenuEvidence:
         lines = await (self.en if digits else self.zh).read(roi, scale=scale)
         return "".join("".join(line.text.split()) for line in lines)
 
-    async def _daily(self, im, score):
+    async def _daily(self, im, score, details=None):
         refs = self.pages.get("tier100_done", (None, None, {}))[2]
         if not _match(im, refs, (138, 61, 202, 78)):
             return None
@@ -323,9 +330,12 @@ class MenuEvidence:
             return facts
         # Only the first row may be acted on. Do not click based on a score or
         # an assumed ordering. The waveplate counter may move down after a clear.
-        lines = for_image(im)
-        if lines.model:
-            extra = daily_details(im, self.pages, score, lines)
+        if details is None:
+            lines = for_image(im)
+            if lines.model:
+                details = daily_details(im, self.pages, score, lines)
+        if details:
+            extra = details
             if "waveplate_task_remaining" in extra:
                 facts["waveplate_task_remaining"] = extra["waveplate_task_remaining"]
             if extra.get("ready_task") == "echo":
@@ -434,17 +444,42 @@ class MenuEvidence:
 
     def pair(self, first, second, scope, score=None):
         async def compare():
-            async def read(im):
+            # Only the CPU model is shared. Each exposure owns its crops.
+            # Keep the Windows fallback on this thread, in the original order.
+            details = [None, None]
+            if scope == "daily" and self.parallel and type(score) is int and 0 <= score < 100:
+                lines = for_image(first)
+                if lines.model:
+                    from concurrent.futures import ThreadPoolExecutor
+
+                    with ThreadPoolExecutor(max_workers=1) as worker:
+                        other = worker.submit(
+                            daily_details, second, self.pages, score, for_image(second)
+                        )
+                        details = [daily_details(first, self.pages, score, lines), other.result()]
+
+            async def read(im, index):
                 return (
-                    await self._daily(im, score)
+                    await self._daily(im, score, details[index])
                     if scope == "daily"
                     else await self._page(im, scope)
                 )
 
-            a = await read(first)
+            a = await read(first, 0)
             if not a:
                 return None
-            b = await read(second)
+            b = await read(second, 1)
+            if (
+                scope == "events"
+                and a == b
+                and a.get("label") == "events_unknown"
+                and not a.get("calendar")
+            ):
+                # Carry only a confirmed list. Never scroll from a single frame,
+                # from a reward overlay or from a seven-day grid.
+                left, right = event_entries(first), event_entries(second)
+                if left and left == right:
+                    return dict(a, event_entries=left)
             if scope == "daily" and b and a != b:
                 # Lower rows can shimmer. They are used only to explain the
                 # score after a press, never to authorize a click.

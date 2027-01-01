@@ -237,6 +237,9 @@ class Session:
         from apps.state_watch import Streak
 
         self.processor = processor
+        from apps.tracking import TrackingController
+
+        self.tracker = TrackingController("nte")
         self.gate = PairGate("nte") if processor else None
         self.next_sample = 0
         self.entry_streak = Streak()
@@ -250,6 +253,7 @@ class Session:
         self.focus_requested = False
         self.last = None
         self.observed = None
+        self.party_state = None
         self.supervisor = None
         self.review = None
         self.prompt_ocr = None
@@ -380,6 +384,29 @@ class Session:
                 exc.add_note(f"NTE trace unavailable: {type(trace_error).__name__}")
             raise
 
+    def recover_stall(self, scene, expected, actions):
+        """A verified page need not be progress. Use the same recovery and rejoin checks."""
+        if (
+            not self.pair
+            or self.observed is not self.pair[-1]
+            or self.receipt
+            or not self.supervisor
+        ):
+            raise LaunchError("UNVERIFIED", "停滞现场缺少可用的新帧")
+        evidence = FailureWindow(self, expected)
+        evidence.tail.extend((f, scene) for f in self.pair)
+        evidence.reject("no_progress", pair=True)
+        self.supervisor.context["stalled_actions"] = list(actions)[-6:]
+        self.review = self.supervisor.window(
+            self.review.node if self.review else self.state["node"]
+        )
+        try:
+            if not self._delegate(LaunchError("UNVERIFIED", "连续动作没有进展"), evidence, 0):
+                raise LaunchError("UNVERIFIED", "停滞恢复未获确认")
+            return self.observe(self.review.duration, expected=expected, recovery=self.review)
+        finally:
+            self.supervisor.context.pop("stalled_actions", None)
+
     def _delegate(self, error, evidence, step):
         # Startup has its own login/restart budget. Never paper over safety failures.
         if (
@@ -478,6 +505,8 @@ class Session:
         ):
             issues.append("marker_occluded")
         detail = None
+        if evidence.reason == "no_progress" and scene == "VICTORY":
+            detail = "已通关，定位纪念品无进展。仅接管朝向和靠近，看到领取提示即交回 LOOT，禁止代按交互或领取。"
         if self.intent == "practice_exit" and self.state.get("gallery_practice") and not pending:
             issues.append("unclaimed_exit")
             detail = (
@@ -514,6 +543,7 @@ class Session:
         # Do not reset identity, receipt, business ledger or the original destination.
         if self.gate:
             self.gate.previous = self.gate.signature = self.gate.started = None
+            self.gate.actions.clear()
             self.gate.locator.resume_observation()
         self.navigation = None
         return True
@@ -807,6 +837,7 @@ class Session:
                 last_marker = point
             if adjacent(prev, name, f):
                 pair = (prev[1], f)
+                hp = None
                 # Party portraits fade in after the world. Wait for one fresh pair
                 # only on an ambiguous landing. Never defer a confirmed red slot.
                 if (
@@ -831,7 +862,7 @@ class Session:
                 if self.restoring:
                     from visual_processing.games.nte_city import party_health
 
-                    hp = party_health(pair)
+                    hp = hp or party_health(pair)
                     if name not in ("WORLD", "DOOR") or hp["status"] != "full":
                         evidence.reject("party_not_restored", pair=True)
                         prev = None
@@ -897,15 +928,35 @@ class Session:
                             and not self.state.get("pending")
                             and self.guard
                         )
+                        request = None
+                        if name in ("VICTORY", "LOOT"):
+                            request = self.tracker.select(
+                                name == "VICTORY", reason="verify_souvenir"
+                            )
+                            self.next_sample = time.monotonic() + 1 / request.fps
                         status = asyncio.run(
                             self.gate.inspect(
                                 self.processor,
                                 pair,
                                 record=evidence.assessed,
-                                request=self.gate.policy.SEEK if name == "VICTORY" else None,
+                                request=request,
                                 search_pair=self.gate.policy.search_pair if scan else None,
                             )
                         )
+                        if request is not None:
+                            stable = (
+                                name == "VICTORY"
+                                and status == "verified"
+                                and self.gate.last.detail == "L1"
+                                and self.gate.last.facts.get("marker")
+                            )
+                            observed = self.tracker.select(
+                                bool(stable),
+                                reason=("verify_souvenir" if name == "LOOT" else "lost_or_prompt"),
+                            )
+                            if observed.level != request.level:
+                                self.next_sample = time.monotonic() + 1 / observed.fps
+                            self.tracker.record(self.trace, f)
                     evidence.status = status
                     if status != "verified":
                         evidence.reject(status, pair=True)
@@ -994,6 +1045,14 @@ class Session:
                     if cached and self.trace:
                         self.trace.append("local_rule", evidence=cached.audit.copy())
                 self.pair = pair
+                if (
+                    name in ("WORLD", "DOOR", "VICTORY", "LOOT", "FIGHT")
+                    and getattr(f.pixels, "ndim", None) == 3
+                    and f.pixels.shape[:2] == (1080, 1920)
+                ):
+                    from .battle import observe_party
+
+                    observe_party(self, pair, health=hp, world=name in ("WORLD", "DOOR"))
                 if loading_recorded:
                     self.state["transfer"].update(
                         status="observed", destination=name, result_frame=f.frame_id
@@ -1023,6 +1082,15 @@ class Session:
             self.guard()
         if self.receipt or not self.pair:
             raise LaunchError("PENDING", "结果未复核")
+        if move == "nte_lock" and (
+            intent != "relock"
+            or self.state.get("pending")
+            or self.state.get("lock_binding", "middle") != "middle"
+            or not self.gate
+            or self.gate.last.scene != "FIGHT"
+            or not self.guard
+        ):
+            raise LaunchError("ACTION_DENIED", "中键仅限已确认战斗中的丢失目标恢复。")
         if chain is not None:
             if (
                 move not in ("nte_chain", "nte_extend", "field_skill")
@@ -1054,6 +1122,9 @@ class Session:
             rotation = None
             if self.state.get("combat_step", {}).get("frame") == f.frame_id:
                 rotation = dict(combo=self.state.get("human_combo"), **self.state["combat_step"])
+                party = self.state.get("party", {})
+                if party.get("frame_id") == f.frame_id and party.get("session_id") == f.session_id:
+                    rotation["hp_percent"] = [m["hp_percent"] for m in party["members"]]
             self.state["trace_point"] = {
                 "event": "decision",
                 "node": self.state.get("node"),

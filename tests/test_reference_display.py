@@ -133,6 +133,7 @@ class ReferenceTests(TestCase):
             ("zzz", "f2"),
             ("wuthering", "wu_events_down"),
             ("wuthering", "wu_bag_tabs_down"),
+            ("wuthering", "wu_reward_down"),
             ("genshin", "field_guide"),
             ("nte", "nte_guide"),
         ):

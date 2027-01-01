@@ -17,7 +17,42 @@ def require(ok):
         raise LaunchError("RESUME_UNVERIFIED", "保留的日常现场或回执不匹配，禁止重新提交")
 
 
-def restore_agent(agent, rows):
+def benefits_link(previous, row, extras):
+    """The first F2 offer is discarded for O and mail, then reacquired in WORLD."""
+    if not extras or not (
+        previous.get("result") == row["scene"] == "WORLD"
+        and row["intent"] == "open_daily"
+        and row["command"]["operation"] == "f2"
+        and extras.get("signin") in ("claimed", "already_claimed", "absent")
+        and extras.get("mail") in ("empty", "claimed")
+    ):
+        return False
+    events = extras.get("events", [])
+    if not events or events[0].get("step") != "zzz_benefits":
+        return False
+    last = previous["result_frame"]
+    for item in events:
+        pair = item.get("frames", [])
+        if (
+            not isinstance(pair, (tuple, list))
+            or len(pair) != 2
+            or not all(type(n) is int for n in pair)
+            or pair[0] + 1 != pair[1]
+            or not last <= pair[1] < row["pair"]
+            or pair[0] <= previous["result_frame"]
+        ):
+            return False
+        last = pair[1]
+    return (
+        events[0]["frames"][0] == previous["result_frame"] + 1
+        and [(e["task"], e["step"]) for e in events if e.get("step") == "returned"]
+        == [("signin", "returned"), ("mail", "returned")]
+        and events[-1].get("step") == "returned"
+        and last + 1 == row["pair"]
+    )
+
+
+def restore_agent(agent, rows, extras=None):
     """Restore intent guards, never replay commands or inherit a previous visual pair."""
     daily = agent.controller
     require(agent.route == "daily" and rows)
@@ -38,7 +73,10 @@ def restore_agent(agent, rows):
                 previous is None
                 or (
                     previous["result"] == scene
-                    and previous["result_frame"] == row["frame"]
+                    and (
+                        previous["result_frame"] == row["frame"]
+                        or benefits_link(previous, row, extras)
+                    )
                     and previous.get("result_session", previous["command"]["session_id"])
                     == cmd["session_id"]
                 )
@@ -55,6 +93,8 @@ def restore_agent(agent, rows):
         if scene == daily.agent.last and scene in daily.interactions:
             require(row.get("counter_retry") is True)
             obs.facts["counter_ready"] = True
+        if scene == "CAFE_DIALOG" and row.get("cafe_continue") is True:
+            obs.facts["cafe_continue"] = True
         proposal = daily.propose(obs)
         require(
             proposal is not None
@@ -106,7 +146,7 @@ def after_closed_navigation(ledger, runs, monitor, base, profile):
         and (rows[-1]["scene"], rows[-1]["intent"])
         in {("DAILY_200", "go_lottery"), ("ENTRY", "enter")}
     )
-    restore_agent(LocalAgent(base), rows)
+    restore_agent(LocalAgent(base), rows, old.get("extras"))
     check_entries(monitor.root, ledger=ledger, closed_navigation=old)
     # Do not restore a command, a reward receipt or a control state. F2 must
     # determine the actual progress from the new instance.
@@ -156,6 +196,8 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
     """Only a previous production hold for this profile, game day and exact process."""
     old = json.loads(ledger.read_text(encoding="utf8"))
     current = monitor.view().get("current") or {}
+    if not probe and not recording and old.get("daily_verified"):
+        return after_meter_hold(old, current, ledger, runs, monitor, profile, window, budget)
     if probe:
         require(
             old.get("probe_menus")
@@ -240,7 +282,7 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
                 ):
                     rows = copy.deepcopy(rows)
                     rows[0]["login_prompt"] = "点击登录"
-        restore_agent(LocalAgent(base), rows)
+        restore_agent(LocalAgent(base), rows, old.get("extras"))
     else:
         require(not old.get("pending") and not old["rewards"].get("claims"))
     check_entries(monitor.root, ledger=ledger, retained=old)
@@ -258,9 +300,124 @@ def retained(ledger, runs, monitor, base, profile, window, budget, *, probe=Fals
         "resumed_from": old["run_id"],
         "pending": rows[-1] if rows else None,
         "rewards": old["rewards"],
+        **{k: old[k] for k in ("extras", "login_gift") if k in old},
         "pid": old["pid"],
         "hwnd": old["hwnd"],
         "process_started": old["process_started"],
         "saved_plan": old.get("saved_plan"),
         "runs": {"daily": {"actions": rows, "inherited": len(rows)}},
     }
+
+
+def after_meter_hold(old, current, ledger, runs, monitor, profile, window, budget):
+    """Resume only the reversible DONE -> training navigation, before any farm."""
+    top = old
+    if old.get("resume_meter"):
+        # The former trace adapter could fail before the first command.
+        # Only walk back one such journal, with its unchanged navigation receipt.
+        parent = old.get("resumed_from", "")
+        require(
+            re.fullmatch("[a-f0-9]{32}", parent)
+            and old.get("code") == "UNSUPPORTED_GAME"
+            and current.get("day") == game_day().isoformat()
+            and current.get("node") == "D6"
+            and current.get("failure") == old.get("failure")
+            and current.get("extras") == old.get("extras")
+            and current.get("rounds") == current.get("spent") == 0
+            and not current.get("observed")
+            and not any(
+                k in old for k in ("runs", "plan", "meter_return", "meter_verified", "campaign")
+            )
+        )
+        original = json.loads((runs / parent / "summary.json").read_text("utf8"))
+        require(
+            original["run_id"] == parent
+            and all(
+                original.get(k) == v
+                for k, v in old.items()
+                if k
+                not in (
+                    "run_id",
+                    "resumed_from",
+                    "resume_meter",
+                    "code",
+                    "message",
+                    "failure",
+                    "incidents",
+                )
+            )
+        )
+        old, current = original, original["campaign"]
+    last = old.get("runs", {}).get("daily", {})
+    nav = old.get("closing") or []
+    command = old.get("pending") or {}
+    rid = old.get("run_id", "")
+    require(
+        old.get("mode") == "production"
+        and old.get("game") == "zzz"
+        and old.get("version") == monitor.version
+        and old.get("state") == "review"
+        and old.get("closed") is False
+        and old.get("retained") is True
+        and old.get("disposition") == "hold"
+        and old.get("code") == "F2_REVIEW"
+        and old.get("active") == "daily"
+        and old.get("daily_verified") is True
+        and old.get("free_fund") is True
+        and not old.get("resume_meter")
+        and old.get("farm_pending") is False
+        and not old.get("rewards", {}).get("pending")
+        and not old.get("restore_random")
+        and not old.get("plan")
+        and current == old.get("campaign")
+        and current.get("node") == "D6"
+        and current.get("day") == game_day().isoformat()
+        and current.get("daily") is True
+        and current.get("activity") == 400
+        and current.get("farming") == "meter_unknown"
+        and current.get("failure") == old.get("failure")
+        and current.get("planned") == 0
+        and current.get("rounds") == current.get("spent") == 0
+        and not current.get("observed")
+        and 0 <= budget <= current["budget"]
+        and last.get("verified") is True
+        and last.get("meter_exhausted") is True
+        and last.get("power_after") is None
+        and (last.get("last") or {}).get("scene") == "DONE"
+        and len(nav) == 1
+        and nav[0].get("scene") == "DONE"
+        and nav[0].get("step") == "click_element"
+        and command == {"phase": "closing", "step": "click_element", "frame": nav[0]["frame"]}
+        and re.fullmatch("[a-f0-9]{32}", rid)
+        and Path(old["executable"]) == profile.executable
+        and (old["pid"], old["hwnd"], old["process_started"])
+        == (window.pid, window.hwnd, window.process_started)
+        and old["client_size"] == list(window.client_size)
+        and old["monitor"] == window.monitor
+    )
+    require(
+        re.fullmatch("[a-f0-9]{32}", top["run_id"])
+        and (runs / top["run_id"] / "summary.json").read_bytes() == ledger.read_bytes()
+    )
+    check_entries(monitor.root, ledger=ledger, retained=top)
+    return dict(
+        resumed_from=top["run_id"],
+        resume_meter=True,
+        active="daily",
+        pending=command,
+        **{
+            k: old[k]
+            for k in (
+                "pid",
+                "hwnd",
+                "process_started",
+                "rewards",
+                "extras",
+                "login_gift",
+                "activity_reward_source",
+                "daily_verified",
+                "farm_pending",
+            )
+            if k in old
+        },
+    )

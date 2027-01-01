@@ -42,6 +42,28 @@ def prompt(reader, label):
     return ""
 
 
+def monthly_receipt(im):
+    """Only at A2.gift after a sent card action. Ignore moving splash particles."""
+    from visual_processing.l3_ocr import recognizer
+
+    if im.shape[:2] != (1080, 1920):
+        return False
+    model = recognizer()
+    if model is None:
+        return False
+
+    def read(box):
+        x, y, r, b = box
+        line = model.recognize(im[y:b, x:r, :3], compact=True)
+        return "".join(line.text.split()) if (line.score or 0) > 0.86 else ""
+
+    return (
+        read((900, 242, 1020, 310)) == "获得"
+        and read((825, 918, 1100, 995)) == PROMPTS["monthly_received"]
+        and read((967, 540, 1029, 575)).lower() in {"x90", "×90"}
+    )
+
+
 def crystal_anchor(im):
     """Find the add button paired with the *cyan* crystal, not the green reserve."""
     band = im[27:103, 1360:1810, :3]

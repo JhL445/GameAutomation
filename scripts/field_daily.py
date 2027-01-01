@@ -184,7 +184,16 @@ class Journal:
             if r.get("pending") or r.get("stop") == "running":
                 if self.game == "wuthering" and r.get("account") == self.account:
                     from apps.wuthering.revive import prior_unpaid_defeat
+                    from apps.wuthering.trial_lock import denied_before_entry
 
+                    if (
+                        r.get("day", "") < day
+                        and r.get("node") == "team"
+                        and denied_before_entry(r, run_id, day, DATASET / self.game / "daily")
+                    ):
+                        # An old, explicitly denied trial never reached combat.
+                        # No new same-day allowance, no rewriting the old record.
+                        continue
                     if prior_unpaid_defeat(r, run_id, day, DATASET / self.game / "daily"):
                         # Old evidence stays immutable. Never reuse this failed
                         # challenge as a successful plan or a current-day debit.
@@ -503,7 +512,13 @@ def main(argv=None):
                 args.advisor = live_advisor(
                     args.game, claude=args.claude, session=args.terra_session
                 )
-            report = live(args, provider=getattr(args, "advisor", None))
+            from apps.learning import standalone, after_close
+
+            with standalone(args.game) as discoveries:
+                discoveries.account = args.account
+                report = live(args, provider=getattr(args, "advisor", None))
+            if args.claude and report.get("stop") == "finish":
+                after_close(discoveries)
         except Exception as exc:  # noqa: BLE001 - CLI boundary, never replay a failed command
             reason = (
                 str(exc) if isinstance(exc, Review) else getattr(exc, "code", type(exc).__name__)

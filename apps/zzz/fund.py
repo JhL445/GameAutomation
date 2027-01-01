@@ -411,6 +411,9 @@ def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None, sup
                 prev = item
                 continue
             node = "fund." + o.scene
+            from apps.learning import fund_variant, observe
+
+            observe("fund.levels", f, o.scene, fund_variant(o.scene))
             first = prev.observation.frame
             log.record(assessed(prev), handling={"node": node, "basis_for": f.frame_id})
             fields = None
@@ -448,6 +451,14 @@ def drive(owner, ctrl, stream, root, report, rows, guard, save, *, hud=None, sup
                     o = replace(o, scene="FUND_PRIZE")
                     trusted = True
                     rows[-1]["receipt_source"] = "external_and_l3"
+                    from apps.learning import Finding, observe
+
+                    observe(
+                        "fund.levels",
+                        f,
+                        "FUND_PRIZE",
+                        Finding("reward_variant", "城募需要外部识别"),
+                    )
             if trusted and reconcile(o, rows, report, fields, folder.name):
                 persist()
             choice = (

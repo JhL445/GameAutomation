@@ -16,7 +16,7 @@ from apps.claude_brief import project, research_rules
 from apps.claude_cli import full_access, invoke
 from apps.growth import read
 from apps.terra import PROJECT, SCHEMA, Terra, fingerprint, plan_choices, submit
-from apps.terra_context import GAMES, preflight
+from apps.terra_context import GAMES, DRAFT_GAMES, preflight, supports_request
 
 
 @dataclass(frozen=True)
@@ -28,16 +28,20 @@ class Binding:
     transport: str = "cli"
     tool_access: str = "restricted"
     scope_game: str | None = None
+    live_games: tuple[str, ...] = ()
 
     @classmethod
-    def load(cls, game, mode, *, shared=False):
-        if game not in GAMES or mode not in ("live", "replay"):
+    def load(cls, game, mode, *, shared=False, practice=False):
+        if game in DRAFT_GAMES and mode == "live" and (not practice or shared):
+            raise ValueError("Only dedicated, opt-in no-claim practice")
+        if not supports_request(game, mode, "review") or mode not in ("live", "replay"):
             raise ValueError("Invalid Claude scope")
         cfg = read(PROJECT / ".local" / "claude-control.json")
+        allowed = cfg.get("replay_games" if game in DRAFT_GAMES else "games")
         if (
             cfg.get("scope") != "game-control/v1"
-            or not isinstance(cfg.get("games"), list)
-            or game not in cfg["games"]
+            or not isinstance(allowed, list)
+            or game not in allowed
             or (mode == "live" and cfg.get("live") is not True)
         ):
             raise ValueError("Claude is not configured for this game and mode")
@@ -57,7 +61,18 @@ class Binding:
             raise ValueError("Unknown Claude tool_access")
         from apps.claude_sessions import resolve
 
-        binding = cls(str(cli), sid, effort, cfg.get("app_view") is True, transport, access)
+        live_games = cfg.get("games", []) if cfg.get("live") is True else []
+        if not isinstance(live_games, list) or not all(isinstance(g, str) for g in live_games):
+            raise ValueError("Invalid live game list")
+        binding = cls(
+            str(cli),
+            sid,
+            effort,
+            cfg.get("app_view") is True,
+            transport,
+            access,
+            live_games=tuple(live_games),
+        )
         return binding if shared else resolve(binding, game)
 
 
@@ -94,7 +109,7 @@ def decision_fields(req, image):
     brief = req["context"]
     if (
         req["schema"] != SCHEMA
-        or req["game"] not in GAMES
+        or not supports_request(req["game"], req["mode"], req["kind"])
         or req["mode"] not in ("live", "replay")
         or req["game"] != brief["game_id"]
         or req["kind"] != brief["kind"]
@@ -145,7 +160,9 @@ def decision_fields(req, image):
         if req["game"] == "nte" and isinstance(ctrl.get("task"), dict):
             task = ctrl["task"]
             state["control"]["task"] = {
-                k: task[k] for k in ("direct_navigation", "prior_step") if task.get(k)
+                k: task[k]
+                for k in ("direct_navigation", "prior_step", "stalled_actions")
+                if task.get(k)
             }
             if task.get("mode") == "practice" and task.get("budget") == 0:
                 state["control"]["task"].update(mode="practice", budget=0)
@@ -236,6 +253,82 @@ def _view(binding, mode):
 class ClaudeControl(Terra):
     provider_name = "Claude"
 
+    def research_gear(self, game, farm):
+        """Optional screening never triggers a second provider or replans the dungeon."""
+        from apps.gear_research import enabled
+
+        if not enabled(self, game, self.mode) or farm.get("lookup") is not True:
+            return None
+        return super()._ask(game, "plan", {"farm": farm, "candidate": {"supplement": farm["key"]}})
+
+    def _ask(self, game, kind, payload, image=None, *, recapture=None):
+        """One writer per request. A closed timeout can hand off to a new ticket."""
+        import os
+        from apps.terra import queue
+        from functools import partial
+
+        sid = os.environ.get("GA_BATCH_L1_THREAD")
+        config = PROJECT / ".local" / "l1-backup.json"
+        typed_seek = (
+            game == "silverpalace"
+            and self.practice
+            and (
+                payload.get("phase") == "seek"
+                or getattr(self, "silver_daily", False)
+                and payload.get("phase") in ("settle", "extras")
+            )
+            and kind == "review"
+            and image
+            and payload.get("pending") is False
+        )
+        if (
+            self.mode != "live"
+            or (game not in GAMES and not typed_seek)
+            or game != self.bound_game
+            or self.root != PROJECT / ".local" / "terra"
+        ):
+            return super()._ask(game, kind, payload, image, recapture=recapture)
+        if not sid and config.is_file():
+            try:
+                sid = read(config)["thread"]
+            except (KeyError, TypeError, ValueError, OSError):
+                sid = None
+        if not sid or not re.fullmatch("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", str(sid)):
+            return super()._ask(game, kind, payload, image, recapture=recapture)
+        if not hasattr(self, "_l1"):
+            start = len(self.records)
+            response = super()._ask(game, kind, payload, image, recapture=recapture)
+            if (
+                response is not None
+                or len(self.records) <= start
+                or self.records[start].get("status") != "timeout"
+                or self.cancel
+                and self.cancel.is_set()
+            ):
+                return response
+            # The original mailbox has closed. Only the LA can execute a decision,
+            # on a new observation and under the same pending-action constraints.
+            self._l1 = Terra(
+                str(sid),
+                "live",
+                root=self.root,
+                send=partial(queue, resume=True),
+                timeout=min(self.timeout, 45),
+                cancel=self.cancel,
+            )
+            self._l1.provider_name = "Codex L1"
+            self._l1.bound_game = game
+            self._l1.practice = bool(typed_seek)
+            self._l1.silver_daily = bool(getattr(self, "silver_daily", False))
+        if self.cancel and self.cancel.is_set():
+            return None
+        # Codex sees the evidence image, not the interactive VI reader.
+        start = len(self._l1.records)
+        try:
+            return self._l1._ask(game, kind, payload, image)
+        finally:
+            self.records.extend(dict(row, provider="Codex L1") for row in self._l1.records[start:])
+
     def _review_width(self, phase, pending, issues, control):
         # Reduce only the exported preview of read-only, coarse scene checks.
         # Small text, debits, retries and uncertain transitions retain detail.
@@ -258,11 +351,46 @@ class ClaudeControl(Terra):
         cfg = Binding.load(game, mode)
         return cls(cfg, mode, game, cancel=cancel, view=_view(cfg, mode))
 
-    def __init__(self, cfg, mode, game, *, view=None, **kwargs):
+    @classmethod
+    def silver_practice(cls):
+        game = "silverpalace"
+        preflight(game)
+        cfg = Binding.load(game, "live", practice=True)
+        from scripts.claude_channel_host import active_root, status
+
+        root = active_root(game)
+        # A running demo terminal retains its actual permissions until restarted.
+        # Continue read-only reviews on that tab without claiming full source access.
+        if (
+            status(root, cfg) == "permissions_changed"
+            and cfg.tool_access == "full"
+            and read(root / "host.json").get("tool_access") == "restricted"
+        ):
+            from dataclasses import replace
+
+            cfg = replace(cfg, tool_access="restricted")
+        if status(root, cfg) != "ready" or read(root / "mcp.json").get("sp_practice") != 1:
+            raise ValueError("Reopen claude-ga sp for practice support")
+        return cls(cfg, "live", game, practice=True, timeout=48)
+
+    def __init__(self, cfg, mode, game, *, view=None, practice=False, **kwargs):
         from apps.claude_sessions import assert_game
 
         assert_game(cfg, game)
-        if game not in GAMES:
+        self.practice = (
+            practice
+            and game == "silverpalace"
+            and mode == "live"
+            and cfg.transport == "channels"
+            and (
+                cfg.tool_access == "restricted"
+                or cfg.tool_access == "full"
+                and game in cfg.live_games
+            )
+        )
+        if game not in GAMES and not (
+            game in DRAFT_GAMES and (mode == "replay" or self.practice) and cfg.scope_game == game
+        ):
             raise ValueError("Missing game binding")
         super().__init__(cfg.resume, mode, **kwargs)
         if cfg.transport == "mobile":

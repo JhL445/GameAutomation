@@ -9,6 +9,7 @@ from pathlib import Path
 from PyQt5 import QtCore as C
 from PyQt5 import QtWidgets as W
 
+from apps.screening_summary import action_rows, cassette_rows
 from apps.growth import DEFAULTS, profile_id, read
 from apps.zzz.monitor import Monitor
 from visual_processing.levels.zzz import VERSION
@@ -384,6 +385,10 @@ def profile_html(game, state):
         ),
         goal_html(game, state.get("snapshot", {}), run.get("refresh")),
     ]
+    if game == "zzz" and run and action_rows(run):
+        parts.append(section("驱动盘标准与标记", action_rows(run)))
+    if game == "starrail" and run.get("screening_rows"):
+        parts.append(section("遗器标准与标记", run["screening_rows"]))
     history = []
     for row in state.get("days", []):
         facts = [
@@ -638,6 +643,8 @@ def summary(root, game, alias):
         ]
         if records and len(files) == 1:
             last = records[-1]
+            if action_rows(last):
+                training += section("圣遗物标准与标记", action_rows(last))
             return (
                 training
                 + section(
@@ -651,6 +658,17 @@ def summary(root, game, alias):
                         ("依据帧", (last.get("frame") or {}).get("frame_id")),
                         ("已消耗", last.get("spent")),
                         ("签到", last.get("signin")),
+                        (
+                            "探索派遣",
+                            {
+                                "EXPEDITION_DONE": "已领取并再次派遣",
+                                "EXPEDITION_EMPTY": "派遣中，无待领",
+                                "EXPEDITION_UNCERTAIN": "未核实，已留待复盘",
+                            }.get(
+                                last.get("expedition_result"),
+                                "待核实" if last.get("expedition") else "本轮未检查",
+                            ),
+                        ),
                         ("通行证任务", last.get("battle_pass")),
                         ("通行证奖励", last.get("pass_rewards")),
                         ("未决操作", "需复核" if last.get("pending") else "无"),
@@ -678,6 +696,9 @@ def summary(root, game, alias):
                     *incident_rows(daily),
                 ],
             ) + incident_history(daily.get("incident_history", []))
+            screening = cassette_rows(daily)
+            if screening:
+                result += section("卡带标准与标记", screening)
         record = read(root / game / "dove" / "latest.json")
         if record.get("game") == game:
             return result + section(

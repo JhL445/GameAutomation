@@ -18,6 +18,7 @@ from apps.claude_control import Binding
 from apps.claude_owner import BLOCKED, ChannelBlocked, parked, verified_owner
 from apps.claude_sessions import (
     ALIASES,
+    CHANNEL_TITLES,
     TITLES,
     prepare,
     remember,
@@ -86,7 +87,7 @@ def configuration(cfg, root):
 
 
 def pointer(game):
-    if game is not None and game not in TITLES:
+    if game is not None and game not in CHANNEL_TITLES:
         raise ValueError("Unknown Claude game")
     return BASE / (f"current-{game}.json" if game else "current.json")
 
@@ -281,7 +282,9 @@ def current_terminal(cfg, *, status_only=False):
         print("GameAutomation 已在另一终端就绪。保留原终端即可，无需重复启动。")
         return 0
     if state == "permissions_changed":
-        print("当前终端仍使用旧工具权限。请在原终端 /exit 后重开 claude-ga，复用原会话。")
+        game = getattr(cfg, "scope_game", None)
+        command = "claude-ga" + (" " + ("sp" if game == "silverpalace" else game) if game else "")
+        print(f"当前终端仍使用旧工具权限。请在原终端 /exit 后重开 {command}，复用原会话。")
         return 1
     if state == "in_use":
         print("原会话正被其他 Claude 客户端占用。请先在原窗口结束该会话，再运行 claude-ga。")
@@ -305,7 +308,7 @@ def tab_command(wt, games):
             [
                 "new-tab",
                 "--title",
-                "GA " + TITLES[game],
+                "GA " + CHANNEL_TITLES[game],
                 "--suppressApplicationTitle",
                 "-d",
                 str(PROJECT),
@@ -326,11 +329,11 @@ def tab_command(wt, games):
 
 def select_mode(cfg, games):
     """Route future work only. Never displace an in-flight channel or close its terminal."""
-    from ext_intf.windows import launch_lock
+    from apps.claude_sessions import profile_lock
 
-    with launch_lock("claude.channel.profiles"):
+    with profile_lock():
         current = routes(cfg.resume)
-        for scope in (None, *TITLES):
+        for scope in (None, *CHANNEL_TITLES):
             try:
                 active = active_root(scope)
             except RuntimeError:
@@ -349,13 +352,25 @@ def pool(cfg, *, wait=8, require_ready=False):
     from ext_intf.windows import launch_lock
 
     with launch_lock("claude.channel.open"):
-        for game in TITLES:
+        # An explicit "all" also resumes previously opened draft tabs. A live
+        # readiness check must never require a game that has no executor.
+        games = list(TITLES)
+        if not require_ready:
+            prepared = routes(cfg.resume)["sessions"]
+            for g in CHANNEL_TITLES.keys() - TITLES.keys():
+                if g in prepared:
+                    try:
+                        Binding.load(g, "replay", shared=True)
+                    except ValueError:
+                        continue
+                    games.append(g)
+        for game in games:
             Binding.load(game, "replay", shared=True)
         wt = shutil.which("wt.exe")
         if not wt:
             raise FileNotFoundError("找不到 Windows Terminal (wt.exe)，未切换模式。")
-        select_mode(cfg, tuple(TITLES))
-        bindings = {g: resolve(cfg, g) for g in TITLES}
+        select_mode(cfg, tuple(games))
+        bindings = {g: resolve(cfg, g) for g in games}
         missing = []
         for game, binding in bindings.items():
             if terminal_state(binding) == "stopped" and not cli_owner(binding.resume):
@@ -393,7 +408,7 @@ def inspect_sessions(cfg, *, context=False):
     grouped = registry["mode"] == "games"
     if not grouped and not context:
         return current_terminal(cfg, status_only=True)
-    for game in tuple(TITLES) if grouped else (None,):
+    for game in tuple(CHANNEL_TITLES) if grouped else (None,):
         if game and game not in registry["sessions"]:
             print(game, "not_prepared")
             continue

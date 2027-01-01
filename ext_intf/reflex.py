@@ -106,6 +106,28 @@ class PreparedGesture:
             frame.session_id, frame.frame_id, self.action, time.perf_counter_ns(), elevated
         )
 
+    def final_progress(self):
+        """Sample the existing native counters only after the helper has stopped."""
+        if self.signal.closed or not self.result.done() or self.signal[0] != 2:
+            return None
+        return (
+            struct.unpack_from("<q", self.signal, 16)[0],
+            struct.unpack_from("<i", self.signal, 4)[0],
+        )
+
+    @property
+    def unpressed(self):
+        """Read native evidence before closing the mapping, never while emitting."""
+        if self.signal.closed:
+            return False
+        if self.signal[0] != 2:
+            return True
+        return (
+            self.result.done()
+            and struct.unpack_from("<q", self.signal, 16)[0] == 0
+            and struct.unpack_from("<i", self.signal, 4)[0] == 0
+        )
+
     def close(self):
         if self.signal.closed:
             return

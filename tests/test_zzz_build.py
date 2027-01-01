@@ -29,7 +29,7 @@ class BuildTest(unittest.TestCase):
         subs = ["cr", "cd", "def%", "pen"]
         self.assertEqual(evaluate(SUNBRINGER, self.disc, slot=5, main="fire", subs=subs), "lock")
         wing = replace(self.disc, series="wing")
-        self.assertEqual(evaluate(SUNBRINGER, wing, slot=5, main="fire", subs=subs), "discard")
+        self.assertEqual(evaluate(SUNBRINGER, wing, slot=5, main="fire", subs=subs), "lock")
         self.assertEqual(
             evaluate(SUNBRINGER, wing, slot=6, main="impact", subs=["cr", "cd", "atk%", "pen"]),
             "lock",
@@ -40,8 +40,8 @@ class BuildTest(unittest.TestCase):
         )
 
     def test_three_lines_and_wrong_main(self):
-        self.assertEqual(evaluate(SUNBRINGER, replace(self.disc, lines=3)), "discard")
-        self.assertEqual(evaluate(SUNBRINGER, self.disc, slot=4, main="def%"), "discard")
+        self.assertEqual(evaluate(SUNBRINGER, replace(self.disc, lines=3)), "review")
+        self.assertEqual(evaluate(SUNBRINGER, self.disc, slot=4, main="def%"), "review")
 
     def test_ood_incomplete_or_previously_marked(self):
         for fields in (

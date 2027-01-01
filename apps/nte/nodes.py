@@ -32,7 +32,7 @@ TASKS = {
     "entry": task("关卡与普通体力", DETAIL, shortfall="supply", authorized="combat"),
     "supply": task("备用或道具", DETAIL, recovery=VERIFY, reconciled="entry"),
     "combat": task(
-        "队伍与战斗",
+        "战斗与重锁",
         policy.COMBAT,
         mode=CONTINUOUS,
         recovery=FIGHT,
@@ -216,7 +216,7 @@ VIEWS = screens(
         ),
         "supply.RESTORED": ("补充待对账", MENU, "COIN DOVE CLOCK GALLERY", EVENT, VERIFY),
         "combat.FIGHT": (
-            "战斗与槽位",
+            "切人、索敌与战斗",
             policy.COMBAT,
             "VICTORY LOOT",
             CONTINUOUS,

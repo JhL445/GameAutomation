@@ -1,0 +1,24 @@
+{
+  "game": "silverpalace",
+  "name": "白银之城",
+  "diagram": "SilverPalace",
+  "objective": "按请求区分示范标注、无消耗练习、每日异常复核。选本、寻点纠偏或依靠独立证据核对余额和任务进度，交回 LA 复验。",
+  "terms": {"体力":"精力 / Vitality","日常":"城中漫游 / City Roaming","活跃":"足迹 / Steps","另一资源":"空闲行程 / Free Time","养成入口":"历练","通行证":"侦探行令","邮件":"信箱"},
+  "plan": "从待办事项的历练页分别读取培养目标和实际关卡。按当日任务分值规划，领取地产收益与资助、礼物补购分开。未读到的字段保留未知。",
+  "planning_nodes": ["daily","plan","property","entry","rewards","pass"],
+  "aliases": {"events":"extras","mail":"extras.MAIL","combat_end":"settle"},
+  "network": "只记录连接提示和恢复画面，不重试输入。",
+  "recovery": {
+    "login": "示范可从任意页面开始。按实际可见内容标注，缺少识别依据时选 hold 和 UNKNOWN。",
+    "plan":"核实培养目标、所缺资源和开放关卡。标明练习选本是否足以证明养成收益。",
+    "daily": "区分城中漫游的足迹总进度、任务行可领和各档已领取。滚动时复查。五档全勾后，额外任务可领不算漏领档位。",
+    "extras": "登录活动、普通信件和付费入口要分开。",
+    "property": "核对房产证券及收益提示，不推断购买或投资。",
+    "entry": "记录历练名称和单价，识别当前精力，不能借用空闲行程余额。",
+    "combat": "先接近，热能满时长按 E，见底后普攻回充。绝技就绪结合循环使用 Q，变身后用连续重击提示判断长按左键窗口，图标恢复后回到热能循环。不要猜中键用途。",
+    "seek": "先查发光点及领取奖励提示。区分靠近、可交互、已进入结算。缺少交互提示时可从已经出现的倍率页接回，必须保留缺口，不补写按键。",
+    "settle": "区分领取前余额、单倍或双倍选中态、奖励回执和后续余额。再来一次旁的单价不能替代扣费证据。",
+    "pass": "纪事任务、行录免费等级奖励分别标注。异常消息消失后按领取回执复核。"
+  },
+  "references": ["docs/SilverPalace-Control-Flow.md","apps/silverpalace/agent.py","apps/silverpalace/daily.py","apps/silverpalace/combat.py","visual_processing/games/silverpalace_hud.py"]
+}

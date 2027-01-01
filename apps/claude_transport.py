@@ -4,7 +4,13 @@ import time
 from hashlib import sha256
 
 from apps.claude_brief import channel_rules, project, research_rules
-from apps.claude_channel import PROTOCOL, conversation, event_hash, validate_answer, validate_event
+from apps.claude_channel import (
+    PROTOCOL,
+    conversation,
+    event_hash,
+    validate_answer,
+    validate_event,
+)
 from apps.claude_cli import full_access
 from apps.claude_owner import BLOCKED, ChannelBlocked
 from apps.growth import atomic, read
@@ -69,10 +75,35 @@ def make_event(req, image, *, allow_tools=False):
     if image is not None and req["kind"] != "review":
         data["evidence"] = "optional"
     prefix = channel_rules(req["kind"], image is not None)
-    if allow_tools and not data.get("control", {}).get("adaptive"):
+    if req["game"] == "silverpalace" and data.get("control", {}).get("scope") == "sp_practice_v1":
+        purpose = "零消耗选本" if req["phase"] == "plan" else "练习补丁"
+        prefix += "仅使用本次图和状态，不操作桌面、不花费、不领取。"
+    elif (
+        req["game"] == "silverpalace"
+        and data.get("control", {}).get("scope") == "sp_daily_review_v1"
+    ):
+        purpose = "每日异常恢复"
+        prefix += "只读本次画面，决定回交 LA 的下一分支。不得直接操作桌面或付款。"
+    elif req["game"] == "silverpalace":
+        purpose = "示范标注"
+        prefix += "仅看本次归档帧，禁止其他工具。只标注当前场景和画面证据，不规划操作或推断结果。"
+    elif req.get("local") == "discovery":
+        purpose = "学习复核"
+        prefix += "除读本次图外禁用其他工具。"
+    elif allow_tools and not data.get("control", {}).get("adaptive"):
         if image is None:
             prefix = "本次无附图。"
         prefix += research_rules(req["kind"])
+        if (
+            req["mode"] == "replay"
+            and req["kind"] == "training"
+            and req["game"] == "genshin"
+            and (data.get("farm") or {}).get("lookup") is True
+        ):
+            prefix += (
+                "本轮验证联网补查。须在本条请求内实际调用 WebSearch 或 WebFetch 核实公开资料后独立判断，"
+                "不要沿用上轮回答或用缓存链接代替工具查询。若本轮工具无法取得有效资料则 defer。"
+            )
         if (
             req["mode"] == "replay"
             and req["kind"] == "plan"
@@ -156,11 +187,10 @@ def send_event(root, cfg, event, image, cancel, *, bridge=None):
     if getattr(cfg, "scope_game", None):
         from apps.claude_guide import load_guide
         from apps.claude_sessions import BASE as directory
-        from ext_intf.windows import launch_lock
+        from apps.claude_sessions import profile_lock
 
-        # One active game even when several terminals are waiting. Also pin the
-        # route through the last receipt so a mode switch cannot split an event.
-        with launch_lock("claude.channel.profiles"):
+        # Different games may review concurrently, but never rebind a live request.
+        with profile_lock(cfg.scope_game):
             registry = read(directory / "routes.json")
             if (
                 registry.get("mode") != "games"
@@ -184,6 +214,34 @@ def send_event(root, cfg, event, image, cancel, *, bridge=None):
             stats.update(guide_revision=guide.revision, guide_refreshed=not source)
             return answer, stats
     return _send_event(root, cfg, event, image, cancel, bridge=bridge)
+
+
+def release_files(root, ref):
+    """A Windows sharing violation during cleanup must not discard a verified reply."""
+    for path in (root / "pending.json", root / (ref + ".png")):
+        for delay in (0, 0.015, 0.035, 0.075, 0.15):
+            if delay:
+                time.sleep(delay)
+            try:
+                if path.name == "pending.json" and read(path).get("ref") != ref:
+                    break
+                path.unlink(missing_ok=True)
+                break
+            except PermissionError:
+                continue
+
+
+def check_delivery(root, ref, key, elapsed):
+    """Separate publication to an MCP host from a model's response time."""
+    sent = read(root / "sent.json")
+    if sent.get("ref") == ref and sent.get("binding") == key:
+        return True
+    fault = read(root / "delivery-error.json")
+    if fault.get("ref") == ref and fault.get("binding") == key:
+        raise ConnectionError(f"Channel dispatch failed: {fault.get('error')}")
+    if elapsed >= 12:
+        raise TimeoutError("Channel did not acknowledge dispatch in 12s")
+    return False
 
 
 def _send_event(root, cfg, event, image, cancel, *, bridge=None):
@@ -223,6 +281,7 @@ def _send_event(root, cfg, event, image, cancel, *, bridge=None):
         requested = time.time()
         atomic(pending, event)
         check_owner_at = time.monotonic() + 1
+        acknowledged = False
         clock = None
         if (
             bridge is not None
@@ -245,6 +304,8 @@ def _send_event(root, cfg, event, image, cancel, *, bridge=None):
                 if (root / "ended.json").exists():
                     raise ConnectionError("Host stopped during request")
                 if time.monotonic() >= check_owner_at:
+                    if not acknowledged:
+                        acknowledged = check_delivery(root, ref, key, time.monotonic() - start)
                     state = status(root, cfg)
                     if state in BLOCKED:
                         raise ChannelBlocked(state)
@@ -301,9 +362,7 @@ def _send_event(root, cfg, event, image, cancel, *, bridge=None):
             bridge.record["timeout_stage"] = "queue"
         raise
     finally:
-        if read(pending).get("ref") == ref:
-            pending.unlink(missing_ok=True)
-        preview.unlink(missing_ok=True)
+        release_files(root, ref)
         if bridge is not None:
             bridge.cleanup(root, event)
 

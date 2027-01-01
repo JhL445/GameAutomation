@@ -106,7 +106,22 @@ async def drop(reader, brief):
         return True
     facts["mark"] = _mark(p)
     text = words["set"] if words else ""
-    if not text:
+    if not text and words and not conflicts and facts["level"] == 0 and facts["stars"] == 5:
+        from .relic_ocr import piece_set
+
+        name = piece_set(words, facts["slot"])
+        if name and facts["set"] in (None, name):
+            facts["set"] = text = name
+            reader.note(
+                "set_identity",
+                method="piece_slot_and_bonus",
+                piece=words["piece"],
+                bonus=words["bonus"],
+            )
+        elif name:
+            conflicts.append("set")
+            result.issues.append("relic_ocr_conflict")
+    if not text and not conflicts:
         text = await reader.text("set_label", (780, 595 + shift, 1150, 645 + shift))
     facts["set_verified"] = bool(text and facts["set"] == text)
     if not facts["set_verified"]:
@@ -118,7 +133,7 @@ async def drop(reader, brief):
     if facts.get("active_lines") is None or not facts.get("substats") or None in facts["substats"]:
         result.issues.append("incomplete_substats")
     result.facts.update(facts)
-    if facts["mark"] == "none" and not conflicts:
+    if facts["mark"] == "none" and facts["set_verified"] and not conflicts:
         _element(result, "lock", "锁定", LOCK)
         _element(result, "discard", "弃置", DISCARD)
     arrow = _crop(p, NEXT).min(axis=2) > 210

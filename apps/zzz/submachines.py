@@ -10,7 +10,7 @@ from visual_processing.games.zzz_patrol import Disc
 from visual_processing.levels.zzz import ROLES, VERSION
 
 from .agent import Policy as DailyPolicy
-from .build import SUNBRINGER, evaluate
+from .build import SUNBRINGER, assess
 from .disc_sweep import BUTTONS, COST, verify_power
 from .patrol import patrol_combo, same_detail
 from .simulator import Policy as MaterialPolicy
@@ -57,6 +57,7 @@ class Daily:
         self.login_retry = self.login_offer = None
         self.login_prompt = None
         self.shortcut_at = None
+        self.cafe_clicks = self.cafe_at = 0
 
     def resolve_shortcut(self, o):
         """Bind a world F to the last acknowledged free blind-box shortcut only."""
@@ -118,6 +119,10 @@ class Daily:
             if self.login_retry and self.login_retry.action == o.scene:
                 if (self.login_prompt, prompt) != ("点击登录", "点击进入游戏"):
                     return None
+        if o.scene == self.agent.last == "CAFE_DIALOG" and o.facts.get("cafe_continue") is True:
+            if 0 < self.cafe_clicks < 3 and o.frame.captured_ns - self.cafe_at >= 900_000_000:
+                return self.cafe_offer
+            return None
         if o.facts.get("counter_ready") is False:
             return None
         if self.world_return(o.scene):
@@ -157,6 +162,9 @@ class Daily:
         )
 
     def sent(self, o, action, at):
+        if o.scene == "CAFE_DIALOG" and action.intent == "next_dialog":
+            self.cafe_clicks += 1
+            self.cafe_offer, self.cafe_at = action, at
         self.shortcut_at = at if o.scene == "DAILY_200" and action.intent == "go_lottery" else None
         if o.scene in {"ENTRY", "READY"}:
             if self.same_prompt(o):
@@ -265,9 +273,15 @@ class Patrol:
         self.verified = None
         self.rounds = []
         self.needs_review = False
+        self.keep = False
         self.unreadable = []
         self.mark_waits = []
         self.card_closed = False
+        self.rules = None
+        self.lookup_enabled = False
+        self.lookup_needed = None
+        self.lookup_attempted = set()
+        self.audit = []
 
     def wait_mark(self, old, new):
         # A delayed highlight is not a second opportunity to submit the mark.
@@ -298,7 +312,7 @@ class Patrol:
         ):
             return None
         d = Disc(**new.facts["disc"])
-        if d.mark != "new" or d.lines != 4:
+        if d.mark != "new" or d.lines not in (3, 4):
             return None
         if (self.verified and not same_detail(self.verified[0], d)) or (
             self.unreadable and not same_detail(self.unreadable[0][0], d)
@@ -308,6 +322,19 @@ class Patrol:
             self.unreadable.append((d, new.frame.frame_id))
         if len(self.unreadable) >= 3:
             self.needs_review = True
+            self.audit.append(
+                dict(
+                    batch=self.runs,
+                    index=self.index + 1,
+                    series=d.series,
+                    lines=d.lines,
+                    fields={},
+                    frame=new.frame.frame_id,
+                    decision="review",
+                    reason="unreadable",
+                    mark_after=None,
+                )
+            )
             return Proposal("back_to_rewards", "escape")
         return None
 
@@ -431,20 +458,47 @@ class Patrol:
             if d.mark != "new":
                 raise ValueError("pre-existing mark")
             attrs = f.get("attributes", {})
-            if d.lines == 4:
-                if not attrs:
+            if not attrs:
+                return None
+            if self.verified is None:
+                self.verified = (d, attrs, o.frame.frame_id)
+                return None
+            item, fields, number = self.verified
+            if not same_detail(d, item) or attrs != fields:
+                raise ValueError("conflicting disc details")
+            if o.frame.frame_id < number + 2:
+                return None
+            choice, why = assess(SUNBRINGER, d, rules=self.rules, **attrs)
+            if (
+                self.lookup_enabled
+                and self.phase == "DETAIL"
+                and self.slots
+                and self.index < len(self.slots)
+                and d.series not in self.lookup_attempted
+                and why in ("no_criteria", "missing_priority")
+            ):
+                from apps.gear_research import disc_offer
+
+                self.lookup_needed = disc_offer(SUNBRINGER, d, attrs, self.rules)
+                if self.lookup_needed:
+                    self.lookup_attempted.add(d.series)
                     return None
-                if self.verified is None:
-                    self.verified = (d, attrs, o.frame.frame_id)
-                    return None
-                item, fields, number = self.verified
-                if not same_detail(d, item) or attrs != fields:
-                    raise ValueError("conflicting disc details")
-                if o.frame.frame_id < number + 2:
-                    return None
-            choice = evaluate(SUNBRINGER, d, **attrs)
+            self.audit.append(
+                dict(
+                    batch=self.runs,
+                    index=self.index + 1,
+                    series=d.series,
+                    lines=d.lines,
+                    fields=attrs,
+                    frame=o.frame.frame_id,
+                    decision=choice,
+                    reason=why,
+                    mark_after=None,
+                )
+            )
             if choice == "review":
-                self.needs_review = True
+                self.keep = why in ("off_main_keep", "policy_hold", "variable_main_keep")
+                self.needs_review |= not self.keep
                 return Proposal("back_to_rewards", "escape")
             return Proposal(
                 choice,
@@ -469,7 +523,17 @@ class Patrol:
             self.mark = intent
             self.mark_waits.clear()
         elif intent == "back_to_rewards":
-            self.history.append(self.mark or "review")
+            if self.audit and self.mark:
+                latest = self.audit[-1]
+                if (
+                    latest["batch"] == self.runs
+                    and latest["index"] == self.index + 1
+                    and latest["decision"] == self.mark
+                    and latest.get("mark_after") is None
+                ):
+                    latest.update(mark_after=self.mark, receipt_frame=o.frame.frame_id)
+            self.history.append(self.mark or ("keep" if self.keep else "review"))
+            self.keep = False
             self.item = self.mark = self.verified = None
             self.index += 1
             self.phase = "RESULT"

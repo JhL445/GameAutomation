@@ -1,4 +1,4 @@
-"""Offline accounting for a completed five-game Channels replay. No API calls."""
+"""Offline accounting for completed Channels replays. No API calls."""
 
 import argparse
 import json
@@ -17,7 +17,25 @@ FIELDS = (
 )
 
 
-def measure(lines, session, receipts):
+def _tool_notice(entry, blocks, prompt, search_result):
+    """Claude can announce a newly loaded tool as a synthetic user message."""
+    if not (
+        prompt
+        and search_result
+        and entry.get("promptId") == prompt
+        and entry.get("parentUuid") == search_result
+        and entry.get("isMeta") is True
+        and entry.get("turnCompanion") is True
+    ):
+        return False
+    return blocks in {
+        f"<system-reminder>\nBeing added to this conversation: {tool}. "
+        "The announcement after this result says how to call it.\n</system-reminder>"
+        for tool in ("Read", "WebSearch", "WebFetch")
+    }
+
+
+def measure(lines, session, receipts, *, mode="replay", citations=None):
     """Count each model response once, including intermediate tool turns.
 
     Only a channel event with the exact receipt, followed by its matching
@@ -25,7 +43,7 @@ def measure(lines, session, receipts):
     message, a background task or compact summary to that span.
     """
     results, turns = {}, {}
-    active = None
+    active = prompt = search_result = None
     for line in lines:
         if not active and not any(ref in line for ref in receipts):
             continue
@@ -42,6 +60,9 @@ def measure(lines, session, receipts):
         blocks = message["content"]
         if role == "user" and isinstance(blocks, str):
             if active:
+                if _tool_notice(entry, blocks, prompt, search_result):
+                    search_result = None
+                    continue
                 raise ValueError("Concurrent conversation in a measured request")
             if not blocks.startswith(f'<channel source="{SERVER}"'):
                 continue
@@ -49,10 +70,18 @@ def measure(lines, session, receipts):
             ref = body["ref"]
             if ref not in receipts or ref in results:
                 continue
-            if body["mode"] != "replay" or receipts[ref]["session"] != session:
+            if (
+                mode not in ("live", "replay")
+                or body["mode"] != mode
+                or receipts[ref]["session"] != session
+            ):
                 raise ValueError("Different session or mode")
             active = ref
+            prompt = entry.get("promptId")
+            search_result = None
             research = {}
+            citation = (citations or {}).get(ref)
+            fetch_match = set()
             stats = dict.fromkeys(FIELDS, 0)
             stats.update(
                 game=body["game"],
@@ -63,11 +92,14 @@ def measure(lines, session, receipts):
                 errors=0,
                 research_tools={},
             )
+            if citation:
+                stats["source_matched"] = False
             continue
         if not active:
             continue
         if not isinstance(blocks, list):
             raise TypeError("Unsupported message format")
+        search_result = None
         if role == "user":
             for part in blocks:
                 if part["type"] != "tool_result":
@@ -75,6 +107,21 @@ def measure(lines, session, receipts):
                 stats["errors"] += int(bool(part.get("is_error")))
                 tool = research.pop(part.get("tool_use_id"), None)
                 if tool and not part.get("is_error"):
+                    if citation and tool in ("WebSearch", "WebFetch"):
+                        # Check the cited URL only against this event's successful tool results.
+                        # Do not persist tool arguments, URLs or search output in usage logs.
+                        if tool == "WebFetch":
+                            matched = part["tool_use_id"] in fetch_match
+                        else:
+                            matched = bool(
+                                re.search(
+                                    re.escape(citation) + r"""(?=$|[\s"'<>\]\)])""",
+                                    str(part.get("content", "")),
+                                )
+                            )
+                        stats["source_matched"] |= matched
+                    if tool == "ToolSearch" and entry.get("promptId") == prompt:
+                        search_result = entry.get("uuid")
                     tools = stats["research_tools"]
                     tools[tool] = tools.get(tool, 0) + 1
             continue
@@ -95,6 +142,12 @@ def measure(lines, session, receipts):
                     if not part.get("id") or part["id"] in research:
                         raise ValueError("Missing or duplicate research tool ID")
                     research[part["id"]] = part["name"]
+                    if (
+                        citation
+                        and part["name"] == "WebFetch"
+                        and part["input"].get("url") == citation
+                    ):
+                        fetch_match.add(part["id"])
                     continue
                 params = part["input"]
                 if part["name"] != f"mcp__{SERVER}__current_frame" or params.get("ref") != active:

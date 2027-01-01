@@ -24,6 +24,27 @@ def pair(port, read):
     return port.consensus(read)
 
 
+def settled_income(port):
+    """The shop counter animates on open. Refresh before any withdrawal intent."""
+    for attempt in range(4):
+        try:
+            value = pair(port, revenue)
+            if (
+                value
+                and pair(port, lambda im: field(for_image(im), (150, 459, 209, 479))) == "提取收益"
+            ):
+                return value
+        except LaunchError as exc:
+            if exc.code != "CONFLICTING_FRAMES":
+                raise
+        if attempt < 3:
+            import time
+
+            time.sleep(0.45)
+            require(port.s.observe(6, expected=("CAFE",)) == "CAFE", "CAFE_PAGE")
+    raise LaunchError("NO_INCOME", "未核实稳定的待提取收益")
+
+
 def advance(port, action, move, *after):
     s = port.s
     port.report(action=action, city_phase=action)
@@ -223,17 +244,17 @@ def missing_source(port, target):
 
 def check_party(port, scene, *, recovery=False):
     """Do not leave the world for another fight with a red or empty party slot."""
-    from visual_processing.games.nte_city import party_health
+    from .battle import paired_health
 
     s = port.s
     require(scene in ("WORLD", "DOOR") and not s.state.get("pending"), "HEALTH_PENDING")
-    hp = party_health(s.pair)
+    hp = paired_health(s)
     port.report(party_hp=hp, active_hp=hp["active"])
     if hp["status"] == "full" or (not recovery and hp["status"] != "low"):
         return scene
     port.report(health_review="低血或血量未确认，前往电话亭免费恢复全队", heal_before=hp)
     scene = s.restore_party()
-    after = party_health(s.pair)
+    after = paired_health(s)
     require(
         scene in ("WORLD", "DOOR")
         and after["status"] == "full"
@@ -245,6 +266,25 @@ def check_party(port, scene, *, recovery=False):
         party_hp=after, active_hp=after["active"], heal_after=after, health_review="全队血条已恢复"
     )
     return scene
+
+
+def city_receipt(port, previous, reader):
+    """Score is the receipt. The first task can slide out between those two frames."""
+    s = port.s
+    expected = ("CITY_POINTS", "DAILY20", "LOGIN_TASK", "DAILY_DONE")
+    for attempt in range(4):
+        pair = s.pair
+        a, b = [reader(f.pixels)[0] for f in pair]
+        if type(a) is int and a == b and previous < a <= 100:
+            return a
+        if attempt < 2:
+            s.observe(6, expected=expected)
+            continue
+        if attempt == 2 and getattr(s, "supervisor", None):
+            s.recover_stall(s.gate.last.scene, expected, ["city_points"])
+            continue
+        break
+    raise LaunchError("CHECK_CITY_POINTS", "领取后尚未核实积分变化，不重发")
 
 
 def prepare(port, continuing):
@@ -285,7 +325,14 @@ def prepare(port, continuing):
         report(node="world", target=target, city_phase="phone")
         scene = port.go("city_phone", "escape", "PHONE")
     if state.get("pending") == "city_points":
-        require(scene == "CITY_POINTS", "CHECK_CITY_POINTS")
+        from visual_processing.games.nte_city import points
+
+        require(
+            scene in ("CITY_POINTS", "DAILY20", "LOGIN_TASK", "DAILY_DONE"), "CHECK_CITY_POINTS"
+        )
+        updated = city_receipt(port, state["previous_activity"], points)
+        report(pending=None, activity=updated)
+        scene = s.observe(6, expected=("CITY_POINTS", "DAILY20", "LOGIN_TASK", "DAILY_DONE"))
     if not state.get("income_confirmed"):
         if state.get("pending") != "collect_income":
             if scene == "PHONE":
@@ -293,12 +340,7 @@ def prepare(port, continuing):
             if scene == "TYCOON":
                 scene = advance(port, "cafe", (318, 323), *CITY_AFTER["cafe"])
             require(scene == "CAFE", "CAFE_PAGE")
-            amount = pair(port, revenue)
-            require(
-                amount
-                and pair(port, lambda im: field(for_image(im), (150, 459, 209, 479))) == "提取收益",
-                "NO_INCOME",
-            )
+            amount = settled_income(port)
             report(income_before=amount, pending="collect_income")
             scene = advance(port, "collect_income", (177, 469), "INCOME", "GIFT_RECEIPT", "CAFE")
         require(scene == "INCOME", "INCOME_UNVERIFIED")
@@ -372,20 +414,14 @@ def prepare(port, continuing):
         for _ in range(4):
             score, title, progress, btn = pair(port, points)
             report(activity=score, first_task=title)
-            if state.get("pending") == "city_points":
-                require(
-                    score is not None and score > state["previous_activity"],
-                    "CHECK_CITY_POINTS",
-                )
-                report(pending=None)
             if btn != "领取" or score is None or progress != "1/1":
                 break
             require(not state.get("pending"), "CHECK_CITY_POINTS")
             report(pending="city_points", previous_activity=score)
             scene = advance(port, "city_points", (229, 414), "CITY_POINTS", "DAILY20", "LOGIN_TASK")
-            updated = pair(port, points)[0]
-            require(updated and updated > score, "SOURCE_UNVERIFIED")
+            updated = city_receipt(port, score, points)
             report(pending=None, activity=updated)
+            scene = s.observe(6, expected=("CITY_POINTS", "DAILY20", "LOGIN_TASK", "DAILY_DONE"))
             if scene != "CITY_POINTS":
                 break
     if scene == "DAILY_DONE":

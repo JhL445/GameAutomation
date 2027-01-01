@@ -1,10 +1,9 @@
 """A reusable gallery opener. One fixed attack burst per fresh combat decision."""
 
+import time
 from contextlib import ExitStack
 from dataclasses import dataclass
-import time
 
-from apps.combo_library import HUMAN
 from ext_intf import LaunchError
 from ext_intf.frame_capture import _geometry, _identity
 from ext_intf.reflex import PreparedGesture
@@ -64,40 +63,42 @@ class Opener:
             )
 
 
+def authorized(state):
+    from version_manager.nte import gallery_compatible
+
+    return not state.get("pending") and (
+        state.get("mode") == "practice"
+        or (
+            state.get("mode") == "production"
+            and state.get("gallery_step") == "arena"
+            and gallery_compatible(state.get("package"))
+        )
+    )
+
+
 def segment(combo):
-    """Only replace the demonstrated opener. Return the index of the next swap."""
-    if combo.id != "nte.gallery.l1" or combo.battle != HUMAN["gallery"]:
-        return None
-    for i, (_, slot, op, _) in enumerate(combo.steps):
-        if slot != 2:
-            return None
-        if op == "field_3" and i:
-            return i
-        if op not in ("field_attack", "field_skill"):
-            return None
-    return None
+    return enabled_segment(combo, {"mode": "practice"})
 
 
 def enabled_segment(combo, state):
-    """Daily retries and fresh entries use the same opener, never the practice exit."""
-    if state.get("pending"):
+    """Compatibility query. Use the same character dispatch as the daily."""
+    from apps.party import TeamPlan
+
+    from .characters import CHARACTERS, Canhong
+
+    try:
+        party = TeamPlan.from_demo(combo, CHARACTERS).bind(combo.battle)
+    except (ValueError, KeyError):
         return None
-    if state.get("mode") == "practice":
-        return segment(combo)
-    if (
-        state.get("mode") == "production"
-        and state.get("gallery_step") == "arena"
-        and state.get("package") == combo.battle.version
-    ):
-        return segment(combo)
-    return None
+    special, swap = party.opening(state)
+    return swap if isinstance(special, Canhong) else None
 
 
 class Burst:
     """Keep the normal input receipt and trace, stop the current burst on loss of combat."""
 
-    def __init__(self, session, warm):
-        self.s, self.warm = session, warm
+    def __init__(self, session, warm, slot=2):
+        self.s, self.warm, self.slot = session, warm, slot
         self.last = self.stop = None
         self.samples = self.span_ns = self.max_gap_ns = 0
         self.rechecks = 0
@@ -109,7 +110,7 @@ class Burst:
             self.last = s.last  # The first pulse is backed by the just-verified action pair.
             return True
         # A flash can obscure a badge for one frame. Do not renew the input
-        # heartbeat until a new sample confirms both combat and slot two.
+        # heartbeat until a new sample confirms combat and the same character.
         if self._sample() == "uncertain":
             self.rechecks += 1
             s.guard()
@@ -146,9 +147,9 @@ class Burst:
             self.stop = "scene"
             if scene == "UNKNOWN":
                 return "uncertain"
-        elif not s.vision.active_slot(f.pixels, 2):
+        elif not s.vision.active_slot(f.pixels, self.slot):
             self.stop = "slot"
-            if not any(s.vision.active_slot(f.pixels, n) for n in (1, 3, 4)):
+            if not any(s.vision.active_slot(f.pixels, n) for n in range(1, 5) if n != self.slot):
                 return "uncertain"
         elif cue(f.pixels) in SPECIAL:
             self.stop = "skill_window"
@@ -157,7 +158,7 @@ class Burst:
         return self.warm.perform(frame, command, sustain=self.sustain)
 
 
-def last_window(s, policy, active_pair, deadline):
+def last_window(s, policy, active_pair, deadline, slot=2):
     """An animation can reveal E just after the final tap. Keep E armed until the switch."""
     end = min(deadline, time.monotonic() + 1.18)
     scene = "FIGHT"
@@ -171,7 +172,7 @@ def last_window(s, policy, active_pair, deadline):
         ):
             break
         scene = s.observe(2)
-        if scene != "FIGHT" or active_pair(s.vision, s.pair) not in (None, 2):
+        if scene != "FIGHT" or active_pair(s.vision, s.pair) not in (None, slot):
             break
     return scene
 
@@ -220,13 +221,13 @@ def sample_effect(s, trace, pressed_ns):
         s.state["effect_trace_error"] = getattr(exc, "code", type(exc).__name__)
 
 
-def run(s, active_pair, deadline):
-    """Called after the approach and a verified second slot. A fresh pair owns every send."""
+def run(s, active_pair, deadline, *, targets=None, opening=None, slot=2):
+    """Called after the approach and a verified Canhong slot. A fresh pair owns every send."""
     policy = Opener()
     refreshed = False
     effect = None
     for _ in range(12):
-        if time.monotonic() >= deadline or active_pair(s.vision, s.pair) != 2:
+        if time.monotonic() >= deadline or active_pair(s.vision, s.pair) != slot:
             break
         frame = s.pair[-1]
         op = policy.propose(cue(frame.pixels), frame.captured_ns)
@@ -262,7 +263,7 @@ def run(s, active_pair, deadline):
                 if (
                     scene != "FIGHT"
                     or time.monotonic() >= deadline
-                    or active_pair(s.vision, s.pair) != 2
+                    or active_pair(s.vision, s.pair) != slot
                 ):
                     return scene
                 frame = s.pair[-1]
@@ -270,16 +271,26 @@ def run(s, active_pair, deadline):
                 op = policy.propose(icon, frame.captured_ns)
                 if op not in prepared:
                     break
+                if opening is not None:
+                    # Prewarming can outlast the enemy group in front of us.
+                    # Never launch the opener on the pre-warm sighting alone.
+                    opening = targets.paired(s.pair, scene=scene, planned=op)
+                    if opening.phase == "STOP" or opening.operation:
+                        return scene  # caller retains the cursor and resamples
                 warm = prepared.pop(op)
-                s.state["combat_step"] = dict(
-                    index=0,
-                    slot=2,
-                    reason="canhong",
-                    frame=frame.frame_id,
-                    icon=icon,
-                    phase="follow" if policy.skill_ns else "open",
-                )
-                burst = Burst(s, warm) if op in ATTACKS else None
+                s.state["combat_step"] = {
+                    "index": 0,
+                    "slot": slot,
+                    "reason": "canhong",
+                    "frame": frame.frame_id,
+                    "icon": icon,
+                    "phase": "follow" if policy.skill_ns else "open",
+                }
+                if opening is not None:
+                    s.state["combat_step"]["tracking"] = opening.log()
+                if getattr(s, "party_state", None) is not None:
+                    s.state["combat_step"].update(s.party_state.step(0))
+                burst = Burst(s, warm, slot) if op in ATTACKS else None
                 try:
                     s.submit(op, op, chain=burst or warm)
                 except LaunchError as exc:
@@ -300,6 +311,9 @@ def run(s, active_pair, deadline):
                     break
                 taps = warm.tap_count if burst and type(warm.tap_count) is int else None
                 policy.sent(op, icon, s.receipt, taps)
+                if opening is not None:
+                    targets.sent(opening, s.receipt.completed_ns)
+                    opening = None
                 if s.trace:
                     if op == "field_skill" and icon == "chaos" and warm.sent_ns:
                         effect = s.trace, warm.sent_ns
@@ -322,7 +336,7 @@ def run(s, active_pair, deadline):
                 if scene != "FIGHT" or policy.finished:
                     return scene
                 if burst and "field_skill" in prepared:
-                    scene = last_window(s, policy, active_pair, deadline)
+                    scene = last_window(s, policy, active_pair, deadline, slot)
                     if scene != "FIGHT":
                         return scene
                 if op == "field_skill":

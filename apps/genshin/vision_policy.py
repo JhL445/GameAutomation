@@ -5,11 +5,12 @@ from apps.node_control import DETAIL
 from apps.node_control import MENU as STANDARD
 from apps.vision_triage import Decision, realtime_retry
 from visual_processing.stream import VisionRequest
+from apps.tracking import motion
 
 game = "genshin"
 limit = 30
 COMBAT = VisionRequest("L1", 24)
-SEEK = VisionRequest("L1", 8)
+SEEK = motion(game)
 
 
 def select(o):

@@ -1,5 +1,11 @@
 # Launcher 录制演示
 
+## 自选批次和复盘
+
+`python -B -m scripts.daily_sweep --games nte wuthering genshin` 只预览指定顺序。在明确授权的实机环境才添加 `--execute`。`--all-five` 选择全部五款。录制按钮和显式选择的批次各有独立入口。
+
+启用专属 Channels 后，前台按原序串行。每款释放游戏后即可[后台复盘](Continuous-Learning.md)，整批结束后再串行执行通过检查的专项单。[汇总说明](Daily-Replay-Review.md)区分主轮、待审和专项结果。
+
 单游戏正式入口与录制队列分开。`scripts/绝区零-每日.cmd` 启动[绝区零完整每日](ZZZ-Campaign.md)，会在四档后按预算清电，最多 300 电量。只查看分派可用 `python -m scripts.daily_sweep --zzz-only`。
 
 双击 [游戏启动器](../scripts/游戏启动器.cmd)。启动器与游戏默认使用主屏，游戏可单独改用副屏，识别浮层跟随游戏。若要将启动器放在副屏，可用 `python -m apps.launcher --demo-screen`。

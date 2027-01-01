@@ -128,6 +128,29 @@ class Delegation:
         from apps.ext_control import operations
 
         offered = operations(frame.window.game)
+        if (
+            frame.window.game == "nte"
+            and ctx.get("observed") == "VICTORY"
+            and (ctx.get("task") or {}).get("stalled_actions")
+        ):
+            offered = [
+                "field_left",
+                "field_right",
+                "field_back",
+                "field_walk",
+                "field_fine_left",
+                "field_fine_right",
+            ]
+        if frame.window.game == "wuthering":
+            offered.remove("wu_reward_down")
+            if ctx.get("state") == "C4.seek":
+                offered = ["field_left", "field_right", "field_walk"]
+                if (
+                    isinstance(ctx.get("detail"), dict)
+                    and ctx["detail"].get("stacked_reward") is True
+                    and not ctx["detail"].get("scrolled")
+                ):
+                    offered = ["wu_reward_down"]
         if frame.window.game == "wuthering" and (ctx.get("task") or {}).get("mode") == "practice":
             if ctx.get("state") == "C4.seek":
                 offered = ["field_left", "field_right", "field_walk"]
@@ -141,6 +164,15 @@ class Delegation:
             offered = ["escape", "click_element"]
             if ctx["state"] == "C4.revive":
                 offered.extend(["field_map", "field_walk"])
+        if (
+            frame.window.game == "wuthering"
+            and (ctx.get("task") or {}).get("mode") == "trial_pause"
+        ):
+            offered = (
+                ["escape", "field_map"]
+                if ctx.get("observed") == "WORLD"
+                else ["escape", "click_element"]
+            )
         ctx.update(control_intf=offered)
         ctx["allowed"].append("control")
         self.trigger_pixels = frame.pixels.copy()

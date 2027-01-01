@@ -239,6 +239,10 @@ class MenuRewards:
         if page != "signin":
             if page != "world" or ("open_signin", label) not in self.steps.routes:
                 self._sample("world", prev[0], frame)
+                if self.game == "zzz":
+                    from apps.learning import event_outcome
+
+                    event_outcome("signin", frame, scene, status="unverified")
                 r["signin"] = "unverified"
                 review(r, "needs_calibration_open_signin")
                 self.save()

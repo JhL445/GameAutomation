@@ -162,7 +162,7 @@ def run_one(
             act(result, f"inspect_{i}", xy=(692 + 63 * (i % 4), 245 + 80 * (i // 4)))
             detail = wait("detail", model.detail)
             disc = detail[2]
-            fields = model.attributes(detail[0].pixels) if disc.lines == 4 else {}
+            fields = model.attributes(detail[0].pixels)
             if fields:
                 verified_view = wait("verify_main", model.detail)
                 if (

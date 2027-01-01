@@ -16,6 +16,7 @@ FIELDS = {
     "marker": 1,
     "objects": 1,
     "team_verified": 1,
+    "portrait_order": 1,
     "activity": 2,
     "boxes": 2,
     "pass_tasks": 2,
@@ -108,9 +109,15 @@ class Adapter:
             active = [i for i in (1, 2, 3, 4) if v.active_slot(im, i)]
             if len(active) == 1:
                 facts["active_slot"] = active[0]
-            facts["team_verified"] = bool(v.team(im))
+            if hasattr(v, "gallery_start"):
+                order = v.portrait_order(im)
+                facts["team_verified"] = order is not None
+                if order is not None:
+                    facts["portrait_order"] = [i + 1 for i in order]
+            else:
+                facts["team_verified"] = bool(v.team(im))
         if scene == "VICTORY":
-            marker = reader.once("souvenir", v.marker, im)
+            marker = reader.once("souvenir", lambda: v.marker(im, full=False))
             if marker is None and depth >= 2:
                 marker = reader.once("souvenir_full", lambda: v.marker(im, full=True))
             if marker is not None:

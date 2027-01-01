@@ -28,9 +28,18 @@ def save_trace(observation: Observation, root: Path = TRACE_ROOT) -> Path:
     return _publish(observation.frame, observation.as_dict(evidence=True), "observation.json", root)
 
 
+def _sample_adapter(game):
+    # A v2-only draft may collect raw samples without offering the legacy v1 reader.
+    if game == "silverpalace":
+        from .games import silverpalace
+
+        return silverpalace
+    return adapter_for(game)
+
+
 def record_frame(frame: Frame, root: Path = TRACE_ROOT) -> Path:
     """Agent-first collection: no OCR, local prediction or inferred label."""
-    adapter = adapter_for(frame.window.game)
+    adapter = _sample_adapter(frame.window.game)
     adapter.check_layout(frame)
     source = {
         **frame.metadata(),
@@ -134,7 +143,8 @@ def load_sample(path: Path):
                 raise ValueError("invalid v2 observation")
             expected_schema = source["game"] + ".observation.v2"
         else:
-            expected_schema = adapter_for(source["game"]).GAME_SCHEMA
+            adapter = _sample_adapter if item["schema"] == SAMPLE_SCHEMA else adapter_for
+            expected_schema = adapter(source["game"]).GAME_SCHEMA
         if (
             item["schema"] not in (SCHEMA, SAMPLE_SCHEMA, V2)
             or item["game_schema"] != expected_schema

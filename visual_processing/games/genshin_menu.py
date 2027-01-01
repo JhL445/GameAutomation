@@ -80,7 +80,13 @@ def welkin_receipt(lines):
     # The segmented footer can lose the final 续 against a bright background.
     # Keep both positive anchors and re-read the unsegmented text before acting.
     footer = lines.line("welkin.continue", (786, 892, 1132, 968), ("light", 125))
-    captions = {"点击空白区域继续", "点击空白处继续"}
+    captions = {
+        "点击空白区域继续",
+        "点击空白处继续",
+        "点击继续",
+        "点击任意位置继续",
+        "点击任意位置关闭",
+    }
     if footer in captions:
         return True
     read = getattr(lines, "read", None)

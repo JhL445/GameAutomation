@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 from apps.agent_recovery import SCOPE, SCOPED, Delegation, receipt_observation, scoped_choice
 from apps.growth import atomic, read
 
-from .terra_context import GAMES, context
+from .terra_context import GAMES, DRAFT_GAMES, context, supports_request
 
 PROJECT = Path(__file__).resolve().parents[1]
 MAIL = PROJECT / ".local" / "terra"
@@ -47,6 +47,26 @@ TARGETS = {
 
 
 def allowed_review(req, choice, scene):
+    if req.get("game") in DRAFT_GAMES:
+        from apps.silverpalace.nodes import BY_SCENE
+        from apps.silverpalace.delegation import SCOPE as SP_SCOPE, DAILY_SCOPE, authorized
+
+        if req.get("control", {}).get("scope") in (SP_SCOPE, DAILY_SCOPE):
+            return (
+                authorized(req["mode"], req)
+                and isinstance(choice, str)
+                and choice in req["control"]["allowed"]
+                and req["control"]["targets"][choice] == scene
+            )
+        return (
+            req.get("mode") == "replay"
+            and req.get("control", {}).get("simulation_only") is True
+            and choice in req["control"].get("allowed", ())
+            and (
+                (choice == "hold" and scene == "UNKNOWN")
+                or (choice == "observe" and scene in BY_SCENE and not req.get("pending"))
+            )
+        )
     allowed = req.get("control", {}).get("allowed", ("observe", "hold"))
     if (
         not isinstance(choice, str)
@@ -55,6 +75,15 @@ def allowed_review(req, choice, scene):
         or choice not in allowed
     ):
         return False
+    if req.get("local") == "discovery":
+        from apps.learning import ACTIONS
+
+        return (
+            req.get("mode") == "replay"
+            and not req.get("pending")
+            and req.get("control", {}).get("scope") == "learning"
+            and scene in ACTIONS.get(choice, ())
+        )
     if choice in ("learn_alias", "learn_branch", "learn_reader"):
         from apps.adaptive_rules import valid_proposal
 
@@ -105,13 +134,13 @@ def fingerprint(value):
     return sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def queue(thread, message):
-    """Queue on the existing desktop writer. Never resume/fork a second writer."""
+def queue(thread, message, *, resume=False):
+    """Queue on the configured desktop thread. A backup may wake the same idle writer."""
     exe = shutil.which("codex.exe") or shutil.which("codex")
     if not exe:
         raise FileNotFoundError("Codex CLI")
     subprocess.run(
-        [exe, "queue", "--thread", thread, "--message", message],
+        [exe, "queue", "--thread", thread, *(["--resume"] if resume else []), "--message", message],
         cwd=PROJECT,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -122,7 +151,19 @@ def queue(thread, message):
     )
 
 
+def is_gear_lookup(req):
+    farm = req.get("farm")
+    return (
+        req.get("kind") == "plan"
+        and req.get("game") in ("starrail", "zzz", "nte")
+        and isinstance(farm, dict)
+        and farm.get("lookup") is True
+    )
+
+
 def plan_choices(req):
+    if is_gear_lookup(req):
+        return ("supplement", "defer")
     plans = tuple(req["candidate"]) if req["game"] in ("zzz", "nte") else ("adopt",)
     if req["game"] == "starrail" and req.get("candidate", {}).get("weekly_allocation"):
         plans += ("weekly_then_cavern",)
@@ -160,22 +201,24 @@ def validate(req, result):
         result["id"] != req["id"]
         or result["binding"] != fingerprint(req)
         or req["schema"] != SCHEMA
-        or req["game"] not in GAMES
+        or not supports_request(req["game"], req.get("mode"), req["kind"])
     ):
         raise ValueError("different request")
     choice, scene, reason = result["choice"], result["scene"], result["reason"]
     if (
         not isinstance(reason, str)
-        or not 1 <= len(reason.strip()) <= 240
+        or not 1 <= len(reason.strip()) <= (1024 if is_gear_lookup(req) else 240)
         or not reason.isprintable()
     ):
         raise ValueError("invalid reason")
     if req["kind"] == "plan":
+        if is_gear_lookup(req) and choice == "supplement" and "advice" not in result:
+            raise ValueError("missing gear supplement")
         if choice not in plan_choices(req) or scene is not None:
             raise ValueError("invalid strategy selection")
     elif req["kind"] == "review":
         if (
-            choice not in RECOVERY
+            (req["game"] not in DRAFT_GAMES and choice not in RECOVERY)
             or not isinstance(scene, str)
             or not re.fullmatch("[A-Z][A-Z0-9_]{0,63}", scene)
         ):
@@ -247,7 +290,7 @@ def prompt(req):
         elif req["game"] == "zzz":
             instructions = (
                 "依据当前培养快照、预算和候选，选一个已校准的素材或驱动盘方案，"
-                "已有目标达成仍可选择合适的日常保底。不可修改电量与筛选标准。"
+                "已有目标达成仍可选择合适的日常保底。不可修改电量，筛选标准随选本制定。"
                 "无把握选 defer，明确禁止消耗选 stop。给出可核实的简短依据。"
             )
             args = "|".join([*req["candidate"], "defer", "stop"]) + " '简短中文依据'"
@@ -260,12 +303,12 @@ def prompt(req):
                 "优先可用的无音区保底，无音区均不可用时才用材料本。"
             )
             args = "|".join(plan_choices(req)) + " '简短中文依据'"
-            if req.get("farm"):
-                from apps.farm_advice import instructions as farm_instructions
+        if req.get("farm"):
+            from apps.farm_advice import instructions as farm_instructions
 
-                instructions += (
-                    farm_instructions(req["farm"]) + " 补充内容通过 --advice 传入 JSON 对象。"
-                )
+            instructions += (
+                farm_instructions(req["farm"]) + " 补充内容通过 --advice 传入 JSON 对象。"
+            )
     else:
         instructions = (
             f"必须用 view_image 查看 {path}/evidence.png 识别画面。"
@@ -293,7 +336,23 @@ def prompt(req):
                     "abort 结束本轮自启实例，hold 保留现场，escalate 上报。未决只能 hold 或 escalate。"
                     "不确定场景填 UNKNOWN。"
                 )
+    if (
+        req["kind"] == "review"
+        and req["game"] == "silverpalace"
+        and req.get("phase") in ("settle", "extras")
+    ):
+        instructions = (
+            f"只读 {path}/evidence.png，按 control.detail 和 targets 独立判断白银每日异常，"
+            "只选择允许的恢复分支。禁止执行动作或消费，不确定时 hold UNKNOWN。"
+        )
+    if req["kind"] == "review" and req["game"] == "silverpalace" and req.get("phase") == "seek":
+        instructions = (
+            f"只读 {path}/evidence.png，按 control.targets 判断发光点朝向，"
+            "只选允许的寻路分支。禁止执行动作、领取或消费，不确定时 hold UNKNOWN。"
+        )
     if req["kind"] == "review" and req["game"] in GAMES:
+        if "control" in req.get("control", {}).get("allowed", []):
+            instructions += "如选择 control，须按 control_intf 当前范围附加 --command 参数传入单个 JSON 指令。只提交建议，LA 负责核实与输入。"
         if req.get("control", {}).get("adaptive", {}).get("operation") == "learn_reader":
             instructions += "若页面证据吻合，选 learn_reader 与本次指定场景，交给本地双帧复读。不得推断完成或资源数值。"
         elif req.get("control", {}).get("adaptive"):
@@ -433,19 +492,61 @@ class Terra:
             self.send(self.thread, prompt(req))
 
     def _ask(self, game, kind, payload, image=None, *, recapture=None):
-        if game not in GAMES or self.bound_game not in (None, game):
+        if not supports_request(game, self.mode, kind) or self.bound_game not in (None, game):
             raise ValueError("unsupported game")
+        if game in DRAFT_GAMES:
+            from apps.silverpalace.delegation import authorized
+
+            c = payload.get("control", {})
+            label_only = (
+                self.mode == "replay"
+                and c.get("simulation_only") is True
+                and c.get("allowed") == ["observe", "hold"]
+            )
+            daily_review = c.get("scope") == "sp_daily_review_v1"
+            practice = authorized(self.mode, payload) and (
+                self.mode == "replay"
+                or getattr(self, "practice", False)
+                and (not daily_review or getattr(self, "silver_daily", False))
+            )
+            l1_seek = (
+                self.provider_name == "Codex L1"
+                and self.mode == "live"
+                and practice
+                and payload.get("phase") in ("seek", "settle", "extras")
+                and kind == "review"
+            )
+            if (
+                self.bound_game != game
+                or (self.provider_name != "Claude" and not l1_seek)
+                or not image
+                or not (label_only or practice)
+            ):
+                raise ValueError("Expected dedicated replay or no-claim practice")
         token = uuid4().hex
         folder = self.root / token
         folder.mkdir(parents=True, exist_ok=False)
         start = time.monotonic()
         timeout = review_window(game, kind, self.mode, self.timeout)
+        if self.mode == "live" and is_gear_lookup(
+            dict(game=game, kind=kind, farm=payload.get("farm"))
+        ):
+            timeout = min(self.timeout, 35)
+        if self.provider_name == "Codex L1" and kind == "review" and self.mode == "live":
+            timeout = min(self.timeout, 45)
         if (
-            game == "starrail"
-            and kind == "review"
+            kind == "review"
             and self.mode == "live"
-            and payload.get("phase") == "events"
-            and "check_signin_name" in payload.get("issues", ())
+            and (
+                (
+                    game == "starrail"
+                    and payload.get("phase") == "events"
+                    and "check_signin_name" in payload.get("issues", ())
+                )
+                or "zzz_benefits_lookup" in payload.get("issues", ())
+                or "daily_inbox" in payload.get("issues", ())
+                or "zzz_benefits" in payload.get("issues", ())
+            )
         ):
             # Retrieval plus reading the activity page can outlast a navigation check.
             timeout = min(self.timeout, 35)
@@ -642,6 +743,14 @@ class Terra:
             }
             if game == "wuthering":
                 payload["farm"] = farm
+            elif game == "zzz" and "disc" in option:
+                from apps.gear_advice import discs
+
+                payload["farm"] = discs()
+            elif game == "starrail":
+                from apps.starrail.screening import offer
+
+                payload["farm"] = offer(plan)
             if frame is None:
                 answer = self._ask(game, "plan", payload)
             else:
@@ -683,6 +792,9 @@ class Terra:
             elif answer["choice"] == "echo":
                 option.update(stage=echo["stage"], cost=echo["cost"])
         if game == "starrail":
+            from apps.starrail.screening import freeze
+
+            option["strategy"] = freeze(plan, answer.get("advice"))
             option.pop("weekly_allocation", None)
             if answer["choice"] == "weekly_then_cavern":
                 option["allocation"] = "weekly_then_cavern"
@@ -690,7 +802,57 @@ class Terra:
             chosen = option[answer["choice"]]
             # Keep the account target even for a generic material plan.
             option = {"stage": chosen["stage"], "rules": chosen["rules"]}
+            if "advice" in answer:
+                option["discs"] = answer["advice"]["discs"]
         return {**ident, **option, "analysis": answer["reason"]}
+
+    def assess_discovery(self, game, row, preview_image):
+        """Only classify archived evidence. No claim, input, close, retry or rejoin."""
+        from apps.learning import ACTIONS, CODES
+
+        if (
+            self.mode != "replay"
+            or self.bound_game != game
+            or row["game"] != game
+            or row["image"] != sha256(preview_image).hexdigest()
+            or getattr(getattr(self, "cfg", None), "transport", None) != "channels"
+        ):
+            raise ValueError("expected a game-bound, offline Channels review")
+        detail = dict(
+            signal=CODES[row["signal"]][1],
+            seen=row["subject"],
+            expected_name=row["expected"],
+            occurrences=row["occurrences"],
+        )
+        if row["signal"] == "missed_reward":
+            detail.update(
+                calendar_day=row.get("calendar_day"),
+                backlog=bool(row.get("backlog")),
+                repeated=bool(row.get("repeated")),
+            )
+        if row["signal"] == "page_gap":
+            detail.update(pages=row["pages"], last_intent=row["intent"])
+        control = dict(
+            scope="learning",
+            observed=row["first"]["scene"],
+            level="L3",
+            allowed=list(ACTIONS),
+            detail=detail,
+        )
+        return self._ask(
+            game,
+            "review",
+            dict(
+                phase=row["node"],
+                local="discovery",
+                attempts=0,
+                limit=1,
+                pending=False,
+                issues=[row["signal"]],
+                control=control,
+            ),
+            preview_image,
+        )
 
     def _review_width(self, phase, pending, issues, control):
         return 1600
@@ -741,6 +903,8 @@ class Terra:
             from ext_intf.frame_capture import Frame
 
             evidence = None
+            if game in DRAFT_GAMES and not isinstance(pixels, Frame):
+                raise ValueError("Expected identified practice or replay frame")
             if (control or {}).get("simulation_only") is True and (
                 self.mode != "replay"
                 or not isinstance(pixels, Frame)
@@ -820,7 +984,7 @@ class Terra:
 
 
 def live_advisor(game, *, claude=False, session=None, cancel=None):
-    """Create the one explicitly selected provider. Never fall back across providers."""
+    """Use the selected primary. Live timeout backup requires an explicit private binding."""
     if claude:
         if session is not None:
             raise ValueError("Choose Claude or an existing Terra listener")

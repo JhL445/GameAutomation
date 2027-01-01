@@ -118,6 +118,14 @@ class PatrolVision:
     def cleared(self, im):
         return self.matches(im, "clear", 0.86) and self.matches(im, "finish", 0.93)
 
+    def finish_only(self, im):
+        """The shaded repeat button changes the joint template. Never authorize a repeat here."""
+        from .menu_ocr import for_image
+
+        return self.matches(im, "clear", 0.86) and list(
+            for_image(im).candidates("finish", (1532, 973, 1850, 1079), ("light", 165))
+        ) == ["完成"]
+
     @staticmethod
     def gold(im, index):
         # Only the first two visible rows. Avoid the quantity / bonus label.
@@ -151,16 +159,13 @@ class PatrolVision:
             self.stats = DiscStats(self.root)
         return self.stats
 
-    def attributes(self, im):
-        # A known wrong main is sufficient. Otherwise read label and value pairs.
-        if (
-            "slot4" in self.templates
-            and self.matches(im, "slot4", 0.98)
-            and self.matches(im, "def12", 0.98)
-        ):
-            return {"slot": 4, "main": "def%"}
-        if self.count(im) == 4 and (self.root / "discs.json").is_file():
-            return self._stats().read(im)
+    def attributes(self, im, *, full=False):
+        # A good off-main roll is protected, so always read every occupied cell.
+        count = self.count(im)
+        if count in (3, 4) and (self.root / "discs.json").is_file():
+            series = [s for s in ("star", "wing") if self.matches(im, s)]
+            if len(series) == 1:
+                return self._stats().read(im, series[0], count)
         return {}
 
     def detail(self, im):

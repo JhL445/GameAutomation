@@ -84,12 +84,12 @@ def commit(root, shared, request, identity):
 def clear_game(game, *, timeout=30):
     from apps.claude_console import submit_clear, target
     from apps.claude_control import Binding
-    from apps.claude_sessions import routes
+    from apps.claude_sessions import routes, profile_lock
     from ext_intf.windows import launch_lock
 
     shared = Binding.load(game, "replay", shared=True).resume
     load_guide(game)
-    with launch_lock("claude.channel.open"), launch_lock("claude.channel.profiles"):
+    with launch_lock("claude.channel.open"), profile_lock():
         cfg, root, cli = target(game)
         registry = routes(shared)
         if registry["sessions"].get(game) != cfg.resume:

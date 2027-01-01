@@ -99,14 +99,35 @@ class Trace:
         )
 
     def send_burst(self, controller, command, intent, first, frame, rotation):
-        """NTE combat only. Retain the pair in memory until the timed input returns."""
+        """Keep the exact authorization pair alive until a timed combat input returns."""
+        from ext_intf.control import PULSED
+
+        if self.game == "genshin":
+            # The earlier proposal pair must already be in *this* trace.
+            # Check all record() invariants before entering the timed section.
+            prev = self.previous
+            allowed = (
+                command.operation in PULSED["genshin"]
+                and prev is not None
+                and prev.session_id == first.session_id
+                and prev.frame_id < first.frame_id
+                and first.frame_id + 1 == frame.frame_id
+                and prev.captured_ns < first.captured_ns
+                and _identity(prev.window) == _identity(first.window)
+            )
+        else:
+            allowed = (
+                self.game == "nte"
+                and self.previous is None
+                and command.operation in ("nte_chain", "nte_extend", "field_skill")
+            )
         if (
-            self.game != "nte"
-            or self.previous is not None
+            not allowed
             or self.basis is not None
-            or command.operation not in ("nte_chain", "nte_extend", "field_skill")
+            or self.receipt is not None
             or first.origin != "WGC"
             or frame.origin != "WGC"
+            or first.window.game != self.game
             or frame.window.game != self.game
             or first.session_id != frame.session_id
             or _identity(first.window) != _identity(frame.window)

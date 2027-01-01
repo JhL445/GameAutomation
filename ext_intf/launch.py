@@ -280,7 +280,7 @@ class Manager:
             self.os.terminate(pid, self.p.executable)
         except LaunchError as exc:
             if (
-                self.p.game not in ("zzz", "genshin", "wuthering", "nte")
+                self.p.game not in ("zzz", "genshin", "wuthering", "nte", "silverpalace")
                 or exc.code != "ACCESS_DENIED"
             ):
                 raise
@@ -539,7 +539,7 @@ class Manager:
                     self.os.move_to_display(pid, snap["hwnd"], target)
                 except LaunchError as exc:
                     if (
-                        self.p.game not in ("zzz", "genshin", "wuthering", "nte")
+                        self.p.game not in ("zzz", "genshin", "wuthering", "nte", "silverpalace")
                         or target.primary
                         or exc.code != "MOVE_FAILED"
                         or len(displays) != 2

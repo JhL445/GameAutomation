@@ -139,7 +139,7 @@ def run(ctx, observations, *, external=None, history=()):
                     events.append(
                         {"action": mark, "reason": reason, "batch": batch, "item": item["id"]}
                     )
-                    if mark in ("lock", "discard") and item.get("observed_mark") != mark:
+                    if mark == "lock" and item.get("observed_mark") != mark:
                         return end("unverified_mark")
             else:
                 if after.get("materials_verified") is not True:

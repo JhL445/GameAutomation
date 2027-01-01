@@ -57,12 +57,34 @@ def energy(image, scene, ocr):
         # At 4K the dark outline of the slash can join the digits at 115.
         # Recover only a missing parse. Never override a conflicting balance.
         values[1] = read(3, 165)
+    if scene == "DONE" and None in values:
+        # Windows can drop the slash or read it as 1. Require two full-ratio
+        # L3 reads in the spendable counter. Keep conflicts as unknown.
+        value = daily_ratio(image)
+        if value is not None and all(x is None or x == value for x in values):
+            return value
     if values[0] is None or values[0] != values[1]:
         return None
     value = values[0]
     if scene != "DONE" and (scene == "CHECK_POWER") != (value < price):
         return None
     return value
+
+
+def daily_ratio(image):
+    from visual_processing.l3_ocr import recognizer
+
+    model = recognizer()
+    if model is None:
+        return None
+    readings = []
+    for x, y, r, b in ((1287, 50, 1426, 99), (1294, 52, 1423, 96)):
+        line = model.recognize(image[y:b, x:r, :3], compact=True)
+        value = "".join(line.text.split())
+        if (line.score or 0) < 0.95 or not re.fullmatch(r"(?:0|[1-9][0-9]{0,2})/240", value):
+            return None
+        readings.append(int(value.split("/")[0]))
+    return readings[0] if readings[0] == readings[1] else None
 
 
 def pair_energy(first, second):

@@ -226,37 +226,51 @@ def relic_step(strategy, view):
         rules = rules[key]
     if not isinstance(rules, dict) or not rules or not rules.keys() <= _KNOWN_MAINS[slot]:
         return unknown("部位筛选规则无效")
-    # Once the main is excluded, substats cannot change this decision.
-    if main not in rules:
-        return dict(decision="MARK_DISCARD", reason="known_type_unmatched")
-    rules = rules[main]
-    if rules == "MARK_DISCARD":
-        return dict(decision="MARK_DISCARD", reason="excluded_main")
-    if not isinstance(rules, dict):
-        return unknown("遗器规则格式不明")
-    effective = rules.get("effective")
-    lock = rules.get("lock_min")
-    preview = rules.get("include_preview")
-    if (
-        not isinstance(effective, list)
-        or not all(_name(s) and s in _SUBSTATS for s in effective)
-        or set(rules) - {"keep_min"} != {"effective", "lock_min", "include_preview"}
-        or type(preview) is not bool
-        or not _count(lock)
-        or not 1 <= lock <= min(4, len(set(effective)))
-    ):
-        return unknown("有效词条、预告或筛选阈值不明")
+    # An off-main is evaluated against each accepted build for this slot.
+    matched = isinstance(rules.get(main), dict)
+    options = [rules[main]] if matched else [v for v in rules.values() if isinstance(v, dict)]
+    if not options:
+        return unknown("该部位缺少可核对的副属性标准")
     stats, active = relic.get("substats"), relic.get("active_lines")
     if (
         not isinstance(stats, list)
-        or len(stats) != 4
         or type(active) is not int
         or active not in (3, 4)
+        or len(stats) not in (active, 4)
     ):
         return unknown("请复核副词条和预告")
     names = [_stat(stat) for stat in stats]
     if not set(names) <= _SUBSTATS or len(set(names)) != len(names) or main in names:
         return unknown("副词条不明或冲突")
-    hits = len(set(names if preview else names[:active]).intersection(effective))
-    action = "MARK_LOCK" if hits >= lock else "MARK_DISCARD"
-    return dict(decision=action, reason="slot_rule", hits=hits)
+    from apps.gear_advice import screen_initial, _names
+
+    candidates = []
+    for spec in options:
+        effective, priority = spec.get("effective"), spec.get("core")
+        if (
+            not _names(effective, _SUBSTATS)
+            or type(spec.get("include_preview")) is not bool
+            or set(spec) - {"keep_min", "core"} != {"effective", "lock_min", "include_preview"}
+            or not _count(spec.get("lock_min"))
+            or not 1 <= spec["lock_min"] <= min(4, len(effective))
+            or ("core" in spec and not _names(priority, effective, 1, 3))
+        ):
+            return unknown("有效词条或优先级不明")
+        hits = len(set(names[:active]).intersection(effective))
+        choice, why = screen_initial(
+            main,
+            names[:active],
+            matched=matched,
+            good=effective,
+            core=priority,
+            fixed=slot in ("头部", "手部"),
+        )
+        if choice == "review" and why not in ("off_main_keep", "variable_main_keep"):
+            return unknown("缺少可靠的优先组合")
+        candidates.append((choice, why, hits))
+    choice, why, hits = max(candidates, key=lambda r: (r[0] != "discard", r[2]))
+    return dict(
+        decision={"lock": "MARK_LOCK", "review": "KEEP", "discard": "MARK_DISCARD"}[choice],
+        reason=why,
+        hits=hits,
+    )

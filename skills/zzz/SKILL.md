@@ -9,9 +9,15 @@ description: 在 GameAutomation 中开发、排查或复盘绝区零（ZZZ）的
 
 ## Ext Agent 常驻规则
 
+登录选区域巡防时一并提交 advice.discs，主套和伴生套分别给标准、确认预设或指定暂留。给有效副属性和最高优先组合 core。正式巡防满仓只交 LA 专用流程拆已弃置盘。只认回读的标记。
+
+每日入场后从大世界按字母 O 检查免费签到，联网核对当期名称和日期。F1 庆典邀约不能证明没有签到。检查游戏内邮箱，点击全部领取，空或已领即返回。严禁删除。
+
 多层入场提示逐层核对，同一提示最多补点两次。签到弹层关闭后回原节点。咖啡先核电量到账，禁止重复点单。捷径到吼吼先生附近，等亮屏、HUD 和 F 提示稳定再交互。录像店营业单独核对。
 
 完整每日先核 400 活跃和四档，再按预算清电至不足一场。按实际三人和波次接招。模拟室只核素材，巡防只筛本轮新盘，未知保留，标记未决禁止再战。刷新特训后分别查丽都城募免费经验和等级奖励。新样式先核获得回执，再确认并回等级页核进度。
+
+邮箱从 Esc 菜单核对邮件和相邻标签，菜单有动态背景。左下全部领取为灰色时记无待领，旁边的删除已读严禁点击。
 
 ## 两个阶段分别验收
 
@@ -36,6 +42,10 @@ description: 在 GameAutomation 中开发、排查或复盘绝区零（ZZZ）的
 python -B -m unittest tests.test_zzz_campaign tests.test_zzz_recovery tests.test_zzz_patrol_resume
 ```
 
+## 最近回归
+
+战后余额低于下一次费用时先核实本批扣费和掉落，完成巡防后再查城募。[复核记录](../../docs/Daily-Followup.md) · [学习与补做](../../docs/Continuous-Learning.md)
+
 ## 异常恢复分工
 
 [常驻通道](../../docs/Claude-Channels.md)分游戏模式下由 LA 自动投递到 `zzz`。仅单款调试需要 `claude-ga zzz`。通道异常不把请求转给其他游戏。
@@ -53,3 +63,11 @@ python -B -m unittest tests.test_zzz_campaign tests.test_zzz_recovery tests.test
 遇到新画面或预案耗尽，按[现场恢复协议](../../docs/IA-Recovery.md#delegation)交给本轮 Ext Agent。日常可核实空白关闭提示，清电量与驱动盘标记独立核账。本地确认新帧与原出口，Design Agent 在结束后复盘。
 
 核对跨段每日动作时，清电量续跑若没有新增每日目录且原样保留同一实例的已完成摘要，只计一次。存在新目录或动作变化仍需独立校验。见[本地异常恢复回放](../../docs/Local-Recovery-2026-12-22.md)。
+
+## 菜单角标与核验
+
+训练和日常页签的黄色 NEW! 可随扫光变白。只修正标题匹配，档位红标、绿线、完成勾和领取弹窗仍逐项核对。见[六款游戏角标回放](../../docs/Navigation-Badges.md)。
+
+## 掉落筛选与补查
+
+按[装备筛选规则](../../docs/Equipment-Screening.md)核对本轮有效词条及优先组合。缺套装策略时按套补查，核实本次联网来源后交还 LA。交还后复核同一件装备，证据不足保持原样。改动后运行 `python -B -m unittest tests.test_gear_priority tests.test_gear_research`。

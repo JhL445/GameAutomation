@@ -125,6 +125,10 @@ class Campaign:
             raise ValueError("plan incompatible with target or version")
         self.selection = chosen
         plan = chosen.plan
+        if plan.kind == "disc":
+            from apps.gear_advice import freeze_discs
+
+            self.run["screening"] = freeze_discs((answer or {}).get("discs"))
         self.run.update(
             stage=plan.stage,
             source=chosen.source,
@@ -210,7 +214,10 @@ class Campaign:
             or not rewards
             or review is not False
             or (kind == "material" and (len(pairs) != 1 or marks))
-            or (kind == "disc" and (not marks or any(k not in {"lock", "discard"} for k in marks)))
+            or (
+                kind == "disc"
+                and (not marks or any(k not in {"lock", "discard", "keep"} for k in marks))
+            )
         ):
             raise ValueError("pending settlement or drops")
         if len(pairs) + self.run["rounds"] > self.limit:
@@ -242,7 +249,7 @@ class Campaign:
             self.workflow.current != "patrol"
             or not pairs
             or "review" not in marks
-            or any(k not in {"lock", "discard", "review"} for k in marks)
+            or any(k not in {"lock", "discard", "keep", "review"} for k in marks)
         ):
             raise ValueError("invalid deferred patrol")
         self.observe_patrol(pairs, marks)

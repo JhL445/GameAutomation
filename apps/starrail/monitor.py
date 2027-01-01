@@ -24,6 +24,7 @@ STATES = {
     "INTERRUPTED": "进程中断",
 }
 ACTIVITY = {
+    "ASSIGNMENT_STATE": "核对委托奖励与自动续派",
     "CHECK_SIGNIN": "核对活动签到",
     "OPEN_EVENTS": "从手机菜单打开旅情事记",
     "OPEN_GIFT_EVENT": "打开当期签到活动",
@@ -92,6 +93,7 @@ ACTIVITY = {
     "MARK_DISCARD": "核实弃置标记",
     "MARK_LOCK": "核实锁定标记",
     "CLOSE_DROPS": "复核结算标记",
+    "REPEAT_ECHO": "历战余响再来一次",
     "EXIT_STAGE": "退出关卡",
     "RETURN_WORLD": "返回场景",
     "TIMEOUT": "等待核实超时",
@@ -165,6 +167,21 @@ def _remember(days, data):
     )
     if data.get("rewards"):
         summary["signin"] = data["rewards"]["signin"]
+        assignment = data["rewards"].get("assignments")
+        if assignment:
+            summary["assignments"] = {
+                k: assignment.get(k)
+                for k in (
+                    "status",
+                    "slots",
+                    "phase",
+                    "receipt_seen",
+                    "hours_after",
+                    "pending",
+                    "trace",
+                    "review",
+                )
+            }
     if data.get("allocation"):
         summary.update(allocation=data["allocation"], power_allocation=data.get("power_allocation"))
     if previous and summary["honor"] == "待核对" and not data.get("missions"):
@@ -271,6 +288,10 @@ def publish(snapshot, status, message, root=ROOT, *, run_only=False):
         if not run_only:
             write(root / "daily.json", data)
     write(root / "run.json", run)
+    if data.get("incidents") and not data.get("trial") and root.resolve() == ROOT.resolve():
+        from apps.screening_feedback import publish as publish_gaps
+
+        publish_gaps(data["incidents"])
     if data.get("growth"):
         from .growth import mirror
 

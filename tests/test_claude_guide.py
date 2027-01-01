@@ -38,6 +38,14 @@ class GuideTests(TestCase):
             channel.main()
         return output.getvalue()
 
+    def test_silverpalace_draft_isolated_on_start_and_resume(self):
+        guide = guides.load_guide("silverpalace")
+        for source in ("startup", "resume", "compact"):
+            result = json.loads(self.start("silverpalace", source))
+            self.assertEqual(result["hookSpecificOutput"]["additionalContext"], guide.text)
+            self.assertIn("城中漫游", guide.text)
+            self.assertNotIn("凯瑟琳", guide.text)
+
     def test_all_games_reload_on_start_resume_and_compaction(self):
         specific = {
             "starrail": "历战余响",

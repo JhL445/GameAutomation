@@ -7,6 +7,7 @@ from collections import Counter
 from apps.combo_library import HUMAN, demonstrated
 from apps.field_routine import Review
 from dataset_paths import DATASET
+from apps.genshin.stability import focus_scope
 from ext_intf import FrameCapture, LaunchError
 from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
@@ -39,6 +40,16 @@ NAV = {
 
 def practice_goal(game, report):
     count = report.get("rounds", 1)
+    if (
+        game == "genshin"
+        and report.get("practice_domain") == ["weapon", "断钢", "IV"]
+        and count == 1
+    ):
+        # The handbook indexes the entrance, not the challenge inside.
+        return (
+            GOAL + "「断钢 IV」在至冬「妄念的创痕」，冒险之证按武器突破素材查入口名。"
+            "入口名仅用于导航，到门内仍需核对炼武秘境断钢 IV。"
+        )
     if game == "wuthering" and report.get("tacet_field"):
         return (
             GOAL + "仅测试" + report["tacet_field"] + "，禁止其他本或改选每日保底。"
@@ -260,13 +271,16 @@ class Practice:
             if not (
                 (w.pid, w.hwnd, w.process_started) == self.owner
                 and w.game == self.game
-                and w.is_foreground
                 and f.origin == "WGC"
                 and not w.is_minimized
                 and w.window_mode == "fullscreen_like"
                 and model_view(f)
                 and target_matches(w, self.p.monitor)
             ):
+                raise LaunchError("UNSAFE_WINDOW", "练习窗口或焦点变化")
+            if getattr(self, "focus", None) and not self.focus.admit(f):
+                continue
+            if not w.is_foreground:
                 raise LaunchError("UNSAFE_WINDOW", "练习窗口或焦点变化")
             if f.input_ready:
                 return f
@@ -326,6 +340,37 @@ class Practice:
                 return result.get("choice") == "rejoin" and result.get("scene") == goal
         raise Review("practice_navigation_unconfirmed")
 
+    def check_genshin_party(self, session, cam):
+        """Require a fresh stationary world pair on every entry, including after healing."""
+        from visual_processing.games.genshin_domain import party_health
+
+        self.r.pop("opener_hp", None)
+        self.r.update(health="unknown", party_hp={"status": "unknown"})
+        for attempt in range(12):
+            a, b = self.frame(cam), self.frame(cam)
+            if (
+                b.frame_id != a.frame_id + 1
+                or not 0 < b.captured_ns - a.captured_ns < 1_300_000_000
+            ):
+                continue
+            hp = {"status": "unknown"}
+            if all(session.probe.match(f.pixels, "WORLD") for f in (a, b)):
+                hp = party_health(session.model, (a, b))
+            if hp["status"] == "unknown" and attempt < 11:
+                continue
+            trace = session.trace("preflight")
+            trace.record(a)
+            trace.record(b)
+            item = dict(round=self.r["round"], segment=self.r["segment"], **hp)
+            trace.append("party_health", stage="world_before_entry", **item)
+            self.r.setdefault("pre_entry", []).append(item)
+            self.r.update(health=hp["status"], party_hp=hp)
+            self.save()
+            if hp["status"] in ("ok", "low"):
+                return hp["status"]
+            break
+        raise Review("unverified_practice_world_health")
+
     def navigate(self, model, *, healing=False):
         self.stage("heal" if healing else "entry")
         identify = {"genshin": gen_entry, "wuthering": wu_entry, "nte": nte_entry}[self.game]
@@ -351,7 +396,11 @@ class Practice:
         with (
             FrameCapture(self.p, reference_1080=True, shared=True, fps=4) as cam,
             InputController(self.p, allow_elevation=True) as ctrl,
+            focus_scope(self, ctrl, self.game == "genshin"),
         ):
+            if self.game == "genshin" and self.r.get("steel_mode") == "macro":
+                if self.check_genshin_party(model, cam) == "low":
+                    return "LOW"
             for _ in range(125):
                 a, b = self.frame(cam), self.frame(cam)
                 if (
@@ -494,7 +543,8 @@ class Practice:
         )
         start = time.monotonic()
         # Only borrow the movement reader. Never enter the CLAIM transaction.
-        locate = Claim(port.model, None, 1).seek
+        claim = Claim(port.model, None, 1)
+        locate = claim.seek
 
         def move(im, i):
             step = locate(im, i)
@@ -507,6 +557,7 @@ class Practice:
                 raise Review("practice_not_movement")
             return step
 
+        move.quick = claim.quick
         frame = traverse(
             self.p,
             self.owner,
@@ -582,7 +633,17 @@ class Practice:
         s.login()
         self.r["clears"] = []
         for i in range(self.r.get("rounds", 1)):
-            self.r.update(round=i + 1, combat_s=None, stop=None)
+            self.r.update(
+                round=i + 1,
+                combat_s=None,
+                stop=None,
+                reward_found=False,
+                seek_s=None,
+                tree_moves=0,
+                tree_scans=0,
+                pullbacks=0,
+                setup_s=None,
+            )
             self.sup.context["intent"] = practice_goal(self.game, self.r)
             self.run_steel_round(s)
             if (
@@ -591,9 +652,26 @@ class Practice:
                 or self.r.get("pending")
             ):
                 raise Review("unverified_steel_exit")
-            self.r["clears"].append(
-                dict(round=i + 1, combat_s=self.r["combat_s"], exit=self.r["segment"])
-            )
+            result = dict(round=i + 1, combat_s=self.r["combat_s"], exit=self.r["segment"])
+            if self.r.get("steel_mode") == "macro":
+                result.update(
+                    before_entry=self.r["pre_entry"][-1], before_start=self.r.get("opener_hp")
+                )
+            if self.r.get("track_tree"):
+                result.update(
+                    {
+                        k: self.r[k]
+                        for k in (
+                            "reward_found",
+                            "seek_s",
+                            "tree_moves",
+                            "tree_scans",
+                            "pullbacks",
+                            "setup_s",
+                        )
+                    }
+                )
+            self.r["clears"].append(result)
             self.save()
         return "CLEAR_EXIT"
 
@@ -617,8 +695,9 @@ class Practice:
                             fps=COMBAT.fps if macro else 4,
                         ) as cam,
                         InputController(self.p, allow_elevation=True) as ctrl,
+                        focus_scope(s, ctrl),
                     ):
-                        trial(s, cam, ctrl, seek=False)
+                        trial(s, cam, ctrl, seek=bool(self.r.get("track_tree")))
                     return
                 except Review as exc:
                     if str(exc) not in ("practice_down", "practice_low_hp"):
@@ -674,8 +753,16 @@ class Practice:
             not r.get("gallery_practice")
             or r.get("budget") != 0
             or r.get("pending")
-            or r["rounds"] not in (2, 3)
             or r.get("mode") != "practice"
+            or r.get("spent") != 0
+            or (
+                r["rounds"] not in (2, 3)
+                and not (
+                    r["rounds"] == 1
+                    and r.get("track_souvenir")
+                    and r.get("payment_allowed") is False
+                )
+            )
         ):
             raise Review("gallery_practice_scope")
         # This instance can only leave an unclaimed souvenir. Daily sessions still
@@ -695,7 +782,12 @@ class Practice:
             hp = party_health(s.pair)
             prior = r["clears"][-1] if r["clears"] else {}
             low = hp["status"] == "low" or prior.get("health") == "low"
-            top_up = n == r["rounds"] and hp["status"] == "ok" and not r.get("restored")
+            top_up = (
+                not r.get("track_souvenir")
+                and n == r["rounds"]
+                and hp["status"] == "ok"
+                and not r.get("restored")
+            )
             reason = "low" if low else "preventive" if top_up else hp["status"]
             self.verify_gallery_return(
                 port, target, recovery=low or top_up or hp["status"] == "unknown"
@@ -776,7 +868,9 @@ class Practice:
                 r.update(scene=scene, action="confirm_practice_exit")
                 self.save()
                 s.submit("confirm_practice_exit", (579, 356))
-                scene = s.observe(18, expected=("WORLD", "DOOR"))
+                from .nte.live import observe_return
+
+                scene = observe_return(s, 18, ("WORLD", "DOOR"))
             if scene not in ("WORLD", "DOOR") or r.get("pending"):
                 raise Review("practice_unverified_exit")
             result.update(exit=scene, returned=r.get("trace_point"))
@@ -829,7 +923,7 @@ class Practice:
             )
             if cycles:
                 self.sup.context["practice_goal"] = (
-                    "多场零体力练习，LA 经指南进雕塑展馆 VI，通关后找到纪念品即退出。"
+                    "零体力练习，LA 经指南进雕塑展馆 VI，通关后找到纪念品即退出。"
                     "必要时协助确认放弃本场奖励、传送电话亭免费恢复全队。不领取、不补体力、不用道具。"
                 )
                 for model in (v, adapter.model, adapter.arena):

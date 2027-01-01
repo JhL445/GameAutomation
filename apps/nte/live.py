@@ -9,12 +9,49 @@ from .agent import require
 from .battle import fight
 
 
+def observe_return(session, timeout, expected):
+    """The LA and its paired VP see the same exit scope, even outside city mode."""
+    from visual_processing.games.nte_return import confirmed_cues, exit_scope
+
+    session.state.pop("world_return", None)
+    # Legacy combat replays supply their own queued result, without an input receipt.
+    if not getattr(session, "guard", None) or getattr(session, "receipt", None) is None:
+        return session.observe(timeout, expected=expected)
+    intent, receipt = session.intent, session.receipt
+
+    def current():
+        return (
+            session.receipt is receipt
+            and session.intent == intent
+            and session.guard
+            and not session.state.get("pending")
+        )
+
+    with exit_scope(
+        intent, session.last, receipt, expected, pending=not current(), still_current=current
+    ) as evidence:
+        scene = session.observe(timeout, expected=expected)
+        cues = confirmed_cues(evidence, session.pair)
+        if (
+            cues
+            and scene == "WORLD"
+            and session.intent == intent
+            and not session.state.get("pending")
+        ):
+            a, b = session.pair
+            session.state["world_return"] = dict(
+                **cues, session=a.session_id, confirmed_pair=[a.frame_id, b.frame_id]
+            )
+        return scene
+
+
 class Live:
     def __init__(self, session, report):
         self.s = session
         self.report = report
         self.counter = Counter()
         self.on_battle_scene = None
+        self.screening_plan = None
 
     def login(self, policy):
         from .nodes import TASKS
@@ -210,7 +247,7 @@ class Live:
             from .session import TRACES
 
             s = self.s
-            if s.state.get("package") == "1.6.8" and tuple(s.state.get("stage") or ()) == STAGE:
+            if tuple(s.state.get("stage") or ()) == STAGE:
                 images = [f.pixels for f in s.pair]
                 require(
                     len(images) == 2 and all(s.vision.read(im) == "DOOR" for im in images),
@@ -226,8 +263,10 @@ class Live:
                     s.vision.coin_combo = combo
                     self.report(team_verified=combo.metadata())
         self.s.submit(step.name, step.move)
+        if step.name == "leave":
+            return observe_return(self.s, 120, step.after)
         return self.s.observe(
-            120 if step.name in ("teleport", "enter", "repeat", "leave") else 25,
+            120 if step.name in ("teleport", "enter", "repeat") else 25,
             expected=step.after,
             opening=step.name in ("enter", "repeat"),
         )
@@ -348,6 +387,10 @@ class Live:
         self.leave_event(status)
 
     def leave_event(self, status):
+        if status == "review_event" and getattr(self.s, "pair", None):
+            from apps.learning import unfamiliar_gift
+
+            unfamiliar_gift(self.s.pair[-1])
         self.report(signin=status, pending=None)
         self.go("close_event", "escape", "PHONE")
         self.go("close_phone", "escape", "WORLD", "DOOR")
@@ -418,14 +461,22 @@ class Live:
         return self.go("teleport", (579, 431), "CLOCK")
 
     def process_drops(self, plan, batch):
-        from .strategy import GALLERY, TAPES, grade
+        from dataclasses import replace
+        from apps import gear_research
+        from .strategy import GALLERY, TAPES, evaluate, screen_scope
 
         vision = self.s.vision
         require(plan.key in TAPES and batch, "NOT_CASSETTE_STAGE")
         gallery = plan.key == GALLERY
         result_scene = "GALLERY_REWARD" if gallery else "DROPS"
+        advisor = getattr(getattr(self.s, "supervisor", None), "advisor", None)
+        research = gear_research.enabled(advisor, "nte")
+        original = plan
+        cached = getattr(self, "screening_plan", None)
+        if cached and cached[0] == original:
+            plan = cached[1]
         policy = (plan.advice or {}).get("cards")
-        if not policy:
+        if not policy and not research:
             self.report(last_batch=batch, visible_drops=[], unseen_drops="review")
             return {"status": "missing_policy", "items": []}
         if (
@@ -445,6 +496,11 @@ class Live:
             if not all(slots == vision.drops(f.pixels) for f in self.s.pair):
                 self.report(last_batch=batch, visible_drops=results, unseen_drops="review")
                 return {"status": "changed_slots", "items": results}
+            if gallery:
+                from visual_processing.games.nte_cards import gallery_emblem
+
+                emblems = [gallery_emblem(f.pixels, x) for f in self.s.pair]
+                name = emblems[0] if emblems[0] == emblems[1] else None
             self.go("detail", (x, 264), "DETAIL")
             a, b = (vision.cassette(f.pixels) for f in self.s.pair)
             # For a gallery the rim only identifies a possible S cassette.
@@ -454,15 +510,83 @@ class Live:
             record = dict(new=True, batch=batch, equipped=False)
             record.update(item)
             record["id"] = f"{batch}-{x}"
-            action = grade(plan, record, batch)
+            conflict = gallery and item and any(vote and vote != item["set"] for vote in emblems)
+            if research and item and not conflict and not self.s.state.get("pending"):
+                farm = gear_research.card_offer(plan, record, batch)
+                if farm:
+                    rules = dict((plan.advice or {}).get("cards", {}))
+                    ledger = self.s.state.setdefault("gear_lookups", {})
+                    anchor = self.s.pair[-1]
+                    if gear_research.lookup(
+                        advisor,
+                        "nte",
+                        farm,
+                        rules,
+                        ledger,
+                        lambda: self.report(gear_lookups=ledger),
+                        current=lambda: (
+                            not self.s.state.get("pending") and self.s.pair[-1] is anchor
+                        ),
+                    ):
+                        cutoff = time.perf_counter_ns()
+                        require(
+                            self.s.observe(8, expected=("DETAIL",)) == "DETAIL"
+                            and self.s.pair
+                            and len(self.s.pair) == 2
+                            and all(
+                                f.session_id == anchor.session_id and f.captured_ns > cutoff
+                                for f in self.s.pair
+                            )
+                            and self.consensus(vision.cassette) == item
+                            and not self.s.state.get("pending"),
+                            "CHECK_CASSETTE_AFTER_LOOKUP",
+                        )
+                        if rules:
+                            plan = replace(plan, advice=dict(plan.advice or {}, cards=rules))
+                            self.screening_plan = original, plan
+            action, reason = evaluate(plan, record, batch)
+            if conflict:
+                action, reason = "review", "结算图标与详情套装冲突"
+            if action == "review" and reason not in (
+                "副属性达标，异主保留",
+                "外部暂留条件",
+                "主属性匹配且两条有效，保留",
+            ):
+                from apps.learning import skipped_item
+
+                skipped_item("drops", self.s.pair[-1], "DETAIL", reason, record.get("set"))
+            row = dict(
+                item=record,
+                decision=action,
+                reason=reason,
+                slot=x,
+                grid_set=name,
+                frames=[getattr(f, "frame_id", None) for f in self.s.pair],
+                mark_after=record.get("mark"),
+                mark_verified=False,
+            )
             if action in ("lock", "discard"):
-                self.report(pending=action, drop=record)
+                row["mark_after"] = None
+                self.report(
+                    pending=action,
+                    drop=record,
+                    last_batch=batch,
+                    visible_drops=list(results) + [row],
+                )
                 self.go(action, (592 if action == "lock" else 557, 122), "MARK_CHANGED")
                 updated = self.consensus(vision.cassette)
                 require(updated == dict(item, mark=action), "CHECK_MARK")
-                self.report(pending=None)
-            results.append({"item": record, "decision": action})
-            self.report(last_batch=batch, visible_drops=list(results))
+                row.update(
+                    mark_after=updated["mark"],
+                    mark_verified=True,
+                    receipt_frames=[getattr(f, "frame_id", None) for f in self.s.pair],
+                )
+            results.append(row)
+            self.report(pending=None, last_batch=batch, visible_drops=list(results))
             self.go("dismiss_detail", (312, 398), result_scene)
         self.report(last_batch=batch, visible_drops=results, unseen_drops="review")
-        return {"status": "visible_only" if results else "no_verified_slots", "items": results}
+        return {
+            "status": "visible_only" if results else "no_verified_slots",
+            "coverage": screen_scope(plan),
+            "items": results,
+        }

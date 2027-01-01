@@ -164,8 +164,8 @@ class DiscPatrolTest(TestCase):
         self.cleared.assert_called_once()
         self.assertGreaterEqual(self.check.call_count, 10)
 
-    def test_wrong_main_is_discarded_and_unknown_is_untouched(self):
-        self.simulate({"slot": 4, "main": "def%"}, "discard")
+    def test_poor_roll_is_discarded_and_unknown_is_untouched(self):
+        self.simulate({"slot": 4, "main": "def%", "subs": ["hp", "atk", "pen", "ap"]}, "discard")
         self.assertEqual(self.items[0]["choice"], "discard")
         self.simulate({"slot": 5, "main": "fire"}, "new")
         self.assertEqual([i for i, _ in self.inputs], ["inspect_0", "back_to_rewards"])
@@ -174,7 +174,11 @@ class DiscPatrolTest(TestCase):
     def test_marker_or_fingerprint_mismatch_cannot_be_retried(self):
         for mark, changed in (("lock", False), ("discard", True)):
             with self.assertRaises(LaunchError):
-                self.simulate({"slot": 4, "main": "def%"}, mark, different=changed)
+                self.simulate(
+                    {"slot": 4, "main": "def%", "subs": ["hp", "atk", "pen", "ap"]},
+                    mark,
+                    different=changed,
+                )
             self.assertEqual([i for i, _ in self.inputs], ["inspect_0", "discard"])
             self.assertFalse(self.items)
 

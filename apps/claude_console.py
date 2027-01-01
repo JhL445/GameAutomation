@@ -8,7 +8,7 @@ import psutil
 
 from apps.claude_control import Binding
 from apps.claude_owner import verified_owner
-from apps.claude_sessions import TITLES
+from apps.claude_sessions import CHANNEL_TITLES as TITLES
 from apps.growth import read
 
 

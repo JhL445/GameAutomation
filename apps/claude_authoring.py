@@ -37,8 +37,13 @@ RULES = (
 )
 
 
-def source_hint(game):
-    path, symbol = ENTRY[game]
+def source_hint(game, *, repair=False, node=None):
+    if repair:
+        from apps.executor_repair import site_for
+
+        path, symbol = site_for(game, node).entry
+    else:
+        path, symbol = ENTRY[game]
     data = (PROJECT / path).read_bytes()
     node = ast.parse(data)
     if "." in symbol:
@@ -96,7 +101,7 @@ def attest(lines, session, receipt, event):
     from scripts.claude_channel_usage import FIELDS, measure
 
     ref = event["ref"]
-    stats = measure(lines, session, {ref: receipt})[ref]
+    stats = measure(lines, session, {ref: receipt}, mode=event["mode"])[ref]
     source = event["data"]["source"]
     target = (PROJECT / source["file_path"]).resolve()
     active = False
@@ -132,9 +137,15 @@ def attest(lines, session, receipt, event):
                     raise ValueError("Read outside this LA entry")
                 tools.add(part["id"])
             elif part["type"] == "tool_result" and part.get("tool_use_id") in tools:
-                verified |= not part.get("is_error") and ENTRY[event["game"]][1].split(".")[
-                    -1
-                ] in str(part.get("content"))
+                if "operations" in event["data"]:
+                    from apps.executor_repair import site_for
+
+                    symbol = site_for(event["game"], event["data"]["phase"]).entry[1]
+                else:
+                    symbol = ENTRY[event["game"]][1]
+                verified |= not part.get("is_error") and symbol.split(".")[-1] in str(
+                    part.get("content")
+                )
             elif row.get("type") == "assistant" and part["type"] == "text" and ref in part["text"]:
                 active = False
                 break
@@ -151,7 +162,7 @@ def attest(lines, session, receipt, event):
     return dict(stats, source_read=True, context_first=sizes[0], context_last=sizes[-1])
 
 
-def request(cfg, game, node, intent, pages, frame, folder):
+def request(cfg, game, node, intent, pages, frame, folder, *, repair=None, cancel=None):
     from apps.claude_cli import full_access
     from apps.claude_transport import resident, send_event
     from ext_intf.windows import launch_lock
@@ -160,28 +171,53 @@ def request(cfg, game, node, intent, pages, frame, folder):
         raise ValueError("A bound Channels session with source access is required")
     with launch_lock("channel.replay." + cfg.resume):
         root = resident(cfg)
+        if root is None:
+            raise RuntimeError("no bound Channels host")
         log = transcript(cfg.resume)
         offset = log.stat().st_size
-        event, image, digest = make_request(game, node, intent, pages, frame)
+        record = {}
+        bridge = None
+        if repair is None:
+            event, image, digest = make_request(game, node, intent, pages, frame)
+        else:
+            from apps.executor_repair import repair_event
+            from apps.repair_context import offer
+
+            repair = dict(repair)
+            prior = repair.pop("prior", None)
+            event, image, digest = repair_event(game, node, intent, pages, frame, **repair)
+            event, bridge = offer(record, event, frame, prior)
         ref = event["ref"]
-        record = {
-            "event": event,
-            "binding": event_hash(event),
-            "source_sha256": digest,
-            "frame_id": frame.frame_id,
-        }
+        record.update(
+            {
+                "event": event,
+                "binding": event_hash(event),
+                "source_sha256": digest,
+                "frame_id": frame.frame_id,
+            }
+        )
         path = folder / "receipt.json"
         if path.exists():
             raise FileExistsError("A trial may be submitted only once")
         atomic(path, record)
-        answer, stats = send_event(root, cfg, event, image, None)
+        try:
+            answer, stats = send_event(root, cfg, event, image, cancel, bridge=bridge)
+        except (OSError, ValueError, RuntimeError) as exc:
+            # Retain the actual VI reads even when the Stop hook never confirmed a reply.
+            record["transport_failure"] = {
+                "type": type(exc).__name__,
+                "published": read(root / "sent.json").get("binding") == record["binding"],
+                "stage": record.get("timeout_stage"),
+            }
+            atomic(path, record)
+            raise
         record.update(answer=answer, transport=stats)
         atomic(path, record)
         receipt = read(root / (ref + ".json"))
         if (
             receipt["response"] != {"ref": ref, **answer}
             or receipt["binding"] != event_hash(event)
-            or source_hint(game)[1] != digest
+            or source_hint(game, repair=repair is not None, node=node)[1] != digest
         ):
             raise ValueError("receipt or source changed")
         # The CLI can finish writing its transcript just after Stop.

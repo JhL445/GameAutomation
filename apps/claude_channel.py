@@ -33,7 +33,7 @@ INSTRUCTIONS = (
     "二者优先用数据作答，仅 evidence=optional 且数据不足才可读一次本次图。"
     "有 frame_source 时按本条规则用 current_frame 选图；复核必须包含触发帧。"
     "无 kind 的旧版原神事件也按 training 处理，仅在确认开放且缺料时选武器、天赋，否则选圣遗物。"
-    "只回一行 JSON，包含 ref 原样回显、scene、choice 从 options 中选、reason 中文一句。仅 control 另加 command，仅带 farm 的 plan 可附 advice。"
+    "只回一行 JSON，包含 ref 原样回显、scene、choice 从 options 中选、reason 中文一句。仅 control 另加 command，带 farm 的 plan 或 training 可附 advice。"
     "replay 仅复核历史样本。"
 )
 
@@ -107,6 +107,29 @@ def validate_event(event):
     return body
 
 
+def reason_limit(event):
+    """Allow longer citations only for data-only set research."""
+    data = event.get("data") or {}
+    farm = data.get("farm")
+    if (
+        event.get("kind") == "plan"
+        and event.get("game") in ("starrail", "zzz", "nte")
+        and isinstance(farm, dict)
+        and farm.get("lookup") is True
+    ):
+        return 1024
+    if (
+        event.get("kind") == "training"
+        and event.get("game") == "genshin"
+        and data.get("scope") == "advice_only"
+        and isinstance(farm, dict)
+        and farm.get("gear") == "artifacts"
+        and farm.get("lookup") is True
+    ):
+        return 1024
+    return 240
+
+
 def validate_answer(event, answer):
     validate_event(event)
     if "kind" in event:
@@ -115,7 +138,12 @@ def validate_answer(event, answer):
         if isinstance(answer, dict) and "advice" in answer:
             from apps.farm_advice import valid_advice
 
-            scope = dict(game=event["game"], kind=event["kind"], farm=event["data"].get("farm"))
+            scope = {
+                "game": event["game"],
+                "kind": event["kind"],
+                "farm": event["data"].get("farm"),
+                "choices": event["data"].get("choices", {}),
+            }
             if not valid_advice(scope, answer.get("choice"), answer["advice"]):
                 raise ValueError("Invalid channel farm advice")
             extra.add("advice")
@@ -146,7 +174,7 @@ def validate_answer(event, answer):
             or answer["choice"] not in event["options"]
             or not isinstance(reason, str)
             or not reason.isprintable()
-            or not 1 <= len(reason.strip()) <= 240
+            or not 1 <= len(reason.strip()) <= reason_limit(event)
             or (event["kind"] == "plan" and scene is not None)
             or (event["kind"] == "training" and scene != SCENE)
             or (
@@ -171,11 +199,11 @@ def validate_answer(event, answer):
 
 
 def control_body(event):
-    from apps.terra_context import GAMES
+    from apps.terra_context import DRAFT_GAMES, supports_request
 
     if (
         set(event) != {"ref", "game", "kind", "mode", "expires", "data", "options", "preview"}
-        or event["game"] not in GAMES
+        or not supports_request(event["game"], event["mode"], event["kind"])
         or event["kind"] not in ("review", "plan", "training")
         or event["mode"] not in ("live", "replay")
         or not REF.fullmatch(event["ref"])
@@ -189,6 +217,35 @@ def control_body(event):
     ):
         raise ValueError("Invalid channel event")
     fields = event["data"]
+    if event["game"] in DRAFT_GAMES:
+        from apps.silverpalace.delegation import authorized
+
+        repair = False
+        if event["options"] == ["propose_patch", "hold"]:
+            from apps.claude_authoring import source_hint
+            from apps.executor_repair import SITES
+
+            site = SITES[event["game"]]
+            repair = (
+                event["kind"] == "review"
+                and fields.get("pending") is False
+                and fields.get("source") == source_hint(event["game"], repair=True)[0]
+                and fields.get("phase") == site.node
+                and fields.get("last_intent") == site.intent
+                and fields.get("operations") == list(site.operations)
+                and fields.get("pages") == list(site.pages)
+                and bool(fields.get("fields"))
+            )
+        if (
+            not repair
+            and not authorized(event["mode"], fields)
+            and (
+                event["mode"] != "replay"
+                or set(event["options"]) - {"observe", "hold"}
+                or fields.get("control", {}).get("simulation_only") is not True
+            )
+        ):
+            raise ValueError("Expected replay labels or bounded practice")
     if event["kind"] == "training":
         if (
             event["game"] != "genshin"
@@ -394,6 +451,21 @@ def hook(root, sid, data):
     atomic(receipt, {"session": sid, "binding": key, "at": time.time(), "response": answer})
 
 
+def delivery_fault(root, event, exc):
+    """A local transport failure must not be confused with a slow model."""
+    ref = event.get("ref")
+    if isinstance(ref, str) and REF.fullmatch(ref):
+        atomic(
+            root / "delivery-error.json",
+            {
+                "ref": ref,
+                "binding": event_hash(event),
+                "error": type(exc).__name__,
+                "at": time.time(),
+            },
+        )
+
+
 def deliver(root, sid, send):
     """One claim per IA request, even if the MCP process reconnects."""
     event = read(root / "pending.json")
@@ -402,12 +474,21 @@ def deliver(root, sid, send):
         or not running(root, sid)
         or read(root / "host.json").get("game") not in (None, event.get("game"))
         or read(root / "sent.json").get("ref") == event.get("ref")
+        or read(root / "delivery-error.json").get("binding") == event_hash(event)
     ):
         return
     try:
         body = validate_event(event)
+        if (
+            event_hash(read(root / "pending.json")) != event_hash(event)
+            or time.time() >= event["expires"]
+        ):
+            return
         (root / (event["ref"] + ".claimed")).touch(exist_ok=False)
-    except (KeyError, ValueError, TypeError, FileExistsError):
+    except FileExistsError:
+        return
+    except (KeyError, ValueError, TypeError, ImportError, OSError, RuntimeError) as exc:
+        delivery_fault(root, event, exc)
         return
     atomic(
         root / "sent.json",
@@ -442,7 +523,13 @@ def serve(root, sid, stdin, stdout):
 
     def dispatch():
         while not done.wait(0.05):
-            deliver(root, sid, send)
+            try:
+                deliver(root, sid, send)
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except OSError:
+                # State-file contention must not take down the channel worker.
+                continue
 
     worker = threading.Thread(target=dispatch, daemon=True)
     initialized = False
@@ -460,6 +547,7 @@ def serve(root, sid, stdin, stdout):
                             "started": psutil.Process().create_time(),
                             "ready": time.time(),
                             "plan_preview": True,
+                            "sp_practice": 1,
                             "frame_buffer": 1,
                             "frame_scopes": ["plan", "review", "training"],
                         },

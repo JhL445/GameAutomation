@@ -189,6 +189,50 @@ def empty_reserve(im, lines=None):
     )
 
 
+def city_phone(pixels, templates):
+    """Animated phone backdrop. Require three icons AND both complete rows."""
+    import cv2
+
+    if pixels.shape[:2] != (1080, 1920) or len(templates) != 3:
+        return False
+    if not all(
+        cv2.matchTemplate(patch(pixels, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= limit
+        for (box, ref), limit in zip(templates, (0.90, 0.92, 0.82))
+    ):
+        return False
+    from .nte_city import field, for_image
+
+    reader = for_image(pixels)
+    return (
+        field(reader, (705, 250, 922, 282)) == "商城活动都市大亨环期赏令"
+        and field(reader, (750, 399, 919, 428)) == "羁遇编队好友"
+    )
+
+
+def selected_vial(pixels):
+    """The free 60-point bottle must be the only pink-framed card."""
+    if pixels.shape[:2] != (1080, 1920):
+        return False
+
+    def selected(x):
+        b, g, r = patch(pixels, (x - 39, 182, x + 39, 260)).astype("int16").transpose(2, 0, 1)[:3]
+        pink = (r - g > 65) & (b - g > 12) & (r > 175)
+        return (
+            min(pink[:12].sum(), pink[-12:].sum(), pink[:, :12].sum(), pink[:, -12:].sum()) >= 240
+        )
+
+    if not selected(485) or selected(396) or selected(573):
+        return False
+    from .nte_city import field, for_image
+
+    o = for_image(pixels)
+    return (
+        field(o, (415, 64, 548, 101)) == "请选择补充方式"
+        and "使用后可恢复60点「本性像素」" in field(o, (349, 276, 639, 306))
+        and field(o, (597, 442, 681, 474)) == "使用"
+    )
+
+
 class GrowthVision(Vision):
     def __init__(self, root):
         super().__init__(root / "dev1")
@@ -275,6 +319,8 @@ class GrowthVision(Vision):
     def match(self, image, key, threshold=0.87):
         if super().match(image, key, threshold):
             return True
+        if key == "PHONE" and threshold <= 0.88 and getattr(self, "city", False):
+            return city_phone(image, self.templates["PHONE"])
         if (
             key != "DETAIL"
             or not getattr(self, "city", False)
@@ -329,7 +375,9 @@ class GrowthVision(Vision):
         hits = [
             name
             for name in self.templates
-            if name
+            # An interactable door and all modal pages have priority over the HUD.
+            if not (name == "WORLD" and getattr(self, "city", False))
+            and name
             not in {
                 "ONE",
                 "TAPE_RESULT",
@@ -380,6 +428,8 @@ class GrowthVision(Vision):
             # The publisher changed the reserve description. Match the selected
             # source and the button, then read the title and the resource name.
             if getattr(self, "city", False) and "RESERVE" in self.templates:
+                if selected_vial(pixels):
+                    return "VIAL"
                 title, description, selected, use = self.templates["RESERVE"]
                 if all(
                     cv2.matchTemplate(patch(pixels, box), ref, cv2.TM_CCOEFF_NORMED)[0, 0] >= limit
@@ -438,7 +488,7 @@ class GrowthVision(Vision):
                     for r, ref in regions
                 ):
                     return name
-            if any(
+            if not getattr(self, "city", False) and any(
                 all(
                     cv2.matchTemplate(patch(pixels, r), ref, cv2.TM_CCOEFF_NORMED)[0, 0] > 0.84
                     for r, ref in regions
@@ -460,7 +510,21 @@ class GrowthVision(Vision):
                     return "GALLERY"
             from .nte_city import panel
 
-            return panel(pixels) or "UNKNOWN"
+            identification = panel(pixels)
+            if identification:
+                return identification
+        if not hits:
+            # Only after the native reader, including any overlays and city panels.
+            from .nte_return import return_world
+
+            if return_world(pixels):
+                return "WORLD"
+            # Both the session and its VP verifier use this same reader.
+            # Never override a popup, ambiguous template match or world HUD.
+            from ..navigation_badges import support
+
+            if support("nte", "PHONE", pixels):
+                return "PHONE"
         return hits[0] if len(hits) == 1 else "UNKNOWN"
 
     @staticmethod
@@ -508,6 +572,11 @@ class GrowthVision(Vision):
             amount = (1,)
         else:
             amount = number(reader, im, (245, 379, 289, 402), r"(\d+)")
+            if not amount and getattr(self, "city", False) and kind == "VIAL" and selected_vial(im):
+                from .nte_city import field, for_image
+
+                if field(for_image(im), (245, 379, 289, 402)) == "1":
+                    amount = (1,)
             if not amount and getattr(self, "city", False) and kind == "RESERVE":
                 from .nte_city import field, for_image
 

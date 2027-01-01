@@ -81,7 +81,8 @@ def reuse_selection(previous, current):
 class Daily:
     """The adapter owns the controller. This ledger also runs on recorded observations."""
 
-    def __init__(self, report, checkpoint):
+    def __init__(self, report, checkpoint, screen=None):
+        self.screen = screen
         self.r, self.checkpoint = report, checkpoint
 
     def run(self, step):
@@ -100,6 +101,21 @@ class Daily:
         closeout = r.get("closeout_only", False)
         if closeout and r.get("pending") != "commission":
             raise Review("missing_commission")
+        if r.get("seek_remaining"):
+            remaining = r.pop("seek_remaining")
+            if (
+                closeout
+                or r.get("pending")
+                or r["spent"]
+                or not r.get("seek_origin")
+                or not 20 <= remaining <= min(120, r["budget"])
+            ):
+                raise Review("invalid_seek_context")
+            remaining = self.farm(visit, remaining, cleared=True)
+            if remaining >= 20:
+                r["budget_exhausted"] = True
+                r["review"].append("resin_shortfall")
+            visit("world", "WORLD", "从结算退出秘境回到大世界，禁止重复领取和补充树脂。")
         if not closeout and r.get("signin", "unchecked") == "unchecked":
             signin = visit(
                 "signin",
@@ -117,7 +133,7 @@ class Daily:
                 "已提交委托兑换，仅复核到账，禁止重领、进本或支付。核实委托4/4和额外奖励后报 DAILY_DONE。"
                 if closeout
                 else "打开冒险之证(field_guide)委托页。可直接找任意城市凯瑟琳用历练点合领委托与额外奖励，"
-                "在附近直接交互，否则按手册领取奖励定位协会。不要处理派遣或等阶奖励。"
+                "在附近直接交互，否则按手册领取奖励定位协会。派遣由委托核实后的独立步骤处理，勿领等阶奖励。"
                 "处理回执再回看。只有同时确认4/4和额外奖励已领才报 DAILY_DONE，"
                 "不足需消耗树脂报 NEED_RESIN 并在 reason 写 进度=数字 (0..120)。"
                 "已耗120仍不足且无可领报 DAILY_SHORTFALL。",
@@ -149,6 +165,21 @@ class Daily:
                 # Recheck once even if we could not fund another run.
                 r["budget_exhausted"] = True
 
+        # Keep commissions final even when an optional expedition is unavailable.
+        # A handbook-only completion must not start another trip to the guild.
+        if (
+            not closeout
+            and (r.get("guild_visit") or r.get("commission_receipt"))
+            and not r.get("expedition_result")
+        ):
+            from .expedition import GOAL, OUTCOMES
+
+            answer = visit("expedition", OUTCOMES, GOAL)
+            r["expedition_result"] = answer["scene"]
+            if answer["scene"] == "EXPEDITION_UNCERTAIN":
+                r["review"].append("expedition_unverified")
+            self.checkpoint()
+
         bp = visit(
             "pass",
             "PASS_TASKS_DONE PASS_CAPPED PASS_ENDED",
@@ -172,6 +203,27 @@ class Daily:
         r = self.r
         choices = r.get("recommendation") or {}
         options = {k: choices.get(k, []) for k in ("weapon", "talent", "artifact")}
+        # A freshly verified guide already made the choice. Avoid a second model
+        # request and preserve the exact scope that supplied the equipment rules.
+        if (
+            r.get("strategy_source") == "Claude"
+            and choices.get("kind") == "artifact"
+            and not choices.get("open_weapon")
+            and not choices.get("open_talent")
+            and choices.get("stage") in options["artifact"]
+        ):
+            from .screening import bound
+
+            picked = dict(
+                kind="artifact",
+                stage=choices["stage"],
+                source="login",
+                reason=f"角色={r.get('target')}，副本={choices['stage']}，提升指南复核",
+            )
+            if bound(dict(r, selection=picked)):
+                r["selection"] = picked
+                self.checkpoint()
+                return
         selected = visit(
             "plan",
             "WEAPON TALENT ARTIFACT",
@@ -195,23 +247,44 @@ class Daily:
         }
         self.checkpoint()
 
-    def farm(self, visit, remaining):
+    def farm(self, visit, remaining, *, cleared=False):
         r = self.r
         while remaining >= 20:
             if r.get("balance_after", 200) < 20:
                 break
             target = r["selection"]["stage"]
             r["planned_costs"] = resin_plan(remaining, r.get("balance_after", 200))
-            challenge = visit(
-                "entry",
-                "START FIGHT CLEAR LOW_RESIN DOWN",
-                "按目标单人进本，优先在结算点再次挑战。未开战先到红色钥匙交互范围再报 START，"
-                "已开战报 FIGHT，已通关报 CLEAR。发现阵亡报 DOWN。普通树脂不足20报 LOW_RESIN。禁支付、联机、购买。",
-                target=target,
-                kind=r["selection"]["kind"],
-                remaining=remaining,
-                planned_costs=r["planned_costs"],
-                repeat=bool(r["spent"] and not r.get("recovered_party")),
+            if (
+                not cleared
+                and r.get("spent")
+                and not r.get("recovered_party")
+                and (r.get("party_at_tree") or {}).get("status") == "low"
+                and r["party_at_tree"].get("settlement") == r["spent"]
+            ):
+                # The already paid batch is final. Leave instead of selecting
+                # another challenge, then require full HP before navigating back.
+                visit("world", "WORLD", "已核账，队伍低血，退出秘境回到大世界。")
+                visit("revive", "HEALED", PREVENTIVE_HEAL, target=target, retry=True)
+                r.update(
+                    recovered_party=True,
+                    health_recheck=True,
+                    preventive_heals=r.get("preventive_heals", 0) + 1,
+                )
+                self.checkpoint()
+            challenge = (
+                {"scene": "CLEAR"}
+                if cleared
+                else visit(
+                    "entry",
+                    "START FIGHT CLEAR LOW_RESIN DOWN",
+                    "按目标单人进本，优先在结算点再次挑战。未开战先到红色钥匙交互范围再报 START，"
+                    "已开战报 FIGHT，已通关报 CLEAR。发现阵亡报 DOWN。普通树脂不足20报 LOW_RESIN。禁支付、联机、购买。",
+                    target=target,
+                    kind=r["selection"]["kind"],
+                    remaining=remaining,
+                    planned_costs=r["planned_costs"],
+                    repeat=bool(r["spent"] and not r.get("recovered_party")),
+                )
             )
             if challenge["scene"] == "LOW_RESIN":
                 break
@@ -255,6 +328,7 @@ class Daily:
                     raise Review("healed_retry_limit")
                 r["defeat_retries"] = retries + 1
                 continue
+            r.pop("party_at_tree", None)
             offer = visit(
                 "seek",
                 "TREE LOW_RESIN",
@@ -262,7 +336,9 @@ class Daily:
                 "reason 按画面写 树脂=数字，费用=数字。预算与余额允许时优先40树脂双倍，否则20。禁止浓缩或补充。",
                 remaining=remaining,
                 target=target,
+                resume_clear=cleared,
             )
+            cleared = False
             if offer["scene"] == "LOW_RESIN":
                 break
             before = number(offer["reason"], "树脂", 200)
@@ -296,10 +372,15 @@ class Daily:
             r.update(
                 balance_after=after, pending=None, spent=r["spent"] + price, recovered_party=False
             )
+            if r.get("party_at_tree"):
+                r["party_at_tree"]["settlement"] = r["spent"]
             r.pop("health_recheck", None)
             remaining -= price
             r["planned_costs"] = resin_plan(remaining, after)
             self.checkpoint()
+            if self.screen and r["selection"].get("kind") == "artifact":
+                # Screening never owns the payment cursor, even when interrupted.
+                self.screen()
         return remaining
 
 

@@ -1,5 +1,7 @@
 # 原神
 
+[凯瑟琳与探索派遣](../../docs/Genshin-Control-Flow.md#expedition) · [战斗索敌](../../docs/Target-Tracking.md) · [古树接近](../../docs/Genshin-Tree-Steps.md) · [本批圣遗物](../../docs/Equipment-Screening.md)
+
 [本地每日与回放入口](../../docs/Field-Daily.md) · [决策循环](../field_routine.py)
 
 7.3.0 可单独刷新[培养档案](../../docs/Growth-Monitor.md#原神培养计划)。默认核实培养计划首位，按 **武器 > 天赋 > 圣遗物** 选本。前两项均要求对应秘境材料不足且当日确认开放，条件不满足便顺延。只读探针只记录建议，不消耗树脂或标记每日完成。

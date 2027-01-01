@@ -29,7 +29,13 @@ def menu_pair(reader, steps, evidence, a, b, label, scope=None):
             return None
         return {**raw, **live}
     try:
-        facts = steps.merge(label, raw)
+        if raw.get("game") == "wuthering" and label == "wu_checked" and scope == "events":
+            # A checked list badge from a past rotation is not today's receipt.
+            if raw.get("scene") not in ("menu", "unknown"):
+                return None
+            facts = dict(raw, scene="menu", label="wu_events", signin=None)
+        else:
+            facts = steps.merge(label, raw)
     except ValueError as exc:
         if (
             str(exc) == "conflicting_observations"
@@ -228,6 +234,10 @@ class LivePort:
 
             gate = PairGate("genshin")
             phase = owner.context.get("phase", "daily.DAILY")
+        from apps.executor_repair import RecoveryLane
+        from apps.repair_sites import terminal, allow_terminal
+
+        repair = RecoveryLane("wuthering")
         window = owner.window(phase)
         window.enable(controller, trace=trace)
         context["phase"] = phase
@@ -294,7 +304,15 @@ class LivePort:
                 continue
             if receipt:
                 validate_after(receipt, before, frame)
-                if frame.captured_ns - receipt.completed_ns < 750_000_000:
+                elapsed = frame.captured_ns - receipt.completed_ns
+                # Read-only navigation may settle early only on the exact
+                # destination. Never use the shorter interval for claims.
+                delay = 750_000_000
+                if self.game == "wuthering" and navigation:
+                    from apps.wuthering.menus import navigation_delay
+
+                    delay = navigation_delay(receipt.action, expected, scope)
+                if elapsed < delay:
                     continue
             trace.record(frame)
             context.update(
@@ -346,6 +364,50 @@ class LivePort:
             ):
                 # Match the world by its stable HUD even if the background changes.
                 label = expected
+            terminal_candidate = (
+                self.game == "wuthering"
+                and expected == "wu_terminal"
+                and not label
+                and phase == "B1.pass"
+                and (not receipt or navigation)
+                and not owner.context.get("pending")
+            )
+            if terminal_candidate and name in ("menu", "unknown") and expected in self.steps.pages:
+                from apps.repair_sites import terminal_visible
+                from visual_processing.navigation_badges import support
+
+                if terminal_visible(terminal(frame.pixels, self.steps)) and support(
+                    self.game, "WU_TERMINAL", frame.pixels
+                ):
+                    # The normal adjacent-frame + menu_pair check below is still mandatory.
+                    label = expected
+            if (
+                terminal_candidate
+                and not label
+                and window.attempted
+                and (window.gate.result or {}).get("choice") == "rejoin"
+                and window.agrees("WU_TERMINAL")
+                and name in ("menu", "unknown")
+            ):
+                fields = terminal(frame.pixels, self.steps)
+                fields["menu_scene"] = name
+                recent = (
+                    [("open_pass", "SENT")] if getattr(receipt, "state", None) == "SENT" else []
+                )
+                if not repair.attempted and repair.start(
+                    self.advisor, frame, fields, pending=False, recent=recent, log=trace.append
+                ):
+                    previous = None
+                    until = time.monotonic() + 10
+                    continue
+                old = repair.prior
+                label = repair.observe(
+                    frame, fields, pending=False, authorize=allow_terminal, log=trace.append
+                )
+                if label and old and old[1].get("menu_scene") == name:
+                    previous = (old[0], label, name)
+                else:
+                    label = None
             scene_hint = (label if label in ("monthly_card", "monthly_received") else name).upper()
             context.update(scene=scene_hint, label=label)
             if self.game == "wuthering":
@@ -394,8 +456,15 @@ class LivePort:
                 continue
             if previous:
                 a, page, scene = previous
+                mixed_login = (
+                    self.game == "wuthering"
+                    and not expected
+                    and not scope
+                    and scene == name == "daily"
+                    and {page, label} == {None, "login_ready"}
+                )
                 if (
-                    (page, scene) == (label, name)
+                    ((page, scene) == (label, name) or mixed_login)
                     and a.session_id == frame.session_id
                     and a.frame_id + 1 == frame.frame_id
                     and a.window.display_key == frame.window.display_key
@@ -441,9 +510,30 @@ class LivePort:
                             getattr(self, "menu_evidence", None),
                             a.pixels,
                             frame.pixels,
-                            label,
+                            None if mixed_login else label,
                             scope,
                         )
+                        if mixed_login:
+                            # Discard the partial template. Both fresh frames
+                            # must prove the login row with independent L3 reads.
+                            from apps.wuthering.menus import login_row
+
+                            if not facts or not login_row(facts):
+                                previous = (frame, label, name)
+                                continue
+                            trace.append("equivalent_login_pair", **context)
+                    if (
+                        self.game == "wuthering"
+                        and scope == "events"
+                        and (
+                            not facts
+                            or facts.get("label")
+                            not in ("wu_events", "events_unknown", "events_reward")
+                        )
+                    ):
+                        # The terminal may still be visible during the tab animation.
+                        previous = None
+                        continue
                     # The old track can remain visible while the tasks tab is loading.
                     if (
                         scope == "radio"
@@ -617,6 +707,15 @@ class LivePort:
     def start(self, *, progress=None):
         from ext_intf import FrameCapture
 
+        if self.game == "wuthering" and vars(self).pop("resume_terminal", False):
+            # This checkpoint is strictly after daily receipts, before any pass input.
+            if not self.rewards_only or vars(self).pop("resume_radio", 0) < 100:
+                raise Review("radio_resume_scope")
+            keys, moves = self.steps.routes["open_pass", "tier100_done"]
+            start = keys.index("wu_terminal")
+            with FrameCapture(self.profile, reference_1080=True, shared=True, fps=4) as cam:
+                before = self._observe(cam, expected="wu_terminal", navigation=True)[0]
+            return self._menu("open_pass", before, keys[start:], moves[start:])["view"]
         if self.game == "wuthering" and vars(self).pop("resume_balance", False):
             from apps.field_single import read_balance
 
@@ -777,7 +876,9 @@ class LivePort:
                 audit = self.path("echo.json")
                 view = obtain(self, state, lambda: atomic(audit, state))
                 return {"ack": action, "view": view}
-            if before.get("label") == "wu_tasks" and action in ("claim_activity", "claim_tiers"):
+            if (
+                before.get("label") == "wu_tasks" and action in ("claim_activity", "claim_tiers")
+            ) or (action == "claim_activity" and before.get("label") == "login_ready"):
                 return menus.dynamic_claim(self, action, before)
             if (
                 action in ("claim_battle_pass", "claim_pass_rewards")

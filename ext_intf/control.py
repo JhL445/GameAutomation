@@ -65,7 +65,35 @@ WU_PREPARED = (
     "wu_link",
     *WU_FLURRIES,
 )
+SP_POINTS = frozenset(
+    {
+        (960, 765),
+        (665, 236),
+        (366, 236),
+        (384, 614),
+        (707, 560),
+        (991, 560),
+        (1275, 560),
+        (1465, 987),
+        (1495, 990),
+    }
+)
+SP_MENU = (
+    "sp_sweep_left",
+    "sp_sweep_right",
+    "sp_step",
+    "sp_backstep",
+    "sp_trim_left",
+    "sp_trim_right",
+    "field_guide",
+    "field_walk",
+    "field_interact",
+    "field_burst",
+    "field_left",
+    "field_right",
+)
 PULSED = {
+    "silverpalace": ("sp_heat", "sp_heavy", "sp_normals"),
     "wuthering": WU_PREPARED,
     "nte": ("nte_chain", "nte_extend"),
     "genshin": ("gi_pair", "gi_triple", "gi_series", "gi_charge"),
@@ -87,6 +115,8 @@ FIELD_KEYS = (
     *FIELD_COMBAT,
     *GENSHIN_KEYS,
     "nte_guide",
+    "nte_lock",
+    "nte_step",
     "field_left",
     "field_right",
     "field_guide",
@@ -98,6 +128,7 @@ FIELD_KEYS = (
     "field_fine_right",
 )
 _ZZZ_KEYS = (
+    "zzz_benefits",
     "f1",
     "f2",
     "f3",
@@ -148,12 +179,14 @@ class Command:
         if (
             self.operation
             in (
+                *SP_MENU,
                 "escape",
                 "f4",
                 "guide_down",
                 "guide_up",
                 "wu_events_down",
                 "wu_bag_tabs_down",
+                "wu_reward_down",
                 *_ZZZ_KEYS,
                 *FIELD_KEYS,
             )
@@ -206,6 +239,8 @@ _EXIT = {
 class InputController:
     """Explicit foreground requests are separate from one-shot game inputs."""
 
+    silver_daily = False
+
     def __init__(self, profile: Profile, *, allow_elevation=False, backend=None):
         self._profile = profile
         self._wm = WindowManager(profile, backend)
@@ -227,6 +262,11 @@ class InputController:
                     "/nologo",
                     "/noconfig",
                     "/platform:x64",
+                    *(
+                        ["/define:SP_DAILY"]
+                        if self.silver_daily and self._profile.game == "silverpalace"
+                        else []
+                    ),
                     "/target:winexe",
                     f"/reference:{framework / 'System.dll'}",
                     f"/reference:{framework / 'System.Core.dll'}",
@@ -283,7 +323,7 @@ class InputController:
     def _scaled_game(self, frame: Frame) -> bool:
         return (
             self._profile.game == frame.window.game
-            and frame.window.game in ("starrail", "zzz", *FIELD_GAMES)
+            and frame.window.game in ("silverpalace", "starrail", "zzz", *FIELD_GAMES)
             and is_scaled(frame)
         )
 
@@ -294,11 +334,24 @@ class InputController:
             raise LaunchError("ACTION_DENIED", "连续战斗手势必须由预热控制器复核。")
         if point is not None:
             return self.reviewed_click(frame, *point)
+        if command.operation.startswith("sp_") and self._profile.game != "silverpalace":
+            raise LaunchError("ACTION_DENIED", "白银之城专用动作不可跨游戏发送。")
+        if self._profile.game == "silverpalace" and command.operation in SP_MENU:
+            if (
+                frame.window.game != "silverpalace"
+                or not model_view(frame)
+                or frame.window.window_mode != "fullscreen_like"
+            ):
+                raise LaunchError("ACTION_DENIED", "白银之城练习要求全屏参考画面。")
+            return self._send(frame, command.operation, 0, 0)
         if command.operation in FIELD_KEYS:
             if (
                 self._profile.game not in FIELD_GAMES
                 or self._profile.game != frame.window.game
-                or (command.operation == "nte_guide" and self._profile.game != "nte")
+                or (
+                    command.operation in ("nte_guide", "nte_lock", "nte_step")
+                    and self._profile.game != "nte"
+                )
                 or (command.operation in GENSHIN_KEYS and self._profile.game != "genshin")
                 or (
                     self._profile.game == "wuthering"
@@ -319,14 +372,16 @@ class InputController:
             ):
                 raise LaunchError("ACTION_DENIED", "仅限绝区零全屏快捷键。")
             return self._send(frame, command.operation, 0, 0)
-        if command.operation in ("wu_events_down", "wu_bag_tabs_down"):
+        if command.operation in ("wu_events_down", "wu_bag_tabs_down", "wu_reward_down"):
             if (
                 self._profile.game != "wuthering"
                 or frame.window.game != "wuthering"
                 or frame.window.window_mode != "fullscreen_like"
                 or not model_view(frame)
             ):
-                raise LaunchError("ACTION_DENIED", "仅支持鸣潮全屏活动或背包分类滚动。")
+                raise LaunchError("ACTION_DENIED", "仅支持鸣潮全屏滚动。")
+            if command.operation == "wu_reward_down":
+                return self._send(frame, command.operation, 0, 0)
             x = 76 if command.operation == "wu_bag_tabs_down" else 260
             return self._send(frame, command.operation, *client_point(frame, x, 678))
         if command.operation in ("guide_down", "guide_up"):
@@ -350,8 +405,15 @@ class InputController:
 
     def reviewed_click(self, frame: Frame, x: int, y: int) -> Receipt:
         """Single reviewed click on an approved fullscreen game layout."""
+        if self._profile.game == "silverpalace" and (x, y) not in SP_POINTS:
+            if not self.silver_daily:
+                raise LaunchError("ACTION_DENIED", "练习入口不支持该点击位置。")
+            from apps.silverpalace.circuit import EXTRA_POINTS
+
+            if (x, y) not in EXTRA_POINTS.values():
+                raise LaunchError("ACTION_DENIED", "每日不支持该点击位置。")
         if (
-            self._profile.game not in ("starrail", "zzz", *FIELD_GAMES)
+            self._profile.game not in ("silverpalace", "starrail", "zzz", *FIELD_GAMES)
             or frame.window.window_mode != "fullscreen_like"
             or (frame.window.client_size != (1920, 1080) and not self._scaled_game(frame))
         ):
@@ -365,7 +427,12 @@ class InputController:
             raise LaunchError("ACTION_DENIED", "画面与控制目标不符。")
         if frame.origin != "WGC":
             raise LaunchError("REPLAY_FRAME", "回放帧仅用于离线分析，不能作为输入依据。")
-        if self._profile.game in ("starrail", "zzz", *FIELD_GAMES) and not model_view(frame):
+        if self._profile.game in (
+            "silverpalace",
+            "starrail",
+            "zzz",
+            *FIELD_GAMES,
+        ) and not model_view(frame):
             raise LaunchError("ACTION_DENIED", "仅允许已标准化的游戏画面。")
         if not frame.input_ready:
             raise LaunchError("DISPLAY_RECOVERING", "恢复期间的画面不能用于控制。")
@@ -419,8 +486,12 @@ class InputController:
                     and target.client_size == (2289, 1372)
                     and target.window_class.startswith("HwndWrapper[launcher_main;;")
                 )
-                if not (is_hyp or publisher) and (
-                    self._profile.game not in ("starrail", "zzz", *FIELD_GAMES)
+                sp_launcher = (
+                    self._profile.game == "silverpalace_launcher"
+                    and target.client_size == (2268, 1288)
+                )
+                if not (is_hyp or publisher or sp_launcher) and (
+                    self._profile.game not in ("silverpalace", "starrail", "zzz", *FIELD_GAMES)
                     or (target.client_size != (1920, 1080) and not self._scaled_game(frame))
                     or target.window_mode != "fullscreen_like"
                 ):
@@ -522,6 +593,7 @@ class InputController:
         """One narrowly scoped lifecycle operation, also checked inside the helper."""
         if not (
             (self._profile.game == "zzz" and action in ("place_zzz", "close_zzz"))
+            or (self._profile.game == "silverpalace" and action == "close_field")
             or (self._profile.game in FIELD_GAMES and action in ("place_field", "close_field"))
         ):
             raise LaunchError("ACTION_DENIED", "不支持的窗口管理请求。")
@@ -640,9 +712,34 @@ class InputController:
                             or (
                                 game == "wuthering"
                                 and action
-                                in ("wu_entry_focus", "wu_events_down", "wu_bag_tabs_down")
+                                in (
+                                    "wu_entry_focus",
+                                    "wu_events_down",
+                                    "wu_bag_tabs_down",
+                                    "wu_reward_down",
+                                )
                             )
                         )
+                    )
+                )
+            )
+            launcher = launcher or (
+                game == "silverpalace_launcher"
+                and exe == "silverpalacelauncherglobal.exe"
+                and current.window_class == "Qt693QWindowOwnDCIcon"
+                and (width, height) == (2268, 1288)
+                and (action == "focus" or (action == "click" and (x, y) == (1955, 1032)))
+            )
+            field = field or (
+                game == "silverpalace"
+                and exe == "silverpalaceclient-win64-shipping.exe"
+                and current.window_class == "UnrealWindow"
+                and (
+                    action == "close_field"
+                    or (
+                        current.client_size in ((1920, 1080), (3840, 2160))
+                        and current.window_mode == "fullscreen_like"
+                        and (pulsed or action in ("escape", "focus", "reviewed_click", *SP_MENU))
                     )
                 )
             )

@@ -220,6 +220,7 @@ class DropTest(TestCase):
                 "set": "贪噬禁果的异端",
                 "slot": "头部",
                 "main": "生命值112",
+                "active_lines": 4,
                 "substats": ["暴击率2.5%", "速度2", "防御力19", "暴击伤害6.4%"],
             }
         )
@@ -231,12 +232,14 @@ class DropTest(TestCase):
         self.assertEqual(relic_step(self.plan, normal)["decision"], "MARK_DISCARD")
 
     def test_target_needs_slot_rule_and_explicit_preview_setting(self):
+        self.relic["active_lines"] = 4
         self.assertEqual(relic_step(self.plan, self.view)["decision"], "MARK_LOCK")
+        self.relic["active_lines"] = 3
         rule = self.plan["relic_rules"][self.relic["set"]]["躯干"]["暴击伤害"]
         rule["include_preview"] = False
         self.assertEqual(
             relic_step(self.plan, self.view),
-            dict(decision="MARK_DISCARD", reason="slot_rule", hits=1),
+            dict(decision="MARK_DISCARD", reason="insufficient_effective", hits=1),
         )
         rule["keep_min"] = 1  # Older strategy files no longer enable near-perfect retention.
         self.assertEqual(relic_step(self.plan, self.view)["decision"], "MARK_DISCARD")
@@ -267,10 +270,10 @@ class DropTest(TestCase):
         self.relic["main"] = "防御力8.6%"
         self.assertEqual(
             relic_step(self.plan, normal),
-            dict(decision="MARK_DISCARD", reason="known_type_unmatched"),
+            dict(decision="MARK_DISCARD", reason="insufficient_effective", hits=1),
         )
         self.relic["substats"] = None
-        self.assertEqual(relic_step(self.plan, normal)["decision"], "MARK_DISCARD")
+        self.assertEqual(relic_step(self.plan, normal)["decision"], "KEEP")
         for change in (
             dict(main="未知8.6%"),
             dict(main="速度4"),
@@ -296,6 +299,8 @@ class DropTest(TestCase):
         )
         self.assertEqual(relic_step(self.plan, normal)["decision"], "MARK_DISCARD")
         self.relic["substats"][1] = "暴击率2.9%"
-        self.assertEqual(relic_step(self.plan, normal)["decision"], "MARK_DISCARD")
+        self.assertEqual(relic_step(self.plan, normal)["decision"], "KEEP")
+        self.assertEqual(relic_step(self.plan, normal)["reason"], "variable_main_keep")
+        self.relic["active_lines"] = 4
         self.relic["substats"][3] = "暴击伤害5.8%"
         self.assertEqual(relic_step(self.plan, normal)["decision"], "MARK_LOCK")

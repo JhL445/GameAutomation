@@ -188,5 +188,5 @@
   <polyline points="524.0,1262.0 524.0,1330.0" fill="none" stroke="#48647A" stroke-width="2.5" stroke-linejoin="round" />
   <polygon points="524.0,1330.0 530.0,1317.0 518.0,1317.0" fill="#48647A" />
   <text x="536.0" y="1302.0" fill="#48647A" font-size="17" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">足额再战</text>
-  <text x="44" y="1480" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    短电量读数只核对收尾余额。未决标记和扣费不得跳过，不得据此开新场。</text>
+  <text x="44" y="1480" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="normal">出口    同批扣电已核实且余额不足一场，核对新盘后完成。未决标记或扣费先复核。</text>
 </svg>

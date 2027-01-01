@@ -1,6 +1,7 @@
 """CN NTE daily. Dry plan by default. --execute starts an owned client."""
 
 import argparse
+import os
 import json
 import re
 import time
@@ -129,6 +130,12 @@ class Journal:
                 if delay is None:
                     raise
                 time.sleep(delay)
+        if (
+            getattr(self, "cancel", None)
+            and self.cancel.is_set()
+            and fields.get("status") != "review"
+        ):
+            require(False, "CANCELLED")
         print(json.dumps(fields, ensure_ascii=False), flush=True)
 
 
@@ -273,17 +280,59 @@ def dove_trial(port, journal, day, account):
     return "complete"
 
 
+def stale_mail_return(prev):
+    """The independent inbox reader advanced VI, but no phone navigation was sent."""
+    from visual_processing.demonstration import events
+
+    try:
+        extra, point = prev["extras"], prev["trace_point"]
+        if not (
+            prev["node"] == "world"
+            and prev["scene"] in ("WORLD", "DOOR")
+            and prev["mode"] == "production"
+            and prev["reason"] == "STALE_FRAME"
+            and prev["day"] == extra["day"] == game_day()
+            and not prev.get("city_phase")
+            and not prev.get("pending")
+            and not prev.get("spent")
+            and not prev.get("signin")
+            and extra["mail"] in ("claimed", "empty")
+            and extra["events"][-1]["step"] == "returned"
+            and point["intent"] == "phone"
+            and point["event"] == "decision"
+            and re.fullmatch(r"[0-9]+-phone", point["trace"])
+        ):
+            return False
+        folder = Path(prev["trace"]) / point["trace"]
+        if not folder.resolve().is_relative_to((TRACES / "daily").resolve()):
+            return False
+        rows = events(folder)
+        if [r["event"] for r in rows] != ["begin", "frame", "frame", "decision", "error"]:
+            return False
+        cmd = rows[-2]["command"]
+        return (
+            rows[-1]["code"] == "STALE_FRAME"
+            and cmd["operation"] == "escape"
+            and cmd["session_id"] == point["session_id"]
+            and cmd["frame_id"] == point["frame_id"]
+            and cmd["frame_id"] < extra["events"][-1]["frames"][0]
+        )
+    except (KeyError, IndexError, OSError, ValueError, TypeError):
+        return False
+
+
 def resume_entry(manager, vision, advisor, journal):
     """Adopt only our preserved, idle login instance. Never resume a claim."""
     import psutil
 
     prev = journal.previous
+    inbox = stale_mail_return(prev)
     live = manager.status()
     require(
         advisor
         and live["state"] == "ON_TARGET"
         and prev.get("preserved")
-        and prev.get("node") == "login"
+        and (prev.get("node") == "login" or inbox)
         and prev.get("status") == "review"
         and not prev.get("pending")
         and prev.get("spent") == 0
@@ -323,6 +372,17 @@ def resume_entry(manager, vision, advisor, journal):
             return b, scene
 
         f, scene = pair()
+        if inbox:
+            require(
+                scene in ("WORLD", "DOOR") and prev["package"] == check_version(manager.p),
+                "MAIL_CHANGED",
+            )
+            journal.data.update(
+                entry_review="verified_mail_return",
+                entry_source=prev["trace"],
+                extras=prev["extras"],
+            )
+            return live
         # No claim was sent. The normal login loop will check a fresh pair,
         # including the free prompt, before it can perform an input.
         if (
@@ -729,7 +789,11 @@ def attempt(
     p = manager.p
     if resume is None:
         require(manager.status()["state"] == "NOT_RUNNING", "ALREADY_RUNNING")
-        start = manager.launch()
+        start = (
+            manager.launch(cancel=journal.cancel)
+            if getattr(journal, "cancel", None)
+            else manager.launch()
+        )
         require(start.get("action") == "launched" and start.get("pid"), "CHECK_LAUNCH")
     else:
         start = resume
@@ -760,8 +824,14 @@ def attempt(
         owner = (pid, w.hwnd, born, w.monitor, w.display_key)
         with (
             InputController(p, allow_elevation=True) as ctrl,
+            # Keep trigger + predecessor available even under commit pressure.
             FrameCapture(
-                p, reference_1080=True, shared=advisor is not None, fps=20, realtime=True
+                p,
+                reference_1080=True,
+                shared=advisor is not None,
+                fps=20,
+                realtime=True,
+                history_capacity=3 if os.environ.get("GA_NTE_LOW_MEMORY") == "1" else 12,
             ) as camera,
         ):
             from visual_processing.processor import VisualProcessor
@@ -849,6 +919,19 @@ def attempt(
             continuing = bool(resume and resume.get("city"))
             if city:
                 s.vision.city = adapter.model.city = True
+            from apps.nte.strategy import preload, resolve_plan, screen_scope
+
+            if (
+                advisor
+                and city
+                and not trial
+                and not resume
+                and not external
+                and not hasattr(journal, "screen_job")
+            ):
+                journal.screen_job = preload(
+                    advisor, journal.previous, account, game_day(), journal.data["package"]
+                )
             if not continuing and not gift and port.login(policy) == "restart":
                 return "restart"
             journal(node="world")
@@ -857,6 +940,34 @@ def attempt(
             s.supervisor.check = s.guard
             if trial:
                 return dove_trial(port, journal, day, account)
+            if (
+                not continuing
+                and not gift
+                and not resume
+                and not journal.data.get("pending")
+                and "extras" not in journal.data
+                and s.observed is not None
+            ):
+                from apps.daily_extras import Visit
+
+                def inbox_frame():
+                    current = camera.read()
+                    return current, vision.read(current.pixels)
+
+                Visit(
+                    "nte",
+                    inbox_frame,
+                    ctrl,
+                    advisor,
+                    s.guard,
+                    journal.data,
+                    lambda: journal(),
+                    s.observed,
+                ).visit("mail")
+                # Visit consumes its own frames. Never use the pre-mail pair for phone input.
+                require(
+                    s.observe(12, expected=("WORLD", "DOOR")) in ("WORLD", "DOOR"), "MAIL_RETURN"
+                )
             if continuing and (
                 journal.data.get("gallery_step")
                 or (
@@ -916,10 +1027,9 @@ def attempt(
                 bag_full=journal.previous.get("reason") == "BAG_FULL",
             )
             if advisor:
-                from apps.nte.strategy import supervised_plan
-
                 try:
-                    plan = supervised_plan(
+                    plan = resolve_plan(
+                        getattr(journal, "screen_job", None),
                         advisor,
                         account,
                         day,
@@ -931,7 +1041,7 @@ def attempt(
                     )
                 finally:
                     port.plan_evidence.clear()
-                journal(planning=advisor.records[-1])
+            journal(screening_scope=screen_scope(plan))
             journal(
                 day=day,
                 account=account,
@@ -1064,11 +1174,18 @@ def run(
     resume_tasks=False,
     team_plan=None,
     city=False,
+    round_journal=None,
+    cancel=None,
 ):
     from ext_intf.windows import launch_lock
     from visual_processing.games.nte_growth import GrowthVision
 
-    with launch_lock("nte_daily"):
+    from apps.learning import standalone, after_close
+    from contextlib import nullcontext
+
+    journal_scope = nullcontext(round_journal) if round_journal else standalone("nte")
+    with journal_scope as discoveries, launch_lock("nte_daily"):
+        discoveries.account = account
         advisor = None
         if terra_session or claude:
             from apps.terra import live_advisor
@@ -1082,7 +1199,12 @@ def run(
             "TASK_CONFLICT",
         )
         require(team_plan is None or resume_tasks, "TRIAL_SCOPE")
-        city_resume = city and not resume_login and manager.status()["state"] != "NOT_RUNNING"
+        city_resume = (
+            city
+            and not round_journal
+            and not resume_login
+            and manager.status()["state"] != "NOT_RUNNING"
+        )
         if city:
             require(advisor is not None, "CITY_ADVISOR")
             require(not (trial or resume_tasks or resume_signin or team_plan), "CITY_CONFLICT")
@@ -1106,6 +1228,7 @@ def run(
             Journal(root / "dove"),
         )
         journal = experiment if trial else daily
+        journal.cancel = cancel
         if not trial and already_complete(journal.previous, account, game_day()):
             print(json.dumps({"action": "already_complete", "day": journal.previous["day"]}))
             return
@@ -1143,6 +1266,14 @@ def run(
 
             manager.launcher_review = launcher_review
         vision = GrowthVision(TRACES)
+        if resume_login and journal.previous.get("node") == "world":
+            vision.city = True
+            require(
+                city
+                and journal.previous.get("account") == account
+                and stale_mail_return(journal.previous),
+                "MAIL_OWNER",
+            )
         resume = resume_entry(manager, vision, advisor, journal) if resume_login else None
         if city and not city_resume and not resume_login:
             from apps.nte.city import city_memory
@@ -1236,6 +1367,16 @@ def run(
             status="daily_complete_event_review"
             if journal.data.get("signin") == "review_event"
             else "complete"
+        )
+    if round_journal:
+        if journal.data["status"] == "complete":
+            return "done", "异环每日已完成"
+        return "review", "每日已完成，签到待复查"
+    if claude and not trial:
+        after_close(
+            discoveries,
+            manager=manager,
+            outcome="done" if journal.data["status"] == "complete" else "review",
         )
 
 

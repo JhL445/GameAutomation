@@ -20,7 +20,7 @@ SUBS = frozenset(
         "倾陷强度",
     )
 )
-MAINS = SUBS | set("光暗灵咒魂相")
+MAINS = SUBS | set("光暗灵咒魂相") | {"治疗加成", "心灵伤害增强"}
 
 
 def label(value):
@@ -40,7 +40,11 @@ def valid_route(game, row):
         or (game == "wuthering" and "无音区" not in row["stage"])
     ):
         return False
-    url = row["source"]
+    return public_source(row["source"])
+
+
+def public_source(url):
+    """Check source format only. Never dereference a proposal here."""
     if not isinstance(url, str) or not re.fullmatch(r"https://[!-~]{4,384}", url):
         return False
     try:
@@ -53,23 +57,41 @@ def valid_route(game, row):
 def _stats(names, vocabulary, minimum):
     return (
         isinstance(names, list)
-        and minimum <= len(names) <= 8
+        and minimum <= len(names) <= len(vocabulary)
         and all(isinstance(n, str) and n in vocabulary for n in names)
         and len(set(names)) == len(names)
     )
 
 
 def valid_cards(cards, allowed):
-    """Per set, a perfect card has an allowed main and four distinct useful subs."""
+    """Archive readers also accept pre-priority tables. Missing priority never authorizes guessing."""
     return (
         isinstance(cards, dict)
         and 0 < len(cards) <= 2
         and set(cards) <= set(allowed)
         and all(
             isinstance(rule, dict)
-            and set(rule) == {"main", "subs"}
-            and _stats(rule["main"], MAINS, 1)
-            and _stats(rule["subs"], SUBS, 4)
+            and (
+                (
+                    set(rule) == {"review"}
+                    and isinstance(rule["review"], str)
+                    and 1 <= len(rule["review"].strip()) <= 80
+                )
+                or (
+                    set(rule) - {"core", "hold_if"} == {"main", "subs"}
+                    and _stats(rule["main"], MAINS, 1)
+                    and _stats(rule["subs"], SUBS, 2)
+                    and (
+                        "core" not in rule
+                        or (_stats(rule["core"], rule["subs"], 1) and len(rule["core"]) <= 3)
+                    )
+                    and (
+                        "hold_if" not in rule
+                        or rule["hold_if"] == []
+                        or (_stats(rule["hold_if"], SUBS, 2) and len(rule["hold_if"]) <= 4)
+                    )
+                )
+            )
             for rule in cards.values()
         )
     )
@@ -77,6 +99,43 @@ def valid_cards(cards, allowed):
 
 def valid_advice(req, choice, advice):
     farm = req.get("farm")
+    if isinstance(farm, dict) and farm.get("lookup") is True and req.get("kind") == "plan":
+        from apps.gear_research import valid_patch
+
+        return choice == "supplement" and valid_patch(req.get("game"), farm, advice)
+    if req.get("game") in ("zzz", "genshin"):
+        from apps.gear_advice import valid_table
+
+        if not isinstance(farm, dict) or not isinstance(advice, dict):
+            return False
+        if req["game"] == "zzz":
+            return (
+                req.get("kind") == "plan"
+                and choice == "disc"
+                and farm.get("gear") == "discs"
+                and set(advice) == {"discs"}
+                and valid_table(farm, advice["discs"])
+            )
+        options = req.get("choices", {})
+        return (
+            req.get("kind") == "training"
+            and isinstance(choice, str)
+            and choice in options
+            and farm.get("gear") == "artifacts"
+            and set(advice) == {"artifacts"}
+            and valid_table(farm, advice["artifacts"], options[choice].get("artifact"))
+        )
+    if req.get("game") == "starrail":
+        from apps.starrail.screening import valid_table
+
+        return (
+            req.get("kind") == "plan"
+            and choice in ("adopt", "weekly_then_cavern")
+            and isinstance(farm, dict)
+            and isinstance(advice, dict)
+            and set(advice) == {"relics"}
+            and valid_table(advice["relics"], farm.get("relics"))
+        )
     if (
         req.get("kind") != "plan"
         or req.get("game") not in ("wuthering", "nte")
@@ -94,6 +153,7 @@ def valid_advice(req, choice, advice):
             req["game"] == "nte"
             and choice in ("clock", "gallery")
             and valid_cards(advice["cards"], farm.get("sets", {}).get(choice, ()))
+            and all("review" in rule or "core" in rule for rule in advice["cards"].values())
         )
     return True
 
@@ -114,6 +174,27 @@ def proposals(game, farm, advice):
 
 
 def instructions(farm):
+    if farm.get("gear") in ("discs", "artifacts"):
+        from apps.gear_advice import instructions as gear, criteria
+
+        return (
+            gear(farm)
+            + criteria()
+            + (
+                "缺套装策略时，有联网权限就查公开攻略逐套补齐，说明来源。"
+                if farm["gear"] == "discs"
+                else ""
+            )
+        )
+    if farm.get("relics"):
+        return (
+            "同一次制定遗器筛选。advice.relics 必须含 farm.relics 的全部套装名。"
+            '每套值可为 "preset" 确认该套展示的标准，或按同格式给完整四部位替换表，'
+            '部位→允许的主词条→{"core":[最高优先组合1至3项],"good":[有效副属性含core]}。'
+            "三条须三有效，四条至少两有效且覆盖core，+3预告不算。主副均符合锁，副达标主不符暂留。非固定主属性匹配且两有效至少保留。"
+            "无主属性限制列出全部合法值。只用 farm.main/subs 规范名，主副不重复。"
+            '主套按培养目标，伴生套按自身适配角色考虑完美胚。缺策略时有联网权限就查公开攻略补齐并说明来源。需要看到实物后再查填 "lookup"，明确暂留填 "review"。'
+        )
     text = (
         "当 farm.needs_research 为真且有联网权限时，查公开资料补充对应套装和副本。可在回复中额外附 advice，"
         '例如 {"route":{"stage":"副本名","set":"套装名","source":"https://来源页"}}。'
@@ -121,8 +202,11 @@ def instructions(farm):
     )
     if farm.get("sets"):
         text += (
-            '选卡带本时同一次按目标制定 advice.cards，按套装名分别给 {"main":[可用主属性],"subs":[有效副属性]}。'
-            "仅用 farm.main 和 farm.subs 规范词名，四个不同有效副词条全中且主属性正确才锁，其余已知标弃。"
-            "可分别覆盖主套和伴生套，缺依据的套装省略。"
+            "选卡带本时同一次制定 advice.cards，必须逐一覆盖 farm.sets[choice]。"
+            "主套按培养目标，伴生套按自身适配的通用完美胚，不能因非目标套而省略或全弃。缺策略时有联网权限就查公开攻略补齐并说明来源。"
+            '每套给 {"main":[可用主属性],"subs":[至少两种有效副属性],"core":[其中最高优先组合1至3项]}。'
+            "无主属性要求时列全 farm.main。仅用 farm.main 和 farm.subs。三条须三有效，四条至少两有效且覆盖core。"
+            "主副均符合才锁，副达标主不符保留。主属性匹配且两有效至少保留。可给 hold_if 额外保护2至4项组合。"
+            '尚未定标的套可省略，掉落实物后再补查。明确暂留用 {"review":"缺口原因"}。'
         )
     return text

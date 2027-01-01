@@ -19,6 +19,41 @@ from ext_intf import LaunchError
 from scripts.field_daily import scenario
 
 
+class TrialDenial(TestCase):
+    def test_only_explicit_refusal(self):
+        from visual_processing.games.wuthering_tacet import trial_block
+
+        with patch("visual_processing.games.wuthering_tacet.for_image") as reader:
+            for text, expected in (
+                ("角色试用状态无法进入声之领域", True),
+                ("角色试用状态下无法进入声之领域", True),
+                ("试用", False),
+                ("无法进入", False),
+                ("", False),
+            ):
+                reader.return_value.read.return_value = text
+                self.assertEqual(trial_block(NS(shape=(1080, 1920, 3))), expected)
+
+    def test_claim_or_missing_evidence_is_not_a_denial(self):
+        from apps.wuthering.trial_lock import denied_before_entry
+
+        row = dict(
+            game="wuthering",
+            mode="production",
+            day="2026-12-27",
+            stop="UNVERIFIED",
+            run_id="a" * 32,
+            pending="challenge",
+            spent=0,
+            events=[dict(action="challenge")],
+            failure={"phase": "entry"},
+        )
+        for change in ({}, {"spent": 60}, {"pending": "claim"}, {"stop": "running"}):
+            self.assertFalse(
+                denied_before_entry({**row, **change}, row["run_id"], "2026-12-28", Path("."))
+            )
+
+
 class TacetDaily(TestCase):
     def setUp(self):
         ctx, rows = scenario("wuthering", "tacet_180")

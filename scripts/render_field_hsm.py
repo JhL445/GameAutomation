@@ -199,9 +199,9 @@ def draw(map_type, game):
     else:
         group(
             "任务层",
-            "有可领取项先领，等进度变化再复核。",
-            ["A1 world daily reward", "- done pass daily@again"],
-            ["A1 world daily reward:可领", "reward daily@again pass:核实 done"],
+            "委托与额外奖励核实后，仍在凯瑟琳处就顺便收取并再次派遣，其他情况直接查纪行。",
+            ["A1 world daily reward", "done pass expedition daily@again"],
+            ["A1 world daily reward:可领", "reward daily@again expedition:在协会 pass done"],
             False,
         )
         group(
@@ -214,12 +214,25 @@ def draw(map_type, game):
             ],
         )
         group(
+            "探索派遣",
+            "认准接待员与派遣选项。有奖励才全部领取，沿用原配置再次派遣。无奖励直接返回。",
+            [
+                "expedition.EXPEDITION_OPTION expedition.EXPEDITION_MAP expedition.EXPEDITION_AGAIN",
+                "pass.PASS@next world.WORLD@back expedition.EXPEDITION_MAP@verify",
+            ],
+            [
+                "expedition.EXPEDITION_OPTION expedition.EXPEDITION_MAP expedition.EXPEDITION_AGAIN:领取",
+                "expedition.EXPEDITION_MAP world.WORLD@back:无待领 pass.PASS@next",
+                "expedition.EXPEDITION_AGAIN expedition.EXPEDITION_MAP@verify:再派 world.WORLD@back:已核实",
+            ],
+        )
+        group(
             "委托进度分支",
             "左侧定位按钮不表示可领取。实际挑战还需校准版本、可用历练点与树脂余额。",
             ["daily.BOOK@recheck daily.DAILY@count entry.DOMAINS@need", "- pass.PASS@done"],
             [
                 "daily.BOOK@recheck daily.DAILY@count entry.DOMAINS@need:有缺口",
-                "daily.DAILY@count pass.PASS@done:全部已领",
+                "daily.DAILY@count pass.PASS@done:已领离场",
             ],
         )
         group(
@@ -262,8 +275,14 @@ def draw(map_type, game):
         group(
             "推荐卡带",
             "优先目标卡带本。缺来源可查攻略，核实关卡后同时确定选本与筛选规则。",
-            ["daily.CITY_POINTS plan.UNKNOWN_TARGET@city plan.RECOMMENDED entry.GALLERY"],
-            ["daily.CITY_POINTS plan.UNKNOWN_TARGET@city plan.RECOMMENDED entry.GALLERY"],
+            [
+                "daily.CITY_POINTS plan.UNKNOWN_TARGET@city plan.RECOMMENDED entry.GALLERY",
+                "- - combat.FIGHT@practice entry.FREE_ENTRY",
+            ],
+            [
+                "daily.CITY_POINTS plan.UNKNOWN_TARGET@city plan.RECOMMENDED entry.GALLERY",
+                "entry.GALLERY entry.FREE_ENTRY:零体力练习 combat.FIGHT@practice",
+            ],
         )
         group(
             "资源本",
@@ -329,22 +348,16 @@ def draw(map_type, game):
     )
     if n:
         group(
-            "免领奖练习",
-            "只验证战斗和寻奖。确认退出后可回到大世界或展馆入口，不进入支付分支。",
-            [
-                "entry.GALLERY@practice entry.FREE_ENTRY combat.FIGHT@practice",
-                "seek.FREE_EXIT world.WORLD@practice",
-            ],
-            [
-                "entry.GALLERY@practice entry.FREE_ENTRY combat.FIGHT@practice",
-                "seek.FREE_EXIT world.WORLD@practice",
-            ],
-        )
-        group(
             "纪念品",
-            "双帧胜利无标时沿原方向转镜。交互提示淡入就停步，完整提示连续两帧才拾取。",
-            ["combat.FIGHT seek.VICTORY seek.LOOT pay.PAY"],
-            ["combat.FIGHT seek.VICTORY seek.LOOT pay.PAY"],
+            "按角色切换连招。前进后双帧确认纪念品翻向才短退，练习只定位不领取。",
+            [
+                "combat.FIGHT seek.VICTORY seek.LOOT pay.PAY",
+                "- - seek.FREE_EXIT world.WORLD@practice",
+            ],
+            [
+                "combat.FIGHT seek.VICTORY seek.LOOT pay.PAY",
+                "seek.FREE_EXIT world.WORLD@practice:不领取",
+            ],
         )
         group(
             "结算分支",
@@ -409,7 +422,7 @@ def draw(map_type, game):
         )
         group(
             "古树与结算",
-            "结算画面不能替代树脂余额复核。",
+            "近树按树轴纠偏，核账后逐件检查本批五星圣遗物。低血先退出恢复。",
             [
                 "combat.FIGHT combat.CLEAR seek.SEEK seek.TREE",
                 "- drops.ARTIFACT pay.LOOT pay.RESIN",

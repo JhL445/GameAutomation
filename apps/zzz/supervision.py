@@ -1,6 +1,6 @@
 """Task-aware HSM checks between the ZZZ locator and the local action policy."""
 
-from apps.state_watch import ProgressClock
+from apps.state_watch import ActionProgress, ProgressClock
 
 from .vision_policy import FAST
 
@@ -23,12 +23,31 @@ def pending(status):
         and row.get("intent") == TRAVEL[row["scene"]]
         and (row.get("receipt") or {}).get("state") == "SENT"
     )
+    # F2 navigation can be reviewed against the new tab, even if a NEW badge
+    # obscures a template. Admit only these sent, non-spending controls.
+    switch = {
+        ("DONE", "DISC_DAILY"): [1162, 174, 1170, 182],
+        ("DISC_TRAINING", "DISC_TRAINING"): [308, 598, 316, 606],
+    }.get((row.get("scene"), row.get("intent")))
+    cmd, receipt = row.get("command") or {}, row.get("receipt") or {}
+    tab = (
+        switch is not None
+        and cmd.get("box_client") == switch
+        and cmd.get("operation") == "click_element"
+        and receipt.get("state") == "SENT"
+        and receipt.get("action") == "reviewed_click"
+        and bool(cmd.get("session_id"))
+        and receipt.get("session_id") == cmd["session_id"]
+        and row.get("frame") is not None
+        and receipt.get("frame_id") == cmd.get("frame_id") == row["frame"]
+    )
     return bool(
         status.get("farm_pending")
         or (status.get("rewards") or {}).get("pending")
         or (
             row
             and not travel
+            and not tab
             and row.get("scene") not in NAVIGATION
             and row.get("phase") != "closing"
         )
@@ -65,6 +84,7 @@ class RouteWatch:
     def __init__(self, supervisor, agent):
         self.owner, self.agent = supervisor, agent
         self.clock = ProgressClock()
+        self.actions = ActionProgress()
         self.confirmed = 0
         self.progress = None
         self.window = supervisor.window(agent.route)
@@ -79,7 +99,15 @@ class RouteWatch:
         self.delivery_note = ""
         self.unknown_since = None
 
-    def sent(self, scene, intent):
+    @staticmethod
+    def key(o):
+        return (o.scene, {k: v for k, v in o.facts.items() if k not in ("latency_ms", "timer")})
+
+    def sent(self, scene, intent, observation=None):
+        if observation is not None and scene not in FAST:
+            self.actions.sent(intent, self.key(observation))
+        else:
+            self.actions.clear()
         self.overlays = 0
         self.delivery_note = ""
         self.unknown_since = None
@@ -114,7 +142,7 @@ class RouteWatch:
             and self.overlays < 3
         ):
             # The command was consumed. A second popup needs its own current image.
-            audit = delegation.audit
+            audit = getattr(delegation, "audit", {})
             scene = w.gate.result.get("scene")
             if audit.get("delivery") == "not_sent":
                 self.delivery_note = f"上次 {scene} 指令因画面校验被拦，未发出。按新图重新决定操作，无需等该点击回执。"
@@ -184,6 +212,18 @@ class RouteWatch:
         if good:
             w.node = loc.node
             self.owner.record(w.node, o.scene)
+            if (
+                self.owner.advisor
+                and not w.attempted
+                and loc.status == "hold"
+                and o.scene not in FAST
+                and o.scene != "LOADING"
+                and self.actions.stalled(self.key(o))
+            ):
+                w.watch.attempts = len(self.actions.steps)
+                self.delivery_note = f"执行后页面或进度循环 {self.actions.actions}。"
+                self.actions.clear()
+                return "exhausted"
             # Only an admitted observation advances the clock. Neither a
             # repeated input nor a faster combat stream buys another minute.
             if w.node.startswith(self.agent.route + ".") or (

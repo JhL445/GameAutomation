@@ -19,7 +19,7 @@ def rail_case():
     slots = ("绯英", "爻光", "星神★阿哈", "真珠")
     # Two synthetic head pieces differ only in the fourth line.
     results = {}
-    for fourth in ("速度2", "效果抵抗4.3%"):
+    for fourth in ("暴击伤害6.4%", "效果抵抗4.3%"):
         relic = {
             "mark": "none",
             "set": "戏梦点星的伶人",
@@ -28,7 +28,7 @@ def rail_case():
             "slot": "头部",
             "main": "生命值112",
             "active_lines": 4,
-            "substats": ["暴击率2.5%", "暴击伤害6.4%", "防御力19", fourth],
+            "substats": ["暴击率2.5%", "速度2", "防御力19", fourth],
         }
         view = dict(
             origin="侵蚀隧洞", new_drop=True, set_verified=True, target=plan["target"], relic=relic

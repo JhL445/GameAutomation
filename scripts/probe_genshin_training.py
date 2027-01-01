@@ -136,7 +136,18 @@ def inspect(profile, owner, probe, anchors, report, directory, guard):
                 raise LaunchError("UNVERIFIED", key)
 
 
-def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=None, frames=None):
+def handoff(
+    binding,
+    folder,
+    facts,
+    options,
+    *,
+    mode="live",
+    cancel=None,
+    frame=None,
+    frames=None,
+    supplement=False,
+):
     """Ask only for preferences among observed names. No controls or account fields."""
     from apps.claude_cli import full_access, invoke
     from apps.claude_brief import research_rules
@@ -144,8 +155,25 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
     from apps.claude_transport import exchange
     from apps.terra_context import context
 
+    from apps.gear_advice import artifacts
+    from apps.farm_advice import instructions, valid_advice
+
+    farm = artifacts(facts)
     brief = context("genshin", "plan", {})
-    req = {"id": uuid4().hex, "expires": time.time() + 55}
+    if supplement:
+        if (
+            not full_access(binding)
+            or len(options["artifact"]) != 1
+            or options["weapon"]
+            or options["talent"]
+        ):
+            raise ValueError("expected one research-only domain")
+        farm["lookup"] = True
+    # Replays can measure a late model response without authorizing late live input.
+    timeout = 88 if farm["stages"] else 55
+    if supplement:
+        timeout = 75 if mode == "replay" else 35
+    req = {"id": uuid4().hex, "expires": time.time() + timeout}
     choices = {}
     for w, weapon in enumerate(options["weapon"] or [None], 1):
         prefix = f"w{w}" if weapon else ""
@@ -159,9 +187,13 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
     text = (
         "你是唯一的原神 Ext Agent。只处理培养选本，无游戏输入权限。"
         + (research_rules("training") if full_access(binding) else "不调用工具。")
-        + "仅使用本次提升指南首位目标和候选，忽略历史会话中的其他角色、游戏及旧策略。"
-        "按武器 > 天赋 > 圣遗物选组合。武器和天赋都要求有材料缺口且当天确认开放，限时开放不能证明可进。"
-        "只输出单行 JSON，ref 原样回显，scene 填 TRAINING_PLAN，choice 填 choices 中的键或 defer，"
+        + (
+            "仅补本次已核实秘境的规则。"
+            if supplement
+            else "仅使用本次提升指南首位目标和候选，忽略历史会话中的其他角色、游戏及旧策略。"
+            "按武器 > 天赋 > 圣遗物选组合。武器和天赋都要求有材料缺口且当天确认开放，限时开放不能证明可进。"
+        )
+        + "只输出单行 JSON，ref 原样回显，scene 填 TRAINING_PLAN，choice 填 choices 中的键或 defer，"
         "reason 简述优先与备选的原因，不要承诺场次、开放日期或执行结果。"
     )
     payload = {
@@ -174,6 +206,9 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
         "facts": _public(facts),
         "choices": choices,
     }
+    if farm["stages"]:
+        payload["farm"] = farm
+        text += instructions(farm)
     data = {
         "type": "user",
         "message": {
@@ -207,6 +242,19 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
                 },
             }
         )
+    if supplement and mode == "replay":
+        # Retain a correlation key even when no usable reply gets back to the LA.
+        atomic(
+            folder / "request.json",
+            dict(
+                mode=mode,
+                game="genshin",
+                kind="training",
+                ref="GA-CH-" + req["id"][:12].upper(),
+                timeout_s=timeout,
+                expires=req["expires"],
+            ),
+        )
     answer, stats = exchange(
         binding,
         req,
@@ -226,8 +274,12 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
     result = {
         "name": facts["name"],
         **choices[answer["choice"]],
-        "reason": answer["reason"][:400],
+        "reason": answer["reason"][: 1024 if supplement else 400],
     }
+    if "advice" in answer:
+        if not valid_advice(dict(payload, kind="training"), answer["choice"], answer["advice"]):
+            raise ValueError("invalid artifact screening")
+        result["artifacts"] = answer["advice"]["artifacts"]
     if "guide_revision" in stats:
         record.update(
             guide_revision=stats["guide_revision"], guide_refreshed=stats["guide_refreshed"]
@@ -248,7 +300,58 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
     return result
 
 
-def update_training(folder, report, store, advisor, evidence=None):
+def start_preference(store, advisor, folder):
+    """Read the previous verified build during login. Never share history or account IDs."""
+    from concurrent.futures import ThreadPoolExecutor
+    from apps.genshin.growth import candidates, signature
+
+    if (
+        not isinstance(advisor, ClaudeControl)
+        or advisor.bound_game != "genshin"
+        or advisor.mode != "live"
+    ):
+        return None
+    state = store.view()
+    old = state.get("snapshot", {})
+    if (
+        state.get("refresh", {}).get("status") != "verified"
+        or old.get("source") != "training_plan"
+        or old.get("selected_position") != 1
+        or old.get("badge") != "培养中"
+    ):
+        return None
+    fields = (
+        "source",
+        "name",
+        "selected_position",
+        "badge",
+        "level",
+        "observed",
+        "weapon",
+        "talent",
+        "artifact",
+        "ascension",
+        "material",
+    )
+    facts = {k: old[k] for k in fields if k in old}
+    try:
+        options = candidates(facts)
+        key = signature(facts)
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not options["artifact"]:
+        return None
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        future = pool.submit(
+            handoff, advisor.cfg, folder, facts, options, mode=advisor.mode, cancel=advisor.cancel
+        )
+        return key, options, future
+    finally:
+        pool.shutdown(wait=False)
+
+
+def update_training(folder, report, store, advisor, evidence=None, *, preference=None):
     facts = snapshot(folder, report)
     callback = None
     if (
@@ -258,6 +361,17 @@ def update_training(folder, report, store, advisor, evidence=None):
     ):
 
         def callback(data, choices):
+            if preference is not None:
+                from apps.genshin.growth import signature
+
+                key, options, future = preference
+                if key == signature(data) and options == choices:
+                    return future.result()
+                # A new build must not accept a late answer from the old one.
+                if not future.cancel():
+                    from concurrent.futures import wait
+
+                    wait([future])
             images = {"frame": evidence[0], "frames": evidence[1]} if evidence else {}
             return handoff(
                 advisor.cfg,
@@ -269,7 +383,9 @@ def update_training(folder, report, store, advisor, evidence=None):
                 **images,
             )
 
-    result = store.save(facts, advisor=callback)
+    result = store.save(
+        facts, advisor=callback, refresh=bool(callback and facts.get("artifact", {}).get("sets"))
+    )
     report["recommendation"] = result["suggestion"]
     report["source"] = result["origin"]
     return result

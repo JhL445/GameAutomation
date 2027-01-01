@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+from apps.screening_summary import relic_rows
 from apps.growth import PlanningJob, ProfileMonitor, read, request
 
 from .planning import choose
@@ -195,6 +196,7 @@ def record(data):
         "self_check": data.get("self_check"),
         "disposition": data.get("disposition"),
         "analysis": ctx.get("analysis") or selection.get("reason"),
+        "screening_rows": relic_rows(data),
         "marks": [d for b in battles for d in b.get("marks", []) if d in ("lock", "discard")],
         "rewards": {
             k: data.get("rewards", {}).get(k) for k in ("signin", "battle_pass", "pass_rewards")

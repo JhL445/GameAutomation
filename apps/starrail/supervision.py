@@ -17,6 +17,7 @@ NAVIGATION = frozenset(("entry", "world", "daily", "daily_tab", "phone", "to_pho
 RISK = frozenset(
     (
         "START_BATTLE",
+        "REPEAT_ECHO",
         "MARK_LOCK",
         "MARK_DISCARD",
         "SWAP_FRIEND",

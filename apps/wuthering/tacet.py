@@ -1,9 +1,11 @@
 """Execution policy for the demonstrated tacet team. No stamina or UI operations."""
 
 from dataclasses import replace
-from itertools import groupby
 
 from apps.combo_library import HUMAN
+from visual_processing.games.wuthering_targets import enemy_bar
+from apps.target_tracking import lock_reason as reacquire, same_direction  # noqa: F401 - re-exported for practice
+from .aim import agrees as agrees, approach, bearing as bearing
 
 DEFAULT_MODE = "hybrid"
 MODES = ("cadence", "track", "relay", "adaptive", "chase", "lock", "hybrid", "macro")
@@ -85,45 +87,10 @@ def cadence(combo, *, flurry=False, adaptive=False, macro=False):
     """Reconstruct holds in the legacy doubled-heavy encoding, for this team only."""
     if combo.id != "wuthering.tacet.l1" or combo.battle != HUMAN["tacet"]:
         raise ValueError("unsupported tacet rotation")
-    adaptive = adaptive or macro
-    steps = []
-    for (_, slot, op), group in groupby(combo.steps, key=lambda row: row[:3]):
-        rows = list(group)
-        if op == "field_heavy" and len(rows) == 2 and slot in (1, 3):
-            # Across three demonstrations slot 1 held ~2s and slot 3 ~4.9s.
-            steps.append(("FIGHT", slot, "wu_sustain" if slot == 3 else "wu_charge", 0.14))
-        elif op == "field_heavy" and len(rows) == 1 and slot == 1:
-            # Brief finish tap in the recording, not another long hold.
-            steps.append(("FIGHT", slot, "field_attack", 0.16))
-        else:
-            steps.extend(rows)
-    if flurry or adaptive:
-        grouped = []
-        for (_, slot, op), group in groupby(steps, key=lambda row: row[:3]):
-            rows = list(group)
-            if op == "field_attack":
-                # Reobserve between four-tap gestures. In the short rotation
-                # keep one gesture at each transition and recheck skills.
-                count = 1 if adaptive else min(3, (len(rows) + 1) // 2)
-                if adaptive and slot == 2 and grouped and grouped[-1][2] == "field_burst":
-                    # Demonstration frames 193-194: R flows directly into slot 1.
-                    continue
-                gesture = "wu_flurry"
-                if macro:
-                    # L1 66..234. The original fit clipped every run at three taps.
-                    # Keep the four-tap relay around slot 3's transformation.
-                    prev = grouped[-1][2] if grouped else None
-                    if slot == 1:
-                        gesture = "wu_pair" if prev is None else "wu_series"
-                    elif slot == 3 and prev in ("field_3", "field_skill"):
-                        gesture = "wu_pair" if prev == "field_3" else "wu_link"
-                grouped.extend([("FIGHT", slot, gesture, 0.16)] * count)
-            else:
-                grouped.extend(rows)
-        steps = grouped
-        if adaptive and steps[-1][2] == "wu_charge" and steps[1][2] == "wu_charge":
-            steps.pop()  # The recording ends partway into the next opener.
-    return replace(combo, steps=tuple(steps))
+    from .characters import resonator_party
+
+    style = "macro" if macro else "adaptive" if adaptive else "flurry" if flurry else "cadence"
+    return replace(combo, steps=resonator_party(combo, combo.battle, style=style).combo.steps)
 
 
 def skill_cue(im, slot):
@@ -145,64 +112,6 @@ def skill_cue(im, slot):
     return None
 
 
-def enemy_bar(im):
-    """Approximate target bearing from horizontal opponent HP bars in the arena.
-
-    The bottom player HP, portraits, minimap and timer are outside the ROI.
-    Width is a weak cue for choosing among targets, never a range estimate.
-    """
-    import cv2
-
-    if getattr(im, "shape", ())[:2] != (1080, 1920):
-        return None
-    b, g, r = cv2.split(im[165:675:2, 85:1735:2, :3])
-    mask = cv2.inRange(cv2.merge((b, g, r)), (0, 34, 154), (132, 151, 255))
-    mask[(cv2.subtract(r, g) < 74) | (cv2.subtract(r, b) < 72) | (cv2.absdiff(g, b) > 47)] = 0
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (32, 2))
-    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
-    bars = []
-    for contour in cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
-        x, y, w, h = cv2.boundingRect(contour)
-        if (
-            2 <= h <= 7
-            and 33 <= w <= 190
-            and w >= 8 * h
-            and cv2.countNonZero(mask[y : y + h, x : x + w]) >= 0.62 * w * h
-        ):
-            bars.append((85 + 2 * x + w, 165 + 2 * y + h, 2 * w))
-    return min(bars, key=lambda b: abs(b[0] - 960) - 0.45 * b[2], default=None)
-
-
-def bearing(bar):
-    if not bar:
-        return "wu_flurry"
-    x, y, width = bar
-    if x < 700:
-        return "wu_strafe_left"
-    if x > 1220:
-        return "wu_strafe_right"
-    if y < 400 and width < 245:
-        return "wu_advance"
-    return "wu_flurry"
-
-
-def agrees(origin, current):
-    return bool(
-        origin
-        and current
-        and bearing(origin) == bearing(current)
-        and abs(origin[0] - current[0]) <= 150
-        and abs(origin[1] - current[1]) <= 95
-    )
-
-
-def approach(pointer):
-    x, y, _ = pointer
-    if abs(x - 960) < 235:
-        return "wu_advance" if y < 495 else "wu_return"
-    return "wu_strafe_left" if x < 960 else "wu_strafe_right"
-
-
 def pursuit(image):
     """A visible HP bar takes precedence over other opponents off camera."""
     from visual_processing.games.wuthering_targets import pointers
@@ -222,21 +131,8 @@ def absent(image):
     return not enemy_bar(image) and not lock_marker(image)
 
 
-def reacquire(*, marker, bar, arrow, opening, count, ready):
-    """Do not switch off a visible enemy. Losing a single HP bar is inconclusive."""
-    if marker or bar or not ready or count >= 2:
-        return None
-    if arrow:
-        return "reacquire"
-    if opening and not count:
-        return "acquire"
-    return None
-
-
 def same_target(a, b):
-    return bool(
-        a and b and approach(a) == approach(b) and (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 < 110**2
-    )
+    return same_direction("wuthering", a, b)
 
 
 def confirmed_pointer(before, after):

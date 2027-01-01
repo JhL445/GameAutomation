@@ -15,7 +15,11 @@ def observe(im, key, probe, anchors, target=None):
         return l3.line(tag, box, ink, score=0.82).strip()
 
     if key == "PAIMON":
-        if anchors.match(im, "PAIMON", 0.84) and text("guide", (572, 580, 760, 630)) == "提升指南":
+        from ..navigation_badges import support
+
+        if (anchors.match(im, "PAIMON", 0.84) or support("genshin", key, im)) and text(
+            "guide", (572, 580, 760, 630)
+        ) == "提升指南":
             return {"label": "提升指南"}
         return
     if text("title", (125, 19, 371, 81)) != "提升指南":
@@ -81,7 +85,10 @@ def _ratio(im, box):
     from ..l3_ocr import recognizer
 
     x, y, r, b = box
-    result = recognizer().recognize(im[y:b, x:r, :3], compact=True)
+    model = recognizer()
+    if model is None:
+        return None
+    result = model.recognize(im[y:b, x:r, :3], compact=True)
     if not result.score or result.score < 0.88:
         return
     m = re.fullmatch(r"(\d{1,4})/([1-9]\d{0,3})", result.text.replace(" ", ""))

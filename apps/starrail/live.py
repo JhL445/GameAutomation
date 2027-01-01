@@ -14,7 +14,7 @@ from ext_intf.control import Command, InputController
 from ext_intf.feedback import validate_after
 from visual_processing import VisualProcessor, inspection
 from visual_processing.trace import record_frame
-from apps.state_watch import ProgressClock, StateWatch
+from apps.state_watch import ActionProgress, ProgressClock, StateWatch
 from apps.action_retry import ActionRetry
 from .agent import FriendSupport, ReviewDrops, Step
 from .supervision import (
@@ -48,6 +48,14 @@ def _signature(obs):
         return obs.scene, bool(world_evidence(obs))
     if obs.scene == "LOGIN_NETWORK_ERROR":
         return obs.scene, obs.status, facts, obs.issues, obs.elements
+    if obs.scene == "PHONE":
+        # A flashing indicator must not invalidate an otherwise identical menu.
+        # Preserve the original observations and every underlying action box.
+        controls = [
+            {k: v for k, v in item.items() if k not in ("red_badge", "badge_box_client")}
+            for item in obs.elements
+        ]
+        return obs.scene, facts, obs.issues, controls
     if obs.facts.get("message") == "队伍角色已满":
         facts["blocked"] = True
     return (obs.scene, facts, obs.issues, obs.elements)
@@ -109,6 +117,68 @@ async def _recheck_honor(camera, processor, task, blocked, step, check_stop, evi
     )
 
 
+def _supplement_relic(task, advisor, previous, obs, note):
+    """Only after reconciliation, before emitting a mark or advancing."""
+    from apps import gear_research
+    from .agent import _identity
+
+    drops = task.drops
+    battle = task.snapshot.get("pending_battle") or {}
+    if (
+        not drops
+        or task.trial
+        or task.pending
+        or drops.phase != "item"
+        or drops.strategy is not task.strategy
+        or not battle.get("after")
+        or battle.get("stage") != task.strategy.get("stage")
+        or not drops.expected
+        or len(drops.history) >= len(drops.expected)
+        or drops.expected[len(drops.history)] != "none"
+        or _identity(obs.facts) == drops.previous
+        or not previous
+        or previous.scene != "RELIC"
+        or previous.facts != obs.facts
+        or previous.status != "ok"
+        or obs.status != "ok"
+        or previous.issues
+        or obs.issues
+        or not gear_research.enabled(advisor, "starrail")
+    ):
+        return False
+
+    def offer():
+        return gear_research.relic_offer(
+            task.strategy,
+            dict(
+                target=drops.target,
+                origin=drops.origin,
+                set_verified=obs.facts.get("set_verified"),
+                new_drop=True,
+                relic=obs.facts,
+            ),
+        )
+
+    farm = offer()
+    if not farm:
+        return False
+    return gear_research.lookup(
+        advisor,
+        "starrail",
+        farm,
+        task.strategy["relic_rules"],
+        task.snapshot.setdefault("gear_lookups", {}),
+        lambda: note("RELIC_LOOKUP", obs, family=farm["name"]),
+        current=lambda: (
+            not task.pending
+            and task.drops is drops
+            and drops.phase == "item"
+            and task.snapshot.get("pending_battle") is battle
+            and offer() == farm
+        ),
+    )
+
+
 async def run_task(
     task,
     camera,
@@ -139,7 +209,12 @@ async def run_task(
     daily = isinstance(task, DailyRoute)
     admission = SupplyCheck()
     recovery = RecoverySession()
+    from apps.executor_repair import RecoveryLane
+    from apps.repair_sites import selector
+
+    repair = RecoveryLane("starrail")
     timer = ProgressClock()
+    progress = ActionProgress()
     after_action = None
 
     def note(event, reading=None, **data):
@@ -155,6 +230,7 @@ async def run_task(
         if daily:
             deadline = min(deadline, phase_bound(timer, task, started))
         watch = StateWatch()
+        relic_anchor = None
         inspecting = (
             daily
             and not (task.trial or task.refresh_only)
@@ -285,12 +361,16 @@ async def run_task(
                 previous = None
                 await asyncio.sleep(min(0.2, max(0, deadline - time.monotonic())))
                 continue
+            if relic_anchor and frame.captured_ns <= relic_anchor[0]:
+                continue
+                continue
             if not frame.input_ready or not recheck.admit(frame):
                 previous = None
                 continue
             passive = (
                 focus_result
-                and last_intent in (None, "ENTER", "ACK_NETWORK", "OPEN_TEAM", "START_BATTLE")
+                and last_intent
+                in (None, "ENTER", "ACK_NETWORK", "OPEN_TEAM", "START_BATTLE", "REPEAT_ECHO")
                 and last_intent not in refocused
             )
             if frame.origin != "WGC" or not (frame.window.is_foreground or passive):
@@ -463,6 +543,17 @@ async def run_task(
             if animation_pending(obs, last_intent, old):
                 previous = None
                 continue
+            if (
+                daily
+                and last_intent == "REPEAT_ECHO"
+                and obs.scene == "BATTLE_RESULT"
+                and old
+                and obs.facts.get("echo_after") == old[1].get("echo_after")
+                and obs.facts.get("power") == old[1].get("power")
+            ):
+                # The button and timer can fade before leaving the previous result.
+                previous = None
+                continue
             signature = _signature(obs)
             if retry and not recheck.result and not interrupt:
                 unchanged = (
@@ -593,6 +684,22 @@ async def run_task(
                 if not recheck.agrees(obs.scene):
                     trigger_reason = "disagreement"
                     break
+                if (
+                    daily
+                    and advisor
+                    and not recheck.result
+                    and not interrupt
+                    and not retry_entry
+                    and not scroll_feedback
+                    and obs.scene not in ("TRAIN_SUPPLY", "LOGIN_NETWORK_ERROR", "NETWORK_ERROR")
+                    and progress.stalled(signature)
+                ):
+                    failed_reads = len(progress.steps)
+                    note("NO_PROGRESS", obs, actions=progress.actions)
+                    progress.clear()
+                    if escalate("exhausted"):
+                        continue
+                    break
                 if retry_entry:
                     attempts = task.snapshot.get("entry_prompt_retries", 0)
                     if attempts >= 3:
@@ -682,6 +789,73 @@ async def run_task(
                         break
                     confirmed = True
                     break
+                if daily and owned and not interrupt and obs.scene == "PHONE":
+                    from .assignments import eligible, visit_phone
+
+                    if eligible(task, obs):
+                        await asyncio.to_thread(
+                            visit_phone, task, camera, control, check_stop, note, obs.frame
+                        )
+                        # Nothing from the pre-visit phone pair can authorize the next click.
+                        previous = previous_obs = None
+                        deadline = time.monotonic() + budget
+                        continue
+                if (
+                    daily
+                    and owned
+                    and task.phase == "to_guide"
+                    and task.closing_build
+                    and task.snapshot.get("core_verified")
+                    and not task.pending
+                    and not task.snapshot.get("pending_battle")
+                    and not interrupt
+                    and obs.scene in ("WORLD", "PHONE")
+                    and obs.status == "ok"
+                    and task.snapshot.get("rewards")
+                    and not task.snapshot["rewards"].get("pending")
+                    and "extras" not in task.snapshot["rewards"]
+                ):
+                    from apps.daily_extras import Visit
+
+                    def inbox_frame():
+                        current = camera.capture(timeout=4)
+                        return current, asyncio.run(processor.process(current)).scene
+
+                    visit = Visit(
+                        "starrail",
+                        inbox_frame,
+                        control,
+                        advisor,
+                        check_stop or (lambda: None),
+                        task.snapshot["rewards"],
+                        lambda: None,
+                        obs.frame,
+                    )
+                    await asyncio.to_thread(visit.visit, "mail", from_phone=obs.scene == "PHONE")
+                    note("MAIL_CHECK", obs, outcome=visit.log["mail"])
+                    previous = previous_obs = None
+                    deadline = time.monotonic() + budget
+                    continue
+                if daily and task.phase == "drops" and not interrupt and not target:
+                    if relic_anchor:
+                        _, session, facts = relic_anchor
+                        if (
+                            frame.session_id != session
+                            or obs.scene != "RELIC"
+                            or obs.facts != facts
+                            or obs.status != "ok"
+                            or obs.issues
+                            or task.pending
+                            or game_day(task.clock()) != task.day
+                        ):
+                            raise LaunchError("UNVERIFIED", "补查后遗器详情或批次发生变化")
+                    elif obs.scene == "RELIC" and _supplement_relic(
+                        task, advisor, previous_obs, obs, note
+                    ):
+                        relic_anchor = (time.perf_counter_ns(), frame.session_id, obs.facts)
+                        previous = previous_obs = None
+                        deadline = time.monotonic() + budget
+                        continue
                 if (
                     daily
                     and task.phase in ("events", "event_detail")
@@ -703,6 +877,74 @@ async def run_task(
                         or task.phase in ("daily", "daily_tab", "battle", "missions", "rewards")
                     )
                 ):
+                    if (
+                        last_intent in ("INCREASE_RUNS", "DECREASE_RUNS")
+                        and (recheck.result or {}).get("choice") == "control"
+                    ):
+                        if not task.reconcile_selector(obs) and last_intent == "INCREASE_RUNS":
+                            sel = task.snapshot.get("run_selector") or {}
+                            target_count = sel.get("target")
+                            locked = bool(
+                                task.snapshot.get("pending_battle")
+                                or task.snapshot.get("rewards", {}).get("pending")
+                            )
+                            if (
+                                task.phase == "stage"
+                                and obs.scene == "STAGE"
+                                and previous_obs
+                                and task.expected_count is not None
+                                and target_count == obs.facts.get("runs")
+                                and target_count != task.expected_count
+                                and task.origin == "侵蚀隧洞"
+                                and task.batch_cavern
+                                and not locked
+                            ):
+                                rows = [
+                                    selector(i, target_count, task.expected_count)
+                                    for i in (previous_obs, obs)
+                                ]
+                                if repair.start(
+                                    advisor,
+                                    frame,
+                                    rows[-1],
+                                    pending=locked,
+                                    log=note,
+                                    prior=previous_obs.frame,
+                                    recent=[
+                                        (
+                                            last_intent,
+                                            "SENT"
+                                            if getattr(receipt, "state", None) == "SENT"
+                                            else "UNKNOWN",
+                                        )
+                                    ],
+                                ):
+                                    previous = previous_obs = None
+                                    deadline = time.monotonic() + 10
+                                    continue
+                                if repair.pair(
+                                    (previous_obs.frame, frame), rows, pending=locked, log=note
+                                ):
+                                    # Only the local route knows the frozen budget. Release the
+                                    # stale expectation iff its complete dry step accepts this count.
+                                    old_count = task.expected_count
+                                    task.expected_count = target_count
+                                    from copy import deepcopy
+
+                                    job = task.planning.job if task.planning else None
+                                    shadow = deepcopy(task, {id(job): None} if job else {})
+                                    shadow.preview, shadow.feedback_dir = True, None
+                                    step = shadow.step(obs)
+                                    selected = shadow.snapshot.get("pending_battle") or {}
+                                    if (
+                                        step.intent != "OPEN_TEAM"
+                                        or not step.command
+                                        or task.snapshot.get("selector_resume")
+                                        or selected.get("runs") != target_count
+                                    ):
+                                        task.expected_count = old_count
+                                    else:
+                                        note("REPAIRED_SELECTOR", obs, runs=target_count)
                     reason = task.preview_review(obs)
                     if reason:
                         failed_reads += 1
@@ -762,6 +1004,11 @@ async def run_task(
         if evidence:
             evidence.pair(previous_obs, obs)
         source_phase = task.phase
+        from apps.learning import observe_vp
+
+        if source_phase != "drops":
+            observe_vp(source_phase, previous_obs)
+            observe_vp(source_phase, obs)
         if target:
             # Only these pre-declared, reversible navigation actions exist.
             # Never reissue an old command or reinterpret a receipt as progress.
@@ -854,6 +1101,10 @@ async def run_task(
             task.supply_first_ns = receipt.completed_ns
         if daily:
             recovery.submitted(last_intent, obs.scene, task.phase)
+            if getattr(receipt, "state", None) == "SENT" and task.phase != "battle":
+                progress.sent(last_intent, old)
+            else:
+                progress.clear()
         if daily and last_intent in ("ENTER", "ACK_NETWORK", "ACK_DISCONNECT", "RECOVER_WORLD"):
             admission.reset()
             task.snapshot.pop("supply_check", None)
@@ -871,6 +1122,7 @@ async def run_task(
             "CLAIM_HONOR",
             "CLAIM_SIGNIN",
             "START_BATTLE",
+            "REPEAT_ECHO",
         ):
             # Persist the extra context after the timely input and its receipt.
             # Never collect a continuous image stream.

@@ -6,6 +6,17 @@ from pathlib import Path
 from apps.node_control import profile
 
 GAMES = ("starrail", "wuthering", "zzz", "genshin", "nte")
+# Draft profiles can describe recorded frames without joining the live daily roster.
+DRAFT_GAMES = ("silverpalace",)
+CONTEXT_GAMES = GAMES + DRAFT_GAMES
+
+
+def supports_request(game, mode, kind):
+    return game in GAMES or (
+        game in DRAFT_GAMES and mode in ("live", "replay") and kind == "review"
+    )
+
+
 # CLI responders cannot open repository files. Keep the priority order from
 # the handbook in the existing compact limits field, without adding actions.
 PRIORITIES = {
@@ -41,7 +52,7 @@ def describe(node):
 
 def load_profile(game):
     """The caller cannot choose a path or share mutable state between requests."""
-    if game not in GAMES:
+    if game not in CONTEXT_GAMES:
         raise ValueError("unsupported context game")
     path = Path(__file__).parent / game / "ext_context.json"
     config = json.loads(path.read_text(encoding="utf-8"))
@@ -136,7 +147,13 @@ def context(game, kind, payload):
             "execution": "只提交本请求允许的选项，执行与核验归本地。回放永不输入。",
         },
         "limits": (
-            "游戏现场只认本请求证据。账号、画面与私有信息不得外发。禁止购买、分解或强化。"
+            "仅复核白银每日异常并选择恢复分支，LA 重验后执行，禁止直接付款或凭空认定到账。"
+            if game in DRAFT_GAMES and control.get("scope") == "sp_daily_review_v1"
+            else "仅本次零消耗练习。只能选择给定分支。禁止交互领奖。"
+            if game in DRAFT_GAMES and control.get("scope") == "sp_practice_v1"
+            else "仅离线示范标注。不能操作、消费或确认到账。"
+            if game in DRAFT_GAMES
+            else "游戏现场只认本请求证据。账号、画面与私有信息不得外发。禁止购买、分解或强化。"
             "未决领取、标记、扣费或道具使用不得重发。节点图不授予操作权限。"
             + PRIORITIES[kind]
             + (
@@ -178,7 +195,7 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("game", choices=GAMES)
+    parser.add_argument("game", choices=CONTEXT_GAMES)
     parser.add_argument("--phase", help="review one phase, omit for the planning brief")
     args = parser.parse_args()
     brief = context(args.game, "review" if args.phase else "plan", {"phase": args.phase})

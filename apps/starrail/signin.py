@@ -131,7 +131,10 @@ def step(task, obs):
         return task.stop("旅情事记或签到回执不明确")
     lookup_info = r.get("signin_lookup", {})
     name = lookup_info.get("name") or "巡星之礼"
+    from apps.learning import observe, rail_event
+
     if lookup_info.get("choice") == "hold" and not lookup_info.get("unavailable"):
+        observe("events", obs.frame, obs.scene, rail_event(obs, lookup_info, "unverified"))
         r.update(signin="unverified", signin_evidence="lookup_uncertain")
         incidents.record(
             task,
@@ -147,6 +150,7 @@ def step(task, obs):
         if not entries and f.get("gift_listed"):
             entries = [e for e in obs.elements if e["id"] == "gift_event" and e["label"] == name]
         if len(entries) == 1:
+            observe("events", obs.frame, obs.scene, rail_event(obs, lookup_info))
             task.phase = "event_detail"
             return Step(
                 "OPEN_GIFT_EVENT",
@@ -156,12 +160,15 @@ def step(task, obs):
         r.update(signin_activity=name, signin_day=f.get("signin_day"))
         buttons = [e for e in obs.elements if e["id"] == "signin_today"]
         if f.get("signin") == "claimed" and not buttons:
+            observe("events", obs.frame, obs.scene, rail_event(obs, lookup_info, "claimed"))
             return _verified(task, obs, False)
         if f.get("signin") == "claimable" and len(buttons) == 1:
+            observe("events", obs.frame, obs.scene, rail_event(obs, lookup_info))
             r.update(
                 pending="claim_signin", signin="claimable", signin_basis=incidents.reference(obs)
             )
             return task._click(obs, "signin_result", "CLAIM_SIGNIN", "signin_today")
+    observe("events", obs.frame, obs.scene, rail_event(obs, lookup_info, "skipped"))
     detail = f.get("activity") == name
     reason = "未确认签到按钮或已领状态" if detail else "当前列表未匹配签到活动"
     r.update(signin="unverified", signin_evidence="gift_detail" if detail else "travel_log")

@@ -1,5 +1,7 @@
 """Daily decisions for the Chinese client. Spending and claiming are separate transitions."""
 
+from apps.tracking import rim_turn
+
 from . import strategy
 
 
@@ -194,7 +196,7 @@ def chest_direction(marker):
     # its side until it enters the front arc before resuming movement.
     x, y = marker
     if y >= 365:
-        return "field_left" if x < 480 else "field_right"
+        return rim_turn(marker, None, None, lower=365)
     return "field_left" if x < 300 else "field_right" if x > 660 else "field_walk"
 
 
@@ -227,6 +229,9 @@ class ChestTracker:
         )
         if self.stalled >= 2 or (self.align and abs(dx) > 100):
             candidate = "field_left" if dx < 0 else "field_right"
+        # A lower-edge icon may cross the middle several times while still
+        # behind us. Retain the submitted turn, not the previous VP pass.
+        candidate = rim_turn(marker, last, action, lower=365) or candidate
         changed = same_step and candidate != self.action
         self.last, self.action = marker, candidate
         return None if changed else candidate

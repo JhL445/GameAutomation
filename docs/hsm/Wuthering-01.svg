@@ -71,7 +71,7 @@
   <polygon points="172.0,496.0 178.0,483.0 166.0,483.0" fill="#48647A" />
   <rect x="24" y="612" width="1352" height="48" rx="6" fill="#F1F5F8" stroke="none" stroke-width="1.8" />
   <text x="45" y="644" fill="#1B3045" font-size="22" font-family="Microsoft YaHei UI" text-anchor="start" font-weight="bold">入场画面</text>
-  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">连续 3 秒世界 HUD 可通过。点过日赠后必须核对结果，禁止重复领取。</text>
+  <text x="1350" y="643" fill="#48647A" font-size="18" font-family="Microsoft YaHei UI" text-anchor="end" font-weight="normal">世界 HUD 稳定 3 秒可通过。已点月卡需核回执，8 秒未决转复核，不重领。</text>
   <g id="A2.entry">
     <rect x="47" y="682" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
     <text x="172.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">登录入口</text>

@@ -6,6 +6,7 @@ have to reconcile the actual amounts and daily credit.
 """
 
 from apps.node_control import Locator
+from apps.state_watch import ActionProgress
 from apps.vision_triage import Decision
 
 
@@ -19,11 +20,25 @@ class PairGate:
         self.started = None
         self.signature = None
         self.owner = None
+        self.actions = ActionProgress()
 
     def sent(self, receipt, expected):
         if not self.last or not expected or self.expected or self.locator.blocked:
             raise ValueError("unresolved input")
         self.locator.after_input(receipt)
+        # Movement, combat and variable drop inspections have dedicated loops.
+        if self.last.scene in {
+            "FIGHT",
+            "VICTORY",
+            "SEEK",
+            "DETAIL",
+            "MARK_CHANGED",
+            "LOADING",
+            "MAP",
+        }:
+            self.actions.clear()
+        else:
+            self.actions.sent(receipt.get("action"), (self.last.scene, self.last.facts))
         self.expected = frozenset(expected)
         self.previous = self.last = None
 
@@ -77,6 +92,7 @@ class PairGate:
         ):
             raise ValueError("External navigation outside the current transition")
         loc.resume_observation()
+        self.actions.clear()
         loc.session = (b.origin, b.session_id)
         loc.at = loc.last_verified = loc.tick_ns = b.captured_ns
         loc.frame_id = b.frame_id
@@ -127,6 +143,11 @@ class PairGate:
         loc = self.locator.observe(o, d)
         if loc.status not in ("enter", "tick", "hold"):
             return loc.status
+        if self.actions.stalled((o.scene, o.facts)):
+            self.locator.attempts = len(self.actions.steps)
+            self.locator.blocked = True
+            self.actions.clear()
+            return "external_review"
         signature = (loc.node, self.policy.progress(o))
         if signature != self.signature:
             self.started = f.captured_ns

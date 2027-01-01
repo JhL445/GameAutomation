@@ -104,7 +104,7 @@ class TrainingStore(ProfileMonitor):
         }
         atomic(self.path, state)
 
-    def save(self, facts, *, advisor=None):
+    def save(self, facts, *, advisor=None, refresh=False):
         if (
             facts.get("source") != "training_plan"
             or facts.get("selected_position") != 1
@@ -121,7 +121,7 @@ class TrainingStore(ProfileMonitor):
         source = "history" if advice else "local"
         issue = None
         available = candidates(facts)
-        if not advice and advisor and any(available[k] for k in PRIORITY):
+        if (refresh or not advice) and advisor and any(available[k] for k in PRIORITY):
             try:
                 proposal = advisor(deepcopy(facts), deepcopy(available))
                 if not isinstance(proposal, dict) or proposal.get("name") != facts["name"]:
@@ -131,7 +131,15 @@ class TrainingStore(ProfileMonitor):
                         raise ValueError("not a candidate")
                 if not any(proposal.get(key) for key in PRIORITY):
                     raise ValueError("empty advisory")
+                criteria = proposal.get("artifacts")
+                if criteria is not None:
+                    from apps.gear_advice import artifacts, valid_table
+
+                    if not valid_table(artifacts(facts), criteria, proposal.get("artifact")):
+                        raise ValueError("unverified screening table")
                 advice = {k: proposal.get(k) for k in (*PRIORITY, "reason")}
+                if criteria:
+                    advice["artifacts"] = deepcopy(criteria)
                 source = "Claude"
             except (
                 OSError,

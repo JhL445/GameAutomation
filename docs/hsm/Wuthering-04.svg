@@ -87,7 +87,7 @@
   <g id="C2.ready">
     <rect x="399" y="528" width="250" height="86" rx="13" fill="#FFF0CC" stroke="#885919" stroke-width="2" />
     <text x="524.0" y="566.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">场内准备和接近起点</text>
-    <text x="524.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">C2.ready  ·  L1 / 10</text>
+    <text x="524.0" y="595.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#885919">C2.ready  ·  L1 / 18</text>
   </g>
   <g id="C2.start">
     <rect x="751" y="528" width="250" height="86" rx="13" fill="#E3F1FC" stroke="#22587B" stroke-width="2" />
@@ -107,7 +107,7 @@
   <g id="C4.seek">
     <rect x="751" y="682" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />
     <text x="876.0" y="720.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="bold" font-size="21" fill="#1B3045">通关且有宝箱方向</text>
-    <text x="876.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#166755">C4.seek  ·  L1 / 10</text>
+    <text x="876.0" y="749.0" text-anchor="middle" font-family="Microsoft YaHei UI" font-weight="normal" font-size="16" fill="#166755">C4.seek  ·  L1 / 18</text>
   </g>
   <g id="C4.echo">
     <rect x="1103" y="682" width="250" height="86" rx="13" fill="#DDF4EA" stroke="#166755" stroke-width="2" />

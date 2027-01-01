@@ -25,7 +25,7 @@ def lock_marker(image):
     if getattr(image, "shape", ()) not in ((1080, 1920, 3), (1080, 1920, 4)):
         return None
     roi = image[155:883, 185:1735, :3]
-    b, g, r = cv2.split(roi)
+    b, g, r = cv2.split(image[155:883, 185:1735])[:3]
     gold = cv2.inRange(cv2.subtract(g, b), 39, 255)
     gold[(g < 118) | (r < 140) | (cv2.subtract(g, r) > 15)] = 0
     dx, dy = _ring()
@@ -122,3 +122,31 @@ def pointers(image):
         if len(seen) >= 16:
             break
     return tuple(found)
+
+
+def enemy_bar(im):
+    """Approximate target bearing from horizontal opponent HP bars in the arena.
+
+    The bottom player HP, portraits, minimap and timer are outside the ROI.
+    Width is a weak cue for choosing among targets, never a range estimate.
+    """
+    import cv2
+
+    if getattr(im, "shape", ())[:2] != (1080, 1920):
+        return None
+    b, g, r = cv2.split(im[165:675:2, 85:1735:2, :3])
+    mask = cv2.inRange(cv2.merge((b, g, r)), (0, 34, 154), (132, 151, 255))
+    mask[(cv2.subtract(r, g) < 74) | (cv2.subtract(r, b) < 72) | (cv2.absdiff(g, b) > 47)] = 0
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (32, 2))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+    bars = []
+    for contour in cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
+        x, y, w, h = cv2.boundingRect(contour)
+        if (
+            2 <= h <= 7
+            and 33 <= w <= 190
+            and w >= 8 * h
+            and cv2.countNonZero(mask[y : y + h, x : x + w]) >= 0.62 * w * h
+        ):
+            bars.append((85 + 2 * x + w, 165 + 2 * y + h, 2 * w))
+    return min(bars, key=lambda b: abs(b[0] - 960) - 0.45 * b[2], default=None)

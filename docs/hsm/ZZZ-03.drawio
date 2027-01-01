@@ -224,8 +224,8 @@
         <mxCell id="tag-74" vertex="1" parent="1" style="text;align=left;fontStyle=1;fontSize=17;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="足额再战">
           <mxGeometry x="536" y="1281.0" width="84" height="26" as="geometry" />
         </mxCell>
-        <mxCell id="tag-75" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    短电量读数只核对收尾余额。未决标记和扣费不得跳过，不得据此开新场。">
-          <mxGeometry x="44" y="1458" width="693" height="27" as="geometry" />
+        <mxCell id="tag-75" vertex="1" parent="1" style="text;align=left;fontStyle=0;fontSize=18;fontColor=#48647A;strokeColor=none;fillColor=none;fontFamily=Microsoft YaHei UI;" value="出口    同批扣电已核实且余额不足一场，核对新盘后完成。未决标记或扣费先复核。">
+          <mxGeometry x="44" y="1458" width="711" height="27" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

@@ -79,3 +79,43 @@ class ProgressClock:
         if self.deadline is None or key != self.key:
             self.key, self.deadline = key, now + seconds
         return self.deadline
+
+
+class ActionProgress:
+    """Bounded watch of *sent* steps. Sampling rate cannot create a failed action.
+
+    Call stalled only with a new, admitted observation. A game chooses the
+    semantic key (including amounts/slots); repeated combat and loading are
+    intentionally outside this watch. A signal requests review, never input.
+    """
+
+    def __init__(self):
+        self.steps = []
+
+    def clear(self):
+        self.steps.clear()
+
+    def sent(self, action, key):
+        from copy import deepcopy
+
+        self.steps.append((action, deepcopy(key)))
+        del self.steps[:-6]
+
+    def stalled(self, key):
+        # A repeated menu or a closed two/three-step loop. Do not fire if the
+        # latest action just broke the cycle or advanced a counter.
+        for period, count in ((1, 3), (2, 4), (3, 6)):
+            tail = self.steps[-count:]
+            if len(tail) == count and key == tail[0][1] and tail[:-period] == tail[period:]:
+                return True
+        return False
+
+    @property
+    def actions(self):
+        return [act for act, _ in self.steps]
+
+    def reversing(self, proposed):
+        """Three completed turns followed by a proposed fourth reversal."""
+        turns = {"field_left": -1, "field_fine_left": -1, "field_right": 1, "field_fine_right": 1}
+        signs = [turns.get(op) for op in self.actions[-3:] + [proposed]]
+        return signs in ([-1, 1] * 2, [1, -1] * 2)

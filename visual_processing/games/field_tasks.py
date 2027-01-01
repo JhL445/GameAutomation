@@ -60,6 +60,22 @@ def _activity_score(lines, texts, pattern):
         return score
 
 
+def _points_tiebreak(lines, texts, pattern):
+    if not lines or not lines.model:
+        return None
+    reads = [
+        lines.line(f"daily.points.{t}", (930, 822, 1058, 858), ("dark", t), score=0.92)
+        for t in (155, 167)
+    ]
+    if (
+        reads[0] == reads[1]
+        and re.fullmatch(pattern, reads[0], re.ASCII)
+        and texts.count(reads[0]) >= 2
+    ):
+        return float(reads[0])
+    return None
+
+
 class FieldTasks:
     """Wrap a Genshin or Wuthering model. Use scene() during navigation."""
 
@@ -76,6 +92,11 @@ class FieldTasks:
         # and cannot serve as a gate for newly reset pages.
         daily = self.model.match(im, "PAGE")
         world = self.model.match(im, "WORLD", 0.82)
+        if not daily and not world and self.model.game == "genshin":
+            # Book navigation only. Completion still requires all original ticks.
+            from ..navigation_badges import support
+
+            daily = support("genshin", "DAILY", im) is not None
         if daily == world:
             return "unknown"
         return "daily" if daily else "world"
@@ -108,7 +129,20 @@ class FieldTasks:
                 roi = SimpleNamespace(pixels=crop, rect=tuple(v * 2 for v in box))
                 lines = await self._ocr.read(roi, scale=scale, threshold=threshold)
                 texts.append("".join("".join(line.text.split()) for line in lines))
-            result[field] = _consensus(texts, pattern)
+            try:
+                result[field] = _consensus(texts, pattern)
+            except _ConflictingReadings:
+                if self.model.game != "genshin" or field != "long_term_points":
+                    raise
+                # The purple points glyph is next to the value. A thin 7
+                # sometimes becomes 1 in one Windows OCR pass. Require two
+                # tight L3 crops to confirm the same repeated decimal.
+                from .menu_ocr import for_image
+
+                value = _points_tiebreak(for_image(im), texts, pattern)
+                if value is None:
+                    raise
+                result[field] = value
             if gold and self.model.game == "wuthering" and result[field] is None:
                 # Windows OCR often loses a single gold 0 over the progress bar.
                 from .menu_ocr import for_image

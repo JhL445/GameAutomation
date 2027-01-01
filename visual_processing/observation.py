@@ -146,5 +146,9 @@ async def observe(
         guide=guide,
     )
     await adapter.extract(reader, brief=brief)
+    if collect_evidence and not brief:
+        from .badges import annotate
+
+        annotate(reader)
     result.elapsed_ms = round((time.perf_counter_ns() - start) / 1e6, 2)
     return result

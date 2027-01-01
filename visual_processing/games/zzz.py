@@ -133,6 +133,7 @@ class Vision:
         gray = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
         scores = {}
         key_score = None
+        daily_header = None
         for label, regions in CUES.items():
             score = 1.0
             for j, box in enumerate(regions):
@@ -145,6 +146,15 @@ class Vision:
                     ),
                     default=0.0,
                 )
+                if self.keycaps and box == DAILY and 0.45 <= value < 0.77:
+                    # Substitute the tab header only. Neither the red tier
+                    # notifier nor checkmarks, task text or totals are masked.
+                    if daily_header is None:
+                        from ..navigation_badges import support
+
+                        hit = support("zzz", "DAILY", pixels)
+                        daily_header = hit.filtered if hit else 0.0
+                    value = max(value, daily_header)
                 if self.keycaps and box == HUD and value < 0.77:
                     # Check all three keycap interiors. After area downsampling
                     # their top/bottom edge pixels can pick up moving scenery.
@@ -205,6 +215,27 @@ class Vision:
             scores["READY_STORE"] = 0.0
         return scores
 
+    def cafe_turn(self, pixels):
+        """The speaker and continue chevron stay fixed when the greeting changes."""
+        import cv2
+
+        if pixels.shape[:2] != (1080, 1920):
+            return False
+        box = CUES["CAFE_DIALOG"][0]
+        block = crop(cv2.cvtColor(preview(pixels), cv2.COLOR_BGR2GRAY), box, 3)
+        if not any(
+            cv2.matchTemplate(block, t, cv2.TM_CCOEFF_NORMED).max() >= 0.93
+            for t in self.data.get("CAFE_DIALOG_0", ())
+        ):
+            return False
+        if (pixels[953:1002, 959:1040, :3].max(axis=2) < 70).mean() < 0.88:
+            return False
+        mask = (pixels[975:1007, 1463:1508, :3].min(axis=2) > 220).astype("uint8")
+        return any(
+            5 <= x <= 23 and 5 <= y <= 10 and 9 <= w <= 14 and 17 <= h <= 22 and 90 <= area <= 185
+            for x, y, w, h, area in cv2.connectedComponentsWithStats(mask)[2][1:]
+        )
+
     def read(self, pixels):
         scores = self.scores(pixels)
         # More specific panels include the HUD or an earlier dialog underneath.
@@ -226,6 +257,8 @@ class Vision:
         score = scores[label]
         threshold = {"WORLD": 0.69, "MONTHLY": 0.90}.get(label, 0.77)
         if score < threshold or score - scores[second] < 0.03:
+            if score < 0.62 and scores["CAFE_CHOICES"] < 0.45 and self.cafe_turn(pixels):
+                return Reading("CAFE_DIALOG", 0.93, {"cafe_continue": True})
             return Reading("UNKNOWN", round(score, 3), {})
         facts = {}
         if label in POINTS:

@@ -61,7 +61,7 @@ class StreamTests(TestCase):
         self.assertEqual(wu.select(SimpleNamespace(scene="FIGHT")), VisionRequest("L1", 24))
         self.assertEqual(
             wu.select(SimpleNamespace(scene="CLEAR", facts={"interaction_prompt": False})),
-            VisionRequest("L1", 10),
+            VisionRequest("L1", 18),
         )
         self.assertEqual(
             wu.select(SimpleNamespace(scene="CLEAR", facts={"interaction_prompt": True})),

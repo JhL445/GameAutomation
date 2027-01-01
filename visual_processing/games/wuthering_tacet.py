@@ -87,6 +87,14 @@ def formation(model, image, slots):
     ).endswith("启挑战")
 
 
+def trial_block(image):
+    """The refusal toast disappears well before the ordinary entry deadline."""
+    if getattr(image, "shape", ())[:2] != (1080, 1920):
+        return False
+    line = for_image(image).read("tacet.trial", (734, 187, 1188, 242), pad=2, min_score=0.86)
+    return bool(line and re.fullmatch("角色试用状态(?:下)?无法进入声之领域", line))
+
+
 def fight(model, image, slots):
     return (
         model.arena(image) == "tacet"
@@ -102,6 +110,17 @@ def reward(model, image):
         not model.match(image, "CLOCK", 0.35)
         and not model.match(image, "WORLD", 0.82)
         and matches("wuthering", "reward", image)
+    )
+
+
+def stacked_reward(image):
+    """The upper F prompt can be a different interaction even at zero range."""
+    if not matches("wuthering", "reward", image, upper_key_only=True):
+        return False
+    lines = for_image(image)
+    return (
+        lines.read("seek.bottom", (1310, 589, 1520, 641)) == "领取奖励"
+        and lines.read("seek.upper", (1310, 525, 1520, 577)) == "静静聆听"
     )
 
 

@@ -287,3 +287,32 @@ class ContextTest(TestCase):
         )
         self.assertIsNone(compact_stats([start, row("user", "other"), reply], "s", "X"))
         self.assertIsNone(compact_stats([start, reply], "other", "X"))
+
+
+class LocalEvidence(TestCase):
+    def test_case_requires_pairs_for_training_and_holdout(self):
+        from scripts import author_la_branches as author
+
+        spec = dict(
+            node="world",
+            intent="inspect",
+            expected=["WORLD"],
+            train=["first", [1, 2]],
+            held=[["second", [3, 4]]],
+            negative=["third", [5]],
+        )
+        with TemporaryDirectory() as tmp, patch.object(author, "PROJECT", Path(tmp)):
+            path = Path(tmp) / ".local" / "branch-cases.json"
+            path.parent.mkdir()
+            with self.assertRaises(ValueError):
+                author.Cases()["genshin"]
+            for change in (
+                dict(train=["first", [1]]),
+                dict(held=[["second", [3]]]),
+                dict(negative=["third", [False]]),
+            ):
+                path.write_text(json.dumps({"genshin": spec | change}), encoding="utf8")
+                with self.assertRaises(ValueError):
+                    author.Cases()["genshin"]
+            path.write_text(json.dumps({"genshin": spec}), encoding="utf8")
+            self.assertEqual(author.Cases()["genshin"].train, ("first", (1, 2)))

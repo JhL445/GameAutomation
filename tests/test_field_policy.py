@@ -122,7 +122,7 @@ class DropTests(TestCase):
         ):
             self.assertEqual(self.grade(g, {k: v}), "review", k)
         self.assertEqual(
-            [self.grade(g, {}, i) for i in range(4)], ["lock", "discard", "lock", "review"]
+            [self.grade(g, {}, i) for i in range(4)], ["lock", "review", "lock", "review"]
         )
 
     def test_echo(self):
@@ -150,11 +150,11 @@ class DropTests(TestCase):
 
     def test_artifact(self):
         for fields, result in (
-            ({"subs": ["cr", "cd", "em"], "preview": "er"}, "discard"),
-            ({"subs": ["cr", "cd", "em"]}, "review"),
+            ({"subs": ["cr", "cd", "em"], "preview": "er"}, "lock"),
+            ({"subs": ["cr", "cd", "em"]}, "lock"),
             ({"subs": ["cr", "cd", "em", "em"]}, "review"),
             ({"subs": ["cr", "cd", "em", "hp"]}, "review"),
-            ({"subs": ["cr", "cd", "em", "def"]}, "discard"),
+            ({"subs": ["cr", "cd", "em", "def"]}, "lock"),
             ({"slot": "理之冠", "main": "cd", "subs": ["cr", "em", "atk%", "er"]}, "lock"),
             ({"slot": "空之杯", "main": "em", "subs": ["cr", "cd", "atk%", "er"]}, "lock"),
             ({"slot": "死之羽", "main": "em"}, "review"),

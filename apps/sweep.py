@@ -30,10 +30,27 @@ PREFIX = "@sweep "
 VISION = "@vision "
 
 
-def run_queue(adapter, cancel, notify, *, games=tuple(GAMES), folder=STATE, run_id=None):
+def run_queue(
+    adapter,
+    cancel,
+    notify,
+    *,
+    games=tuple(GAMES),
+    folder=STATE,
+    run_id=None,
+    on_release=None,
+    on_finish=None,
+):
     """Start the next adapter only after the previous one has returned and exited."""
     games = tuple(games)
-    if not games or len(set(games)) != len(games) or not set(games) <= GAMES.keys():
+    if (
+        not games
+        or len(set(games)) != len(games)
+        or not (
+            set(games) <= GAMES.keys()
+            or (set(games) <= GAMES.keys() | {"nte"} and on_finish is not None)
+        )
+    ):
         raise ValueError("无效的游戏队列")
     run_id = run_id or uuid4().hex
     rows = {g: {"status": "waiting", "message": ""} for g in games}
@@ -80,8 +97,12 @@ def run_queue(adapter, cancel, notify, *, games=tuple(GAMES), folder=STATE, run_
             publish(game, "blocked", f"{detail} · 未确认游戏退出，已停止接力")
             break
         publish(game, status, detail)
+        if on_release is not None and status in ("done", "review") and not cancel.is_set():
+            on_release(game, run_id)
     for row in rows.values():
         if row["status"] == "waiting":
             row.update(status="cancelled", message="未启动")
+    if on_finish is not None:
+        on_finish(run_id, rows)
     publish(None, "", "", finished=True)
     return rows

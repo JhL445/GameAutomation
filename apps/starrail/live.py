@@ -117,6 +117,68 @@ async def _recheck_honor(camera, processor, task, blocked, step, check_stop, evi
     )
 
 
+def _supplement_relic(task, advisor, previous, obs, note):
+    """Only after reconciliation, before emitting a mark or advancing."""
+    from apps import gear_research
+    from .agent import _identity
+
+    drops = task.drops
+    battle = task.snapshot.get("pending_battle") or {}
+    if (
+        not drops
+        or task.trial
+        or task.pending
+        or drops.phase != "item"
+        or drops.strategy is not task.strategy
+        or not battle.get("after")
+        or battle.get("stage") != task.strategy.get("stage")
+        or not drops.expected
+        or len(drops.history) >= len(drops.expected)
+        or drops.expected[len(drops.history)] != "none"
+        or _identity(obs.facts) == drops.previous
+        or not previous
+        or previous.scene != "RELIC"
+        or previous.facts != obs.facts
+        or previous.status != "ok"
+        or obs.status != "ok"
+        or previous.issues
+        or obs.issues
+        or not gear_research.enabled(advisor, "starrail")
+    ):
+        return False
+
+    def offer():
+        return gear_research.relic_offer(
+            task.strategy,
+            dict(
+                target=drops.target,
+                origin=drops.origin,
+                set_verified=obs.facts.get("set_verified"),
+                new_drop=True,
+                relic=obs.facts,
+            ),
+        )
+
+    farm = offer()
+    if not farm:
+        return False
+    return gear_research.lookup(
+        advisor,
+        "starrail",
+        farm,
+        task.strategy["relic_rules"],
+        task.snapshot.setdefault("gear_lookups", {}),
+        lambda: note("RELIC_LOOKUP", obs, family=farm["name"]),
+        current=lambda: (
+            not task.pending
+            and task.drops is drops
+            and drops.phase == "item"
+            and task.snapshot.get("pending_battle") is battle
+            and offer() == farm
+        ),
+    )
+
+
 async def run_task(
     task,
     camera,
@@ -168,6 +230,7 @@ async def run_task(
         if daily:
             deadline = min(deadline, phase_bound(timer, task, started))
         watch = StateWatch()
+        relic_anchor = None
         inspecting = (
             daily
             and not (task.trial or task.refresh_only)
@@ -297,6 +360,9 @@ async def run_task(
                 # No decision or command retry. Keep the original proof deadline.
                 previous = None
                 await asyncio.sleep(min(0.2, max(0, deadline - time.monotonic())))
+                continue
+            if relic_anchor and frame.captured_ns <= relic_anchor[0]:
+                continue
                 continue
             if not frame.input_ready or not recheck.admit(frame):
                 previous = None
@@ -770,6 +836,26 @@ async def run_task(
                     previous = previous_obs = None
                     deadline = time.monotonic() + budget
                     continue
+                if daily and task.phase == "drops" and not interrupt and not target:
+                    if relic_anchor:
+                        _, session, facts = relic_anchor
+                        if (
+                            frame.session_id != session
+                            or obs.scene != "RELIC"
+                            or obs.facts != facts
+                            or obs.status != "ok"
+                            or obs.issues
+                            or task.pending
+                            or game_day(task.clock()) != task.day
+                        ):
+                            raise LaunchError("UNVERIFIED", "补查后遗器详情或批次发生变化")
+                    elif obs.scene == "RELIC" and _supplement_relic(
+                        task, advisor, previous_obs, obs, note
+                    ):
+                        relic_anchor = (time.perf_counter_ns(), frame.session_id, obs.facts)
+                        previous = previous_obs = None
+                        deadline = time.monotonic() + budget
+                        continue
                 if (
                     daily
                     and task.phase in ("events", "event_detail")

@@ -77,7 +77,10 @@ class GrowthTests(TestCase):
     def test_grade(self):
         cards = {
             name: dict(
-                main=[element], subs=["暴击率", "暴击伤害", "攻击力%", "伤害增加"], hold_if=[]
+                main=[element],
+                core=["暴击率", "暴击伤害"],
+                subs=["暴击率", "暴击伤害", "攻击力%", "伤害增加"],
+                hold_if=[],
             )
             for name, element in ((LIGHT, "光"), (DARK, "暗"))
         }
@@ -99,10 +102,10 @@ class GrowthTests(TestCase):
         self.assertEqual(grade(plan, dict(card, set=DARK, main="暗"), "b"), "lock")
         self.assertEqual(grade(self.local, card, "b"), "review")
         self.assertEqual(grade(self.pick(bag_full=True), card, "b"), "skip")
-        self.assertEqual(grade(plan, dict(card, set=DARK), "b"), "discard")
+        self.assertEqual(grade(plan, dict(card, set=DARK), "b"), "review")
         self.assertEqual(
             grade(plan, dict(card, subs=["暴击率", "暴击伤害", "攻击力%", "防御力"]), "b"),
-            "discard",
+            "lock",
         )
         for update in (
             {"mark": "lock"},

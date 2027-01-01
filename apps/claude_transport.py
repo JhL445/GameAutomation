@@ -96,6 +96,16 @@ def make_event(req, image, *, allow_tools=False):
         prefix += research_rules(req["kind"])
         if (
             req["mode"] == "replay"
+            and req["kind"] == "training"
+            and req["game"] == "genshin"
+            and (data.get("farm") or {}).get("lookup") is True
+        ):
+            prefix += (
+                "本轮验证联网补查。须在本条请求内实际调用 WebSearch 或 WebFetch 核实公开资料后独立判断，"
+                "不要沿用上轮回答或用缓存链接代替工具查询。若本轮工具无法取得有效资料则 defer。"
+            )
+        if (
+            req["mode"] == "replay"
             and req["kind"] == "plan"
             and req["game"] == "wuthering"
             and req.get("candidate", {}).get("echo_route", {}).get("verify_research") is True

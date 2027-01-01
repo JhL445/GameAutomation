@@ -228,6 +228,43 @@ def allow_silver(scene, op, pair):
         return op
 
 
+def capacity_fields(image, patrol, slots):
+    from visual_processing.games.menu_ocr import for_image
+
+    lines = for_image(image)
+
+    def label(key, rect):
+        return lines.line("capacity." + key, rect, ("light", 165), score=0.93) or ""
+
+    return {
+        "body": label("body", (750, 502, 1170, 550)),
+        "left": label("left", (750, 605, 902, 652)),
+        "right": label("right", (1083, 602, 1180, 653)),
+        "phase": patrol.phase,
+        "runs": patrol.runs,
+        "power": patrol.power,
+        "slots": slots,
+    }
+
+
+def allow_capacity(scene, op, pair):
+    """Never let a branch repurpose the left button or accept a paid prompt."""
+    a, b = pair
+    if (
+        scene == "CAPACITY"
+        and op == "ack_capacity"
+        and a == b
+        and a["phase"] == "CHARGED"
+        and a["runs"] > 0
+        and 0 < a["slots"] < 8
+        and a["left"] == "前往拆解"
+        and a["right"] == "确定"
+        and a["body"]
+        in {"驱动盘数量已达到可拥有上限", "驱动盘数量已达上限", "驱动盘数量已达到上限"}
+    ):
+        return op
+
+
 GUARDS = {
     "silverpalace": allow_silver,
     "starrail": allow_selector,

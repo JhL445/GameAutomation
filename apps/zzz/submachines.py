@@ -10,7 +10,7 @@ from visual_processing.games.zzz_patrol import Disc
 from visual_processing.levels.zzz import ROLES, VERSION
 
 from .agent import Policy as DailyPolicy
-from .build import SUNBRINGER, evaluate
+from .build import SUNBRINGER, assess
 from .disc_sweep import BUTTONS, COST, verify_power
 from .patrol import patrol_combo, same_detail
 from .simulator import Policy as MaterialPolicy
@@ -273,10 +273,14 @@ class Patrol:
         self.verified = None
         self.rounds = []
         self.needs_review = False
+        self.keep = False
         self.unreadable = []
         self.mark_waits = []
         self.card_closed = False
         self.rules = None
+        self.lookup_enabled = False
+        self.lookup_needed = None
+        self.lookup_attempted = set()
         self.audit = []
 
     def wait_mark(self, old, new):
@@ -454,31 +458,31 @@ class Patrol:
             if d.mark != "new":
                 raise ValueError("pre-existing mark")
             attrs = f.get("attributes", {})
-            rule = (self.rules or {}).get(d.series)
-            if d.lines == 4 or (attrs and isinstance(rule, dict) and rule.get("hold_if")):
-                if not attrs:
+            if not attrs:
+                return None
+            if self.verified is None:
+                self.verified = (d, attrs, o.frame.frame_id)
+                return None
+            item, fields, number = self.verified
+            if not same_detail(d, item) or attrs != fields:
+                raise ValueError("conflicting disc details")
+            if o.frame.frame_id < number + 2:
+                return None
+            choice, why = assess(SUNBRINGER, d, rules=self.rules, **attrs)
+            if (
+                self.lookup_enabled
+                and self.phase == "DETAIL"
+                and self.slots
+                and self.index < len(self.slots)
+                and d.series not in self.lookup_attempted
+                and why in ("no_criteria", "missing_priority")
+            ):
+                from apps.gear_research import disc_offer
+
+                self.lookup_needed = disc_offer(SUNBRINGER, d, attrs, self.rules)
+                if self.lookup_needed:
+                    self.lookup_attempted.add(d.series)
                     return None
-                if self.verified is None:
-                    self.verified = (d, attrs, o.frame.frame_id)
-                    return None
-                item, fields, number = self.verified
-                if not same_detail(d, item) or attrs != fields:
-                    raise ValueError("conflicting disc details")
-                if o.frame.frame_id < number + 2:
-                    return None
-            choice = evaluate(SUNBRINGER, d, rules=self.rules, **attrs)
-            intentional = rule == "review" or (
-                isinstance(rule, dict)
-                and (
-                    (d.lines == 3 and rule["three"] == "review")
-                    or (rule.get("hold_if") and set(rule["hold_if"]) <= set(attrs.get("subs", [])))
-                )
-            )
-            why = (
-                ("policy_hold" if intentional else "unreadable")
-                if choice == "review"
-                else "criteria"
-            )
             self.audit.append(
                 dict(
                     batch=self.runs,
@@ -493,7 +497,8 @@ class Patrol:
                 )
             )
             if choice == "review":
-                self.needs_review = True
+                self.keep = why in ("off_main_keep", "policy_hold", "variable_main_keep")
+                self.needs_review |= not self.keep
                 return Proposal("back_to_rewards", "escape")
             return Proposal(
                 choice,
@@ -527,7 +532,8 @@ class Patrol:
                     and latest.get("mark_after") is None
                 ):
                     latest.update(mark_after=self.mark, receipt_frame=o.frame.frame_id)
-            self.history.append(self.mark or "review")
+            self.history.append(self.mark or ("keep" if self.keep else "review"))
+            self.keep = False
             self.item = self.mark = self.verified = None
             self.index += 1
             self.phase = "RESULT"

@@ -24,7 +24,7 @@ STATS = ["暴击率", "暴击伤害", "攻击力%", "伤害增加"]
 
 
 def build(main="攻击力%"):
-    return {"cards": {nte.CURSE: {"main": [main], "subs": STATS, "hold_if": []}}}
+    return {"cards": {nte.CURSE: {"main": [main], "subs": STATS, "core": STATS[:2], "hold_if": []}}}
 
 
 def target():
@@ -128,21 +128,21 @@ class Planner(TestCase):
 
     def test_plan_controls_marks_for_both_sets(self):
         policy = build()
-        policy["cards"][nte.BOXER] = dict(main=["防御力%"], subs=STATS, hold_if=[])
+        policy["cards"][nte.BOXER] = dict(main=["防御力%"], subs=STATS, core=STATS[:2], hold_if=[])
         plan = self.planned(policy)
         self.assertEqual(plan.key, nte.GALLERY)
         self.assertIn("advice.cards", self.events[-1]["data"]["rules"])
         item = dict(card(), batch="b", id="i", new=True, equipped=False)
         self.assertEqual(nte.grade(plan, item, "b"), "lock")
-        self.assertEqual(nte.grade(plan, dict(item, set=nte.BOXER), "b"), "discard")
-        self.assertEqual(nte.grade(self.planned(build("光")), item, "b"), "discard")
+        self.assertEqual(nte.grade(plan, dict(item, set=nte.BOXER), "b"), "review")
+        self.assertEqual(nte.grade(self.planned(build("光")), item, "b"), "review")
         self.assertEqual(nte.grade(self.planned(None), item, "b"), "review")
         for changed in (
             dict(mark="lock"),
             dict(equipped=True),
             dict(verified=False),
             dict(batch="old"),
-            dict(subs=STATS[:3]),
+            dict(subs=STATS[:2]),
             dict(set="未知"),
         ):
             self.assertEqual(nte.grade(plan, dict(item, **changed), "b"), "review")
@@ -173,7 +173,9 @@ class Planner(TestCase):
         self.assertIsNone(self.events[-1]["preview"])
         self.assertEqual(self.advisor("adopt")(req)["strategy"], plan)
         self.assertTrue(valid_table(offer_table, offer_table))
-        offer_table[primary]["头部"]["生命值"] = [2, "暴击率", "暴击伤害"]
+        offer_table[primary]["头部"]["生命值"] = dict(
+            core=["暴击率", "暴击伤害"], good=["暴击率", "暴击伤害", "攻击力"]
+        )
         new = self.advisor("adopt", dict(relics=offer_table))(req)["strategy"]
         self.assertEqual(new["screening"]["sets"][primary], "custom")
         view = dict(
@@ -306,7 +308,7 @@ class Planner(TestCase):
         entry.pop("hold_if")
         self.assertEqual(nte.grade(self.planned(policy), item, "b"), "review")
         entry["hold_if"] = []
-        self.assertEqual(nte.grade(self.planned(policy), item, "b"), "discard")
+        self.assertEqual(nte.grade(self.planned(policy), item, "b"), "review")
         for invalid in (["暴击率"], ["攻击力", "攻击力"], ["攻击力%", "未知"], True):
             entry["hold_if"] = invalid
             self.assertFalse(nte.valid_policy(nte.GALLERY, policy))

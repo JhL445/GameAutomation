@@ -80,6 +80,31 @@ def final_meter_review(row):
     )
 
 
+def capacity_review(row):
+    """Only a rejected repeat, with an independent on-screen proof still required."""
+    review = (row.get("external_reviews") or [{}])[-1]
+    pending = row.get("pending") or {}
+    c = row.get("campaign") or {}
+    observed = c.get("observed") or {}
+    return bool(
+        row.get("disposition") == "escalate"
+        and row.get("state") == "review"
+        and row.get("active") == "disc"
+        and row.get("retained")
+        and row.get("farm_pending")
+        and row.get("daily_verified")
+        and pending.get("intent") == "DISC_AGAIN"
+        and (pending.get("receipt") or {}).get("state") == "SENT"
+        and review.get("choice") == "escalate"
+        and review.get("pending") is True
+        and "驱动盘" in review.get("reason", "")
+        and "上限" in review.get("reason", "")
+        and c.get("cost") == 60
+        and observed.get("rounds")
+        and not row.get("capacity_ack")
+    )
+
+
 def check_entries(root, *, ledger=None, retained=None, closed_navigation=None):
     """Under the daily lock, check every writer before any skip or ledger replacement.
 
@@ -108,7 +133,11 @@ def check_entries(root, *, ledger=None, retained=None, closed_navigation=None):
                     and row.get("retained")
                     and row.get("active") == "disc"
                     and row.get("pending")
-                    and (row.get("disposition") == "hold" or final_meter_review(row))
+                    and (
+                        row.get("disposition") == "hold"
+                        or final_meter_review(row)
+                        or capacity_review(row)
+                    )
                 )
             )
             or (

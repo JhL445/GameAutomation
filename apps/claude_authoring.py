@@ -37,11 +37,11 @@ RULES = (
 )
 
 
-def source_hint(game, *, repair=False):
+def source_hint(game, *, repair=False, node=None):
     if repair:
-        from apps.executor_repair import SITES
+        from apps.executor_repair import site_for
 
-        path, symbol = SITES[game].entry
+        path, symbol = site_for(game, node).entry
     else:
         path, symbol = ENTRY[game]
     data = (PROJECT / path).read_bytes()
@@ -138,9 +138,9 @@ def attest(lines, session, receipt, event):
                 tools.add(part["id"])
             elif part["type"] == "tool_result" and part.get("tool_use_id") in tools:
                 if "operations" in event["data"]:
-                    from apps.executor_repair import SITES
+                    from apps.executor_repair import site_for
 
-                    symbol = SITES[event["game"]].entry[1]
+                    symbol = site_for(event["game"], event["data"]["phase"]).entry[1]
                 else:
                     symbol = ENTRY[event["game"]][1]
                 verified |= not part.get("is_error") and symbol.split(".")[-1] in str(
@@ -217,7 +217,7 @@ def request(cfg, game, node, intent, pages, frame, folder, *, repair=None, cance
         if (
             receipt["response"] != {"ref": ref, **answer}
             or receipt["binding"] != event_hash(event)
-            or source_hint(game, repair=repair is not None)[1] != digest
+            or source_hint(game, repair=repair is not None, node=node)[1] != digest
         ):
             raise ValueError("receipt or source changed")
         # The CLI can finish writing its transcript just after Stop.

@@ -51,6 +51,7 @@ class Live:
         self.report = report
         self.counter = Counter()
         self.on_battle_scene = None
+        self.screening_plan = None
 
     def login(self, policy):
         from .nodes import TASKS
@@ -460,14 +461,22 @@ class Live:
         return self.go("teleport", (579, 431), "CLOCK")
 
     def process_drops(self, plan, batch):
+        from dataclasses import replace
+        from apps import gear_research
         from .strategy import GALLERY, TAPES, evaluate, screen_scope
 
         vision = self.s.vision
         require(plan.key in TAPES and batch, "NOT_CASSETTE_STAGE")
         gallery = plan.key == GALLERY
         result_scene = "GALLERY_REWARD" if gallery else "DROPS"
+        advisor = getattr(getattr(self.s, "supervisor", None), "advisor", None)
+        research = gear_research.enabled(advisor, "nte")
+        original = plan
+        cached = getattr(self, "screening_plan", None)
+        if cached and cached[0] == original:
+            plan = cached[1]
         policy = (plan.advice or {}).get("cards")
-        if not policy:
+        if not policy and not research:
             self.report(last_batch=batch, visible_drops=[], unseen_drops="review")
             return {"status": "missing_policy", "items": []}
         if (
@@ -501,10 +510,48 @@ class Live:
             record = dict(new=True, batch=batch, equipped=False)
             record.update(item)
             record["id"] = f"{batch}-{x}"
+            conflict = gallery and item and any(vote and vote != item["set"] for vote in emblems)
+            if research and item and not conflict and not self.s.state.get("pending"):
+                farm = gear_research.card_offer(plan, record, batch)
+                if farm:
+                    rules = dict((plan.advice or {}).get("cards", {}))
+                    ledger = self.s.state.setdefault("gear_lookups", {})
+                    anchor = self.s.pair[-1]
+                    if gear_research.lookup(
+                        advisor,
+                        "nte",
+                        farm,
+                        rules,
+                        ledger,
+                        lambda: self.report(gear_lookups=ledger),
+                        current=lambda: (
+                            not self.s.state.get("pending") and self.s.pair[-1] is anchor
+                        ),
+                    ):
+                        cutoff = time.perf_counter_ns()
+                        require(
+                            self.s.observe(8, expected=("DETAIL",)) == "DETAIL"
+                            and self.s.pair
+                            and len(self.s.pair) == 2
+                            and all(
+                                f.session_id == anchor.session_id and f.captured_ns > cutoff
+                                for f in self.s.pair
+                            )
+                            and self.consensus(vision.cassette) == item
+                            and not self.s.state.get("pending"),
+                            "CHECK_CASSETTE_AFTER_LOOKUP",
+                        )
+                        if rules:
+                            plan = replace(plan, advice=dict(plan.advice or {}, cards=rules))
+                            self.screening_plan = original, plan
             action, reason = evaluate(plan, record, batch)
-            if gallery and item and any(vote and vote != item["set"] for vote in emblems):
+            if conflict:
                 action, reason = "review", "结算图标与详情套装冲突"
-            if action == "review":
+            if action == "review" and reason not in (
+                "副属性达标，异主保留",
+                "外部暂留条件",
+                "主属性匹配且两条有效，保留",
+            ):
                 from apps.learning import skipped_item
 
                 skipped_item("drops", self.s.pair[-1], "DETAIL", reason, record.get("set"))

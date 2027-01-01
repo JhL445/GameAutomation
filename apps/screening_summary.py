@@ -25,17 +25,29 @@ def action_rows(run):
             continue
         main = "  ".join(f"{k} {'/'.join(v)}" for k, v in rule["main"].items())
         text = f"{main} · 核心 {'/'.join(rule['core'])} · 有效 {'/'.join(rule['good'])}"
-        text += " · 三条" + ("暂留" if rule["three"] == "review" else "标弃")
+        text += " · 三条全有效 / 四条至少两有效且含核心 · 可变主属性匹配且两有效至少保留"
         if rule.get("hold_if"):
             text += " · 保护 " + "/".join(rule["hold_if"])
         rows.append((names.get(name, name), text))
+    for name, lookup in plan.get("lookups", {}).items():
+        rows.append((f"{name} 补查", lookup.get("source") or "未核实，保留"))
+    recycle = run.get("disc_recycle")
+    if recycle:
+        text = (
+            f"已核实拆解 {recycle['count']} 张已弃置盘"
+            if recycle.get("state") == "verified"
+            else "拆解未核实，禁止重发"
+        )
+        rows.append(("巡防满仓", text))
     items = list(run.get("disc_audit", []))
     for batch in run.get("artifact_audit", {}).values():
         items.extend(batch)
     counts = Counter()
     for item in items:
         confirmed = item.get("mark_after")
-        if confirmed in ("discard", "lock"):
+        if item.get("reason") == "leave_unlocked":
+            counts["不锁定"] += 1
+        elif confirmed in ("discard", "lock"):
             counts["核实标弃" if confirmed == "discard" else "核实锁定"] += 1
         else:
             counts[{"review": "暂留", "existing": "原有标记"}.get(item["decision"], "待核实")] += 1
@@ -70,15 +82,14 @@ def cassette_rows(day):
         if not row.get("main"):
             rows.append((name, row.get("review") or "没有该套规则，保留待查"))
             continue
-        hold = "、".join(row.get("hold_if", [])) or (
-            "无" if "hold_if" in row else "异主双暴" if "screening_scope" in day else "旧记录未指定"
-        )
+        core = "、".join(row.get("core", [])) or "未指定，四条暂留"
+        hold = "、".join(row.get("hold_if", [])) or "无"
         rows.append(
             (
                 name,
                 (
-                    f"主属性 {'、'.join(row['main'])} · 四条全中锁定 {'、'.join(row['subs'])}"
-                    f" · 暂留条件 {hold} · 其余已知标弃"
+                    f"主属性 {'、'.join(row['main'])} · 有效 {'、'.join(row['subs'])}"
+                    f" · 三有效 / 四条至少两有效且含核心 {core} · 主属性匹配且两有效保留 · 额外保护 {hold}"
                 ),
             )
         )
@@ -127,12 +138,14 @@ def relic_rows(data):
                 continue
             for main, spec in mains.items():
                 if isinstance(spec, dict) and spec.get("effective"):
-                    suffix = "含预告" if spec.get("include_preview") else "仅激活"
+                    suffix = "仅初始 · 核心 " + "/".join(spec.get("core", []))
+                    if slot not in ("头部", "手部"):
+                        suffix += " · 主属性匹配且两有效保留"
                     rows.append(
                         (
                             f"{slot} · {main}",
                             (
-                                f"命中 {spec.get('lock_min')} 条锁定 · "
+                                f"三有效 / 四条至少两有效且含核心 · "
                                 f"{'、'.join(spec['effective'])} · {suffix}"
                             ),
                         )
@@ -146,10 +159,16 @@ def relic_rows(data):
             reason = {
                 "known_type_unmatched": "主属性不匹配",
                 "excluded_main": "排除主属性",
+                "variable_main_keep": "可变主属性匹配且至少两条有效，保留",
                 "weekly_outside_target": "周本非目标套",
+                "off_main_keep": "副属性达标，主属性不符保留",
+                "three_effective": "初始三条全有效",
+                "priority_covered": "最高优先属性齐备",
+                "priority_missing": "缺最高优先属性",
+                "insufficient_effective": "有效词条不足",
             }.get(row["reason"], row["reason"])
             if row.get("hits") is not None:
-                reason = f"命中 {row['hits']} 条"
+                reason = f"{reason} · 命中 {row['hits']} 条"
             rows.append(
                 (
                     f"{i}–{j} · {label}",

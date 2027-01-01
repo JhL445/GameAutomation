@@ -11,7 +11,7 @@ description: 在 GameAutomation 中开发、排查或复盘异环（NTE、Nevern
 
 正式每日进城确认大世界后、签到前检查邮箱。只点全部领取，灰色即返回，禁删除。
 
-优先目标推荐卡带本。候选不足时查公开攻略，用 advice.route 补充副本、套装和来源。选本时在 advice.cards 分别给主套和伴生套的主副词条，伴生套独立评估。主属性合格且四条全有效才锁。明确 hold_if 暂留条件，考虑异主双暴，无例外填空列表。剩余已知标弃，缺证写 review 和原因。
+优先目标推荐卡带本。候选不足时查公开攻略，用 advice.route 补充副本、套装和来源。选本时在 advice.cards 分别给主套和伴生套的主副词条，伴生套独立评估。给有效副属性和最高优先组合 core。锁定须主属性符合，初始三条全有效或四条至少两有效且覆盖全部最高优先属性。主属性不符但副属性达标时保留。可变主属性匹配且至少两条有效时保留。额外保护用 hold_if，无例外填空列表。剩余已知标弃，缺证写 review 和原因。
 
 启动器明确提示更新时依授权更新一次，等开始游戏。首登连续重连满 60 秒且无未决时才考虑重启，限自启实例，最多三次。入场后断线等恢复。公告逐层关闭，按 direct_navigation 裁定合法出口，月卡回执另核。
 
@@ -93,3 +93,7 @@ python -B -m unittest tests.test_nte_growth tests.test_nte_navigation tests.test
 半透明手机里的感叹号和活动列表的 NEW 是页面线索。先排除弹窗、战斗与城市界面，原读图无命中时才用图标补判。领取、送礼、补充体力仍核原图与账本。见[六款游戏角标回放](../../docs/Navigation-Badges.md)。
 
 [战后方向纠偏](../../docs/Reward-Tracking.md) · [角色编队与切人](../../docs/Combat-Routines.md)
+
+## 掉落筛选与补查
+
+按[装备筛选规则](../../docs/Equipment-Screening.md)核对本轮有效词条及优先组合。缺套装策略时按套补查，核实本次联网来源后交还 LA。交还后复核同一件装备，证据不足保持原样。改动后运行 `python -B -m unittest tests.test_gear_priority tests.test_gear_research`。

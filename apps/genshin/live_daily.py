@@ -205,9 +205,11 @@ class Session:
             advice = data.get("advice") or {}
             from apps.gear_advice import artifacts
 
+            suggestion = data["suggestion"]
+            fallback = suggestion["stage"] if suggestion.get("kind") == "artifact" else None
             r["screening"] = dict(
                 target=data["name"],
-                stage=advice.get("artifact"),
+                stage=advice.get("artifact") or fallback,
                 schema=artifacts(data),
                 source=data["origin"],
                 rules=advice.get("artifacts", {}),

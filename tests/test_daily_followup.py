@@ -228,4 +228,6 @@ class Resin(TestCase):
         self.assertEqual(decide([view, view], rules)[0], "lock")
         self.assertEqual(decide([view, None], rules)[0], "review")
         other = dict(item, main="hp%"), view[1]
-        self.assertEqual(decide([other, other], rules), ("review", "missing_action"))
+        self.assertEqual(decide([other, other], rules), ("review", "off_main_keep"))
+        poor = dict(item, subs=["def", "hp", "er", "em"]), view[1]
+        self.assertEqual(decide([poor, poor], rules), ("review", "variable_main_keep"))

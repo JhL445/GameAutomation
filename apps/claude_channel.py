@@ -107,6 +107,29 @@ def validate_event(event):
     return body
 
 
+def reason_limit(event):
+    """Allow longer citations only for data-only set research."""
+    data = event.get("data") or {}
+    farm = data.get("farm")
+    if (
+        event.get("kind") == "plan"
+        and event.get("game") in ("starrail", "zzz", "nte")
+        and isinstance(farm, dict)
+        and farm.get("lookup") is True
+    ):
+        return 1024
+    if (
+        event.get("kind") == "training"
+        and event.get("game") == "genshin"
+        and data.get("scope") == "advice_only"
+        and isinstance(farm, dict)
+        and farm.get("gear") == "artifacts"
+        and farm.get("lookup") is True
+    ):
+        return 1024
+    return 240
+
+
 def validate_answer(event, answer):
     validate_event(event)
     if "kind" in event:
@@ -151,7 +174,7 @@ def validate_answer(event, answer):
             or answer["choice"] not in event["options"]
             or not isinstance(reason, str)
             or not reason.isprintable()
-            or not 1 <= len(reason.strip()) <= 240
+            or not 1 <= len(reason.strip()) <= reason_limit(event)
             or (event["kind"] == "plan" and scene is not None)
             or (event["kind"] == "training" and scene != SCENE)
             or (

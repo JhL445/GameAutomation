@@ -154,8 +154,7 @@ class Adapter:
                     obs.issues.append("unverified_disc_identity")
                     return
                 facts["disc"] = asdict(disc)
-                inspect_three = disc.series in getattr(self.patrol, "inspect_three", ())
-                if disc.mark == "new" and (disc.lines == 4 or inspect_three):
+                if disc.mark == "new":
                     facts["attributes"] = await asyncio.to_thread(
                         self.patrol.attributes, im, full=True
                     )
@@ -201,6 +200,12 @@ class Adapter:
                         or slots != list(range(len(slots)))
                     ):
                         obs.issues.append("disc_slots_unverified")
+                        if (
+                            0 < len(slots) < 8
+                            and slots == list(range(len(slots)))
+                            and self.patrol.finish_only(im)
+                        ):
+                            facts["finish_only_drops"] = slots
                     else:
                         facts["drops"] = slots
             return

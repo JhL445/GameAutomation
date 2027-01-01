@@ -242,33 +242,43 @@ def evaluate(plan, item, batch):
         or not valid_policy(plan.key, plan.advice)
     ):
         return "review", "未核实本批新掉落、详情或策略范围"
-    rule = (plan.advice or {}).get("cards", {}).get(item["set"])
-    if not rule:
-        return "review", "该套装缺规则"
-    if "review" in rule:
-        return "review", rule["review"]
     main, subs = item.get("main"), item.get("subs")
     if not isinstance(main, str) or main not in MAINS:
         return "review", "主属性未识别"
     if (
         not isinstance(subs, (list, tuple))
-        or len(subs) != 4
+        or len(subs) not in (3, 4)
         or not all(isinstance(x, str) and x in SUBS for x in subs)
-        or len(set(subs)) != 4
+        or len(set(subs)) != len(subs)
     ):
         return "review", "副属性不完整或冲突"
-    hits = len(set(subs).intersection(rule["subs"]))
-    accepted = main in rule["main"]
-    if accepted and hits == 4:
-        return "lock", "主属性匹配，四条全有效"
-    # Old plans never told LA whether an off-main double crit was intentional.
-    # Explicit hold_if=[] opts into strict screening. A hold never grants a lock.
-    hold = rule.get("hold_if", [] if accepted else ["暴击率", "暴击伤害"])
-    if hold and set(hold) <= set(subs):
-        return "review", (
-            "外部暂留条件" if "hold_if" in rule else "旧规则未明确异主双暴"
-        ) + " " + "、".join(hold)
-    return "discard", ("主属性不匹配" if not accepted else f"有效副属性 {hits}/4")
+    rule = (plan.advice or {}).get("cards", {}).get(item["set"])
+    if not rule:
+        return "review", "该套装缺规则"
+    if "review" in rule:
+        return "review", rule["review"]
+    from apps.gear_advice import screen_initial
+
+    action, why = screen_initial(
+        main,
+        subs,
+        matched=main in rule["main"],
+        good=rule["subs"],
+        core=rule.get("core"),
+        distinct_main=False,
+        fixed=False,
+        hold=rule.get("hold_if"),
+    )
+    return action, {
+        "variable_main_keep": "主属性匹配且两条有效，保留",
+        "policy_hold": "外部暂留条件",
+        "missing_priority": "缺少最高优先属性，暂留",
+        "priority_missing": "最高优先属性未齐",
+        "off_main_keep": "副属性达标，异主保留",
+        "three_effective": "三条全有效",
+        "priority_covered": "有效且命中最高优先组合",
+        "insufficient_effective": "有效副属性不足",
+    }.get(why, why)
 
 
 def grade(plan, item, batch):
@@ -276,11 +286,9 @@ def grade(plan, item, batch):
 
 
 def screen_scope(plan):
-    cards = (plan.advice or {}).get("cards", {})
+    rules = (plan.advice or {}).get("cards", {})
     return {
-        name: (
-            "missing" if name not in cards else "review" if "review" in cards[name] else "active"
-        )
+        name: "active" if rules.get(name, {}).get("subs") else "review"
         for name in TAPES.get(plan.key, ())
     }
 

@@ -151,7 +151,19 @@ def queue(thread, message, *, resume=False):
     )
 
 
+def is_gear_lookup(req):
+    farm = req.get("farm")
+    return (
+        req.get("kind") == "plan"
+        and req.get("game") in ("starrail", "zzz", "nte")
+        and isinstance(farm, dict)
+        and farm.get("lookup") is True
+    )
+
+
 def plan_choices(req):
+    if is_gear_lookup(req):
+        return ("supplement", "defer")
     plans = tuple(req["candidate"]) if req["game"] in ("zzz", "nte") else ("adopt",)
     if req["game"] == "starrail" and req.get("candidate", {}).get("weekly_allocation"):
         plans += ("weekly_then_cavern",)
@@ -195,11 +207,13 @@ def validate(req, result):
     choice, scene, reason = result["choice"], result["scene"], result["reason"]
     if (
         not isinstance(reason, str)
-        or not 1 <= len(reason.strip()) <= 240
+        or not 1 <= len(reason.strip()) <= (1024 if is_gear_lookup(req) else 240)
         or not reason.isprintable()
     ):
         raise ValueError("invalid reason")
     if req["kind"] == "plan":
+        if is_gear_lookup(req) and choice == "supplement" and "advice" not in result:
+            raise ValueError("missing gear supplement")
         if choice not in plan_choices(req) or scene is not None:
             raise ValueError("invalid strategy selection")
     elif req["kind"] == "review":
@@ -514,6 +528,10 @@ class Terra:
         folder.mkdir(parents=True, exist_ok=False)
         start = time.monotonic()
         timeout = review_window(game, kind, self.mode, self.timeout)
+        if self.mode == "live" and is_gear_lookup(
+            dict(game=game, kind=kind, farm=payload.get("farm"))
+        ):
+            timeout = min(self.timeout, 35)
         if self.provider_name == "Codex L1" and kind == "review" and self.mode == "live":
             timeout = min(self.timeout, 45)
         if (

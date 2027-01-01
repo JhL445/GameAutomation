@@ -253,6 +253,14 @@ def _view(binding, mode):
 class ClaudeControl(Terra):
     provider_name = "Claude"
 
+    def research_gear(self, game, farm):
+        """Optional screening never triggers a second provider or replans the dungeon."""
+        from apps.gear_research import enabled
+
+        if not enabled(self, game, self.mode) or farm.get("lookup") is not True:
+            return None
+        return super()._ask(game, "plan", {"farm": farm, "candidate": {"supplement": farm["key"]}})
+
     def _ask(self, game, kind, payload, image=None, *, recapture=None):
         """One writer per request. A closed timeout can hand off to a new ticket."""
         import os

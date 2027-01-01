@@ -40,7 +40,7 @@ def facts():
     )
 
 
-def panel(*, lock="锁定", discard="标记为弃置", main="攻击力7.0%", extras=()):
+def panel(*, lock="锁定", discard="标记", main="攻击力7.0%", extras=()):
     lines = [
         "示例之杯",
         "空之杯",
@@ -235,9 +235,12 @@ class Artifacts(TestCase):
     def test_immutable_preview_and_reversible_labels(self):
         one = panel()
         self.assertIsNotNone(one)
+        self.assertEqual(set(one[1]), {"lock"})
+        self.assertEqual(set(panel(discard="标记为弃置")[1]), {"lock"})
+        self.assertFalse(verified(one, [one, one], "discard"))
         self.assertEqual(decide([one, one], {"甲套": RULE})[0], "lock")
         poor = panel(main="生命值7.0%")
-        self.assertEqual(decide([poor, poor], {"甲套": RULE})[0], "discard")
+        self.assertEqual(decide([poor, poor], {"甲套": RULE})[:2], ("review", "off_main_keep"))
         self.assertEqual(
             decide([poor, poor], {"甲套": dict(RULE, hold_if=["cr", "cd"])})[0], "review"
         )
@@ -256,7 +259,7 @@ class Artifacts(TestCase):
         from apps.genshin import screening
         from apps.field_routine import Review
 
-        for action in ("lock", "discard", "lost"):
+        for action in ("lock", "leave", "lost"):
             policy = dict(
                 target="角色甲", stage="甲本", schema=artifacts(facts()), rules={"甲套": RULE}
             )
@@ -277,15 +280,11 @@ class Artifacts(TestCase):
                 NS(frame_id=1, session_id="pair", pixels=None),
                 NS(frame_id=2, session_id="pair", pixels=None),
             )
-            main = "生命值7.0%" if action == "discard" else "攻击力7.0%"
-            first = panel(main=main)
-            last = (
-                panel(main=main, discard="取消弃置")
-                if action == "discard"
-                else panel(main=main, lock="取消锁定")
-                if action == "lock"
-                else None
-            )
+            first = panel()
+            last = panel(lock="取消锁定") if action == "lock" else None
+            if action == "leave":
+                first[0]["subs"] = ["def", "def%", "em", "hp"]
+                last = first
             tiles = [Tile(580, "示例之杯", "unmarked")]
             final = [Tile(580, "示例之杯", "lock")] if action == "lock" else tiles
             with (
@@ -307,8 +306,13 @@ class Artifacts(TestCase):
                     inspect_batch(s)
                     inspect_batch(s)
                     self.assertIsNone(report["pending"])
-                    self.assertEqual(s.trace.return_value.send.call_count, 3)
-                    self.assertEqual(report["artifact_audit"]["40"][0]["mark_after"], action)
+                    self.assertEqual(
+                        s.trace.return_value.send.call_count, 3 if action == "lock" else 2
+                    )
+                    row = report["artifact_audit"]["40"][0]
+                    self.assertEqual(row["mark_after"], "lock" if action == "lock" else None)
+                    if action == "leave":
+                        self.assertEqual(row["reason"], "leave_unlocked")
 
     def test_only_unmarked_and_never_unconfirmed_payment(self):
         entries = queue(

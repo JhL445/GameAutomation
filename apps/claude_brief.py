@@ -28,6 +28,10 @@ def _plan(data):
     candidate = data.get("candidate") or {}
     snapshot = data.get("snapshot") or {}
     farm = data.get("farm")
+    if farm and farm.get("lookup") is True:
+        from apps.gear_research import instructions
+
+        return instructions(farm)
     extra = ""
     if farm:
         from apps.farm_advice import instructions

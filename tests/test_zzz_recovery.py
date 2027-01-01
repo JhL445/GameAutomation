@@ -142,25 +142,41 @@ class RoutineTests(TestCase):
     def test_delayed_mark_waits_then_accepts_same_disc_without_resending(self):
         a = patrol()
         d = {"series": "wing", "lines": 3, "mark": "new", "fingerprint": "0000"}
-        for n in (3, 4):
-            o = obs("DISC_DETAIL", n, disc=d)
+        for n in (3, 4, 5, 6):
+            o = obs(
+                "DISC_DETAIL",
+                n,
+                disc=d,
+                attributes=dict(slot=1, main="hp", subs=["hp%", "ap", "def"]),
+            )
             p = propose(a, o)
         self.assertEqual(p.intent, "discard")
         a.confirm(receipt(o))
-        for n in range(5, 9):
-            self.assertIsNone(propose(a, obs("DISC_DETAIL", n, disc=d)))
+        for n in range(7, 11):
+            self.assertIsNone(
+                propose(
+                    a,
+                    obs(
+                        "DISC_DETAIL",
+                        n,
+                        disc=d,
+                        attributes=dict(slot=1, main="hp", subs=["hp%", "ap", "def"]),
+                    ),
+                )
+            )
         self.assertIsNone(a.reason)
-        for n in (9, 10):
+        for n in (11, 12):
             p = propose(a, obs("DISC_DETAIL", n, disc=d | {"mark": "discard"}))
         self.assertEqual(p.intent, "back_to_rewards")
         self.assertFalse(a.controller.history)
 
     def test_no_mark_confirmation_holds_instead_of_leaving(self):
         a = patrol()
-        for n in range(3, 11):
+        for n in range(3, 13):
             o = obs(
                 "DISC_DETAIL",
                 n,
+                attributes=dict(slot=1, main="hp", subs=["hp%", "ap", "def"]),
                 disc={
                     "series": "wing",
                     "lines": 3,
@@ -169,7 +185,7 @@ class RoutineTests(TestCase):
                 },
             )
             p = propose(a, o)
-            if n == 4:
+            if n == 6:
                 a.confirm(receipt(o))
             else:
                 self.assertIsNone(p)

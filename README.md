@@ -12,7 +12,7 @@ GameAutomation 的目标是让 Windows 上的游戏日常任务能在本地完�
 
 **六款游戏的更新**　[白银之城](docs/SilverPalace-Control-Flow.md)增加独立的回放、战斗练习和实验性每日入口。星铁加入[委托领取与自动续派](docs/StarRail-Daily.md#assignments)。菜单识别可过滤 [NEW、红点和角标](docs/Navigation-Badges.md)。动作游戏可按[队伍和角色](docs/Combat-Routines.md)复用连招，并根据[奖励点方向](docs/Reward-Tracking.md)修正移动。
 
-**每日主流程**　[五款游戏的回归记录](docs/Daily-Followup.md)列出每款的改动和待实测步骤。动作游戏分别处理[战斗索敌](docs/Target-Tracking.md)与[战后移动](docs/Tracking-Controller.md)。[装备筛选](docs/Equipment-Screening.md)区分策略保留和识别缺口。阻塞问题按需走[临时纠错](docs/Adaptive-Rules.md#executor-repair)，其他疑点由[学习队列](docs/Continuous-Learning.md)在游戏退出后复核。
+**每日主流程**　[五款游戏的回归记录](docs/Daily-Followup.md)列出每款的改动和待实测步骤。动作游戏分别处理[战斗索敌](docs/Target-Tracking.md)与[战后移动](docs/Tracking-Controller.md)。[装备筛选](docs/Equipment-Screening.md)按培养目标判断初始词条，缺少套装策略时由 Ext Agent 联网补查，LA 核实来源和当前装备后继续。绝区零巡防[满仓清理](docs/Equipment-Screening.md#zzz-recycle)只处理已弃置盘。阻塞问题按需走[临时纠错](docs/Adaptive-Rules.md#executor-repair)，其他疑点由[学习队列](docs/Continuous-Learning.md)在游戏退出后复核。
 
 **外部协助**　[Ext Agent 实机手册](docs/Ext-Agent-Handbook.md)说明何时等待、何时恢复、哪些操作必须先核账。每轮只选一个会话，可使用 [Claude Code](docs/Claude-Control.md) 或 [Terra](docs/Terra.md)。默认由本地 IA 执行。
 
@@ -85,7 +85,7 @@ $py = ".\.venv-capture\Scripts\python.exe"
 
 运行 `& $py -m apps.launcher`，编辑目标游戏的 EXE 路径和显示器。随仓库分发的六份 [YAML](profiles/) 使用示例路径，GUI 的修改保存在本机 `.local/profiles/`。默认使用主屏，也可以为每个游戏选择副屏。4K 全屏截图在内存中转换成 1080p 模型视图，游戏和系统分辨率保持不变。配置完成后先按[只读检查](docs/Ext-Intf.md)核对窗口、分辨率和权限。
 
-**实机操作会占用前台，部分任务会消耗游戏资源或标记装备。** 请先确认游戏规则、安装版本、简体中文界面、[全屏尺寸与输入映射](docs/Ext-Intf.md#primary-4k)和策略适合自己的账号。安装后不会定时启动。请勿上传窗口截图、账号信息、日志或本机配置。诊断和训练文件默认写入本机 `traces/`。可通过[数据目录设置](docs/Trace-Curation.md#本机数据目录)将它们放在仓库外。异环和新版画面识别需要补充本地标定。参阅[运行与隐私](SECURITY.md)。
+**实机操作会占用前台，部分任务会消耗游戏资源或标记装备。** 绝区零正式巡防遇到满仓时可自动分解最多 300 张已弃置驱动盘，操作不可撤销。启动前请检查已有弃置标记。 请先确认游戏规则、安装版本、简体中文界面、[全屏尺寸与输入映射](docs/Ext-Intf.md#primary-4k)和策略适合自己的账号。安装后不会定时启动。请勿上传窗口截图、账号信息、日志或本机配置。诊断和训练文件默认写入本机 `traces/`。可通过[数据目录设置](docs/Trace-Curation.md#本机数据目录)将它们放在仓库外。异环和新版画面识别需要补充本地标定。参阅[运行与隐私](SECURITY.md)。
 
 ## 开发入口
 

@@ -1,4 +1,4 @@
-"""Compact SM handoff for the six executable repair sites.
+"""Compact SM handoff for the registered repair sites.
 
 Keep the controller's state distinct from what an uncertain VP just observed.
 Only the pre-trigger evidence is visible to the author. The LA owns the next pair.
@@ -50,8 +50,16 @@ LEDGER = {
 
 
 def handoff(game, site, fields, recent=()):
+    from apps.executor_repair import EXTRA
+
+    extra = (game, site.node) in EXTRA
     phase = fields.get("phase") if game == "silverpalace" else site.node
-    key = SILVER.get(phase, "daily") if game == "silverpalace" else ANCHORS[game]
+    if extra:
+        key = phase
+    elif game == "silverpalace":
+        key = SILVER.get(phase, "daily")
+    else:
+        key = ANCHORS[game]
     ctx = context(game, "review", {"phase": key})
     if ctx["anchor"] != key:
         raise ValueError("unresolved repair node")
@@ -71,9 +79,9 @@ def handoff(game, site, fields, recent=()):
         "state": key,
         "step": phase,
         "node": card,
-        "goal": GOALS[game],
+        "goal": site.scope if extra else GOALS[game],
         "recent": actions,
-        "ledger": {k: fields[k] for k in LEDGER[game] if k in fields},
+        "ledger": {k: fields[k] for k in (site.ledger if extra else LEDGER[game]) if k in fields},
         "return_to": "LA 核对两个新帧及原生转移条件后只执行一步。SENT 仅表示已发出。",
     }
 

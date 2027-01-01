@@ -136,7 +136,18 @@ def inspect(profile, owner, probe, anchors, report, directory, guard):
                 raise LaunchError("UNVERIFIED", key)
 
 
-def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=None, frames=None):
+def handoff(
+    binding,
+    folder,
+    facts,
+    options,
+    *,
+    mode="live",
+    cancel=None,
+    frame=None,
+    frames=None,
+    supplement=False,
+):
     """Ask only for preferences among observed names. No controls or account fields."""
     from apps.claude_cli import full_access, invoke
     from apps.claude_brief import research_rules
@@ -149,8 +160,20 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
 
     farm = artifacts(facts)
     brief = context("genshin", "plan", {})
-    # Only the parallel planning request may need a public lookup for equipment.
-    req = {"id": uuid4().hex, "expires": time.time() + (88 if farm["stages"] else 55)}
+    if supplement:
+        if (
+            not full_access(binding)
+            or len(options["artifact"]) != 1
+            or options["weapon"]
+            or options["talent"]
+        ):
+            raise ValueError("expected one research-only domain")
+        farm["lookup"] = True
+    # Replays can measure a late model response without authorizing late live input.
+    timeout = 88 if farm["stages"] else 55
+    if supplement:
+        timeout = 75 if mode == "replay" else 35
+    req = {"id": uuid4().hex, "expires": time.time() + timeout}
     choices = {}
     for w, weapon in enumerate(options["weapon"] or [None], 1):
         prefix = f"w{w}" if weapon else ""
@@ -164,9 +187,13 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
     text = (
         "你是唯一的原神 Ext Agent。只处理培养选本，无游戏输入权限。"
         + (research_rules("training") if full_access(binding) else "不调用工具。")
-        + "仅使用本次提升指南首位目标和候选，忽略历史会话中的其他角色、游戏及旧策略。"
-        "按武器 > 天赋 > 圣遗物选组合。武器和天赋都要求有材料缺口且当天确认开放，限时开放不能证明可进。"
-        "只输出单行 JSON，ref 原样回显，scene 填 TRAINING_PLAN，choice 填 choices 中的键或 defer，"
+        + (
+            "仅补本次已核实秘境的规则。"
+            if supplement
+            else "仅使用本次提升指南首位目标和候选，忽略历史会话中的其他角色、游戏及旧策略。"
+            "按武器 > 天赋 > 圣遗物选组合。武器和天赋都要求有材料缺口且当天确认开放，限时开放不能证明可进。"
+        )
+        + "只输出单行 JSON，ref 原样回显，scene 填 TRAINING_PLAN，choice 填 choices 中的键或 defer，"
         "reason 简述优先与备选的原因，不要承诺场次、开放日期或执行结果。"
     )
     payload = {
@@ -215,6 +242,19 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
                 },
             }
         )
+    if supplement and mode == "replay":
+        # Retain a correlation key even when no usable reply gets back to the LA.
+        atomic(
+            folder / "request.json",
+            dict(
+                mode=mode,
+                game="genshin",
+                kind="training",
+                ref="GA-CH-" + req["id"][:12].upper(),
+                timeout_s=timeout,
+                expires=req["expires"],
+            ),
+        )
     answer, stats = exchange(
         binding,
         req,
@@ -234,7 +274,7 @@ def handoff(binding, folder, facts, options, *, mode="live", cancel=None, frame=
     result = {
         "name": facts["name"],
         **choices[answer["choice"]],
-        "reason": answer["reason"][:400],
+        "reason": answer["reason"][: 1024 if supplement else 400],
     }
     if "advice" in answer:
         if not valid_advice(dict(payload, kind="training"), answer["choice"], answer["advice"]):

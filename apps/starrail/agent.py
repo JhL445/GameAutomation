@@ -265,15 +265,7 @@ class ReviewDrops(Task):
         )
         if decision == "KEEP":
             return self._advance(obs, decision)
-        main_excluded = (
-            decision == "MARK_DISCARD"
-            and report.get("reason") in ("excluded_main", "known_type_unmatched")
-            and obs.issues == ["incomplete_substats"]
-        )
-        if (obs.status != "ok" and not main_excluded) or decision not in (
-            "MARK_DISCARD",
-            "MARK_LOCK",
-        ):
+        if obs.status != "ok" or decision not in ("MARK_DISCARD", "MARK_LOCK"):
             return self.stop("遗器观测或策略未核实")
         key = "lock" if decision == "MARK_LOCK" else "discard"
         self.expected[len(self.history) - 1] = key

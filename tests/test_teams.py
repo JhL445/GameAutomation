@@ -14,7 +14,7 @@ class TeamExamplesTest(TestCase):
         sample = case("starrail")
         self.assertEqual(sample["slots"][sample["support_slot"] - 1], sample["target"])
         self.assertEqual(
-            sample["synthetic_drops"], {"速度2": "MARK_LOCK", "效果抵抗4.3%": "MARK_DISCARD"}
+            sample["synthetic_drops"], {"暴击伤害6.4%": "MARK_LOCK", "效果抵抗4.3%": "MARK_DISCARD"}
         )
 
     def test_only_approved_routines_are_listed(self):

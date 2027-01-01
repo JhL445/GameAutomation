@@ -44,6 +44,11 @@ def preferred(target):
     return None
 
 
+def _lock_only(result):
+    # A failed roll threshold is final, with no UI action and no escalation.
+    return ("review", "leave_unlocked") if result[0] == "discard" else result
+
+
 def grade(item, *, rules=None):
     series, slot, main = item.get("set"), item.get("slot"), item.get("main")
     if slot not in SLOTS or not isinstance(main, str):
@@ -53,8 +58,6 @@ def grade(item, *, rules=None):
         return "review", "impossible_main"
     if rules is None and series not in MAINS:
         return "review", "unknown_set"
-    if rules is None and i >= 2 and main not in MAINS[series][i - 2]:
-        return "discard", "wrong_main"
     subs = item.get("subs")
     if (
         not isinstance(subs, list)
@@ -83,25 +86,24 @@ def grade(item, *, rules=None):
             or item["preview"] not in SUBS - stats - {main}
         ):
             return "review", "conflicting_preview"
-        return score(rules.get(series), slot, main, stats, fixed=i < 2)
-    if "preview" not in item:
-        return "review", "unknown_preview"
-    preview = item["preview"]
-    if len(subs) == 3:
-        if not isinstance(preview, str) or preview not in SUBS or preview in stats | {main}:
-            return "review", "missing_fourth"
-        return "discard", "three_initial_lines"
-    if preview is not None:
+        return _lock_only(score(rules.get(series), slot, main, stats, fixed=i < 2))
+    preview = item.get("preview")
+    if preview is not None and (
+        len(stats) != 3 or not isinstance(preview, str) or preview not in SUBS - stats - {main}
+    ):
         return "review", "conflicting_preview"
-    core = {"cr", "cd", "em"}
-    good = core | {"atk%", "er"}
-    if series == "天之美赐":
-        core = {"er", "atk%", "cr"}
-    elif series == "血红之证":
-        core = {"cr", "cd", "atk%"}
-    if core - {main} <= stats <= good:
-        return "lock", "four_effective"
-    return "discard", "not_perfect"
+    from apps.gear_advice import screen_initial
+
+    return _lock_only(
+        screen_initial(
+            main,
+            stats,
+            fixed=i < 2,
+            matched=i < 2 or main in MAINS[series][i - 2],
+            core={"er", "atk%"} if series == "天之美赐" else {"cr", "cd"},
+            good={"cr", "cd", "em", "atk%", "er"},
+        )
+    )
 
 
 def next_step(s):

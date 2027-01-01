@@ -33,8 +33,11 @@ MAINS = {
     "star": {**FIXED, 4: {"cr"}, 5: {"fire", "def%"}, 6: {"def%"}},
     "wing": {**FIXED, 4: {"cr"}, 5: {"fire", "atk%", "pen%"}, 6: {"impact", "regen"}},
 }
-CORE = {"star": {"cr", "cd", "def%"}, "wing": {"cr", "cd", "atk%"}}
-GOOD = {"star": CORE["star"] | {"def", "pen"}, "wing": CORE["wing"] | {"atk", "pen"}}
+CORE = {"star": {"cr", "cd"}, "wing": {"cr", "cd"}}
+GOOD = {
+    "star": CORE["star"] | {"def%", "def", "pen"},
+    "wing": CORE["wing"] | {"atk%", "atk", "pen"},
+}
 KNOWN = set.union(*GOOD.values()) | {"hp", "hp%", "ap"}
 VARIABLE = {
     4: {"hp%", "atk%", "def%", "cr", "cd", "ap"},
@@ -43,9 +46,9 @@ VARIABLE = {
 }
 
 
-def evaluate(plan, disc=None, *, slot=None, main=None, subs=None, rules=None):
+def assess(plan, disc=None, *, slot=None, main=None, subs=None, rules=None):
     if plan.kind == "material":
-        return "skip"
+        return "skip", "material"
     if (
         plan != SUNBRINGER
         or disc is None
@@ -53,35 +56,28 @@ def evaluate(plan, disc=None, *, slot=None, main=None, subs=None, rules=None):
         or disc.series not in MAINS
         or disc.lines not in (3, 4)
     ):
-        return "review"
+        return "review", "unverified_disc"
+    from apps.gear_advice import discs, score
+
+    if rules is None:
+        rules = discs()["preset"]
     rule = rules.get(disc.series) if isinstance(rules, dict) else None
-    if rules is not None and not isinstance(rule, dict):
-        return "review"
-    if disc.lines == 3:
-        if rule and (rule["three"] == "review" or rule.get("hold_if") and not subs):
-            return "review"
-        if not rule or not rule.get("hold_if"):
-            return "discard"
-    if type(slot) is not int or slot not in MAINS[disc.series]:
-        return "review"
-    if main not in FIXED.get(slot, VARIABLE.get(slot, set())):
-        return "review"
-    allowed = rule["main"][str(slot)] if rule and slot > 3 else MAINS[disc.series][slot]
-    if main not in allowed and not (rule and rule.get("hold_if")):
-        return "discard"
     if (
-        not isinstance(subs, (list, tuple))
+        type(slot) is not int
+        or slot not in MAINS[disc.series]
+        or not isinstance(main, str)
+        or main not in FIXED.get(slot, VARIABLE.get(slot, set()))
+        or not isinstance(subs, (list, tuple))
         or len(subs) != disc.lines
-        or not all(isinstance(stat, str) for stat in subs)
+        or not all(isinstance(stat, str) and stat in KNOWN for stat in subs)
         or len(set(subs)) != disc.lines
         or main in subs
-        or not set(subs) <= KNOWN
     ):
-        return "review"
-    if rule:
-        from apps.gear_advice import score
+        return "review", "unreadable"
+    if not isinstance(rule, dict):
+        return "review", "policy_hold" if rule == "review" else "no_criteria"
+    return score(rule, str(slot), main, subs, fixed=slot in FIXED)
 
-        return score(rule, str(slot), main, subs, fixed=slot in FIXED)[0]
-    if CORE[disc.series] - {main} <= set(subs) <= GOOD[disc.series]:
-        return "lock"
-    return "discard"
+
+def evaluate(plan, disc=None, **kwargs):
+    return assess(plan, disc, **kwargs)[0]

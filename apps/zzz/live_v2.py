@@ -29,6 +29,7 @@ from . import vision_policy
 from .controller import reward_source
 from .daily import STATE, installed
 from .monitor import check_entries
+from .retained_patrol import finish_after_capacity
 from .submachines import LocalAgent
 from .supervision import RouteWatch, pending
 
@@ -261,11 +262,9 @@ class Live:
         if route == "disc" and self.campaign:
             agent.controller.rules = self.campaign.run.get("screening", {}).get("rules")
             agent.controller.audit = self.campaign.run.setdefault("disc_audit", [])
-            vp.prepare("zzz").patrol.inspect_three = {
-                key
-                for key, rule in (agent.controller.rules or {}).items()
-                if isinstance(rule, dict) and rule.get("hold_if") and rule["three"] != "review"
-            }
+            from apps.gear_research import enabled
+
+            agent.controller.lookup_enabled = enabled(self.supervisor.advisor, "zzz")
         stats = self.status.setdefault("runs", {}).setdefault(key, {"actions": []})
         self.status["active"] = key
         self.persist()
@@ -366,12 +365,15 @@ class Live:
         from dataclasses import replace
 
         repair = RecoveryLane("zzz")
+        capacity_lane = RecoveryLane("zzz", "disc.result")
         cafe_vision = cafe_valid = None
 
         def audit(kind, **data):
             stats.setdefault("executor_repairs", []).append(dict(kind=kind, **data))
 
         restoring = route in {"daily", "disc"} and bool(stats.get("inherited"))
+        capacity_frame = None
+        previous_slots = None
         if restoring:
             from .resume import restore_agent
             from .retained_patrol import restore
@@ -386,6 +388,19 @@ class Live:
             )
             if route == "disc":
                 agent.controller.audit = saved_audit
+                if self.status.get("check_capacity"):
+                    from .retained_patrol import events
+
+                    row = actions[-1]
+                    rec = events(RUNS, self.status["resumed_from"])[
+                        row["command"]["session_id"], row["frame"]
+                    ]
+                    previous_slots = len(rec["facts"].get("drops", ()))
+                    if self.status.get("capacity_ack"):
+                        from .retained_patrol import rejected_repeat
+
+                        rejected_repeat(agent.controller, previous_slots)
+                        self.campaign.limit = agent.controller.runs
             self.after = max(self.after, end)
             watch.sent(actions[-1]["scene"], actions[-1]["intent"])
             watch.window.node = locator.current
@@ -452,6 +467,151 @@ class Live:
                 continue
             if receipt:
                 validate_after(receipt, before, f)
+            if (
+                route == "disc"
+                and self.campaign
+                and actions
+                and (
+                    (actions[-1]["intent"] == "DISC_AGAIN" and previous_slots)
+                    or (actions[-1]["intent"] == "DISC_TEAM" and not previous_slots)
+                )
+                and not actions[-1].get("capacity_rejected")
+                and not self.status.get("capacity_ack")
+            ):
+                from .retained_patrol import capacity_dialog, rejected_repeat
+
+                known_capacity = capacity_dialog(f.pixels)
+                fallback_pair = None
+                if (
+                    not known_capacity
+                    and self.status.get("check_capacity")
+                    and (actions[-1].get("receipt") or {}).get("state") == "SENT"
+                ):
+                    from apps.repair_sites import capacity_fields, allow_capacity
+
+                    fields = capacity_fields(f.pixels, agent.controller, previous_slots)
+                    if (
+                        fields["right"] == "确定"
+                        and fields["left"] == "前往拆解"
+                        and "驱动盘" in fields["body"]
+                        and "上限" in fields["body"]
+                        and not capacity_lane.attempted
+                        and capacity_lane.start(
+                            self.supervisor.advisor,
+                            f,
+                            fields,
+                            pending=False,
+                            log=audit,
+                            recent=[("DISC_AGAIN", "SENT")],
+                        )
+                    ):
+                        self.after = capacity_lane.trial.cutoff
+                        deadline = time.monotonic() + 12
+                        capacity_frame = None
+                        continue
+                    prior = capacity_lane.prior
+                    if capacity_lane.observe(
+                        f, fields, pending=False, authorize=allow_capacity, log=audit
+                    ):
+                        fallback_pair = prior[0]
+                    elif capacity_lane.trial:
+                        continue
+                if known_capacity or fallback_pair is not None:
+                    first, capacity_frame = fallback_pair or capacity_frame, f
+                    marker = SimpleNamespace(
+                        node="disc.result" if previous_slots else "disc.team",
+                        status="capacity",
+                        reason="disc_inventory_full",
+                        attempts=0,
+                    )
+                    if (
+                        first is None
+                        or first.session_id != f.session_id
+                        or first.frame_id + 1 != f.frame_id
+                        or not 0 < f.captured_ns - first.captured_ns <= 2_500_000_000
+                    ):
+                        log.record(item, marker, detour="capacity_proof", proof_frame=f.frame_id)
+                        continue
+                    log.begin(item, marker)
+                    # A fallback agent's acknowledgement is not permission to dismantle.
+                    # Only the exact double-frame capacity gate can enter this detour.
+                    if (
+                        self.status.get("mode") == "production"
+                        and fallback_pair is None
+                        and not self.campaign.run.get("disc_recycle")
+                    ):
+                        from .recycle import run as recycle
+
+                        recycle(
+                            self,
+                            stream,
+                            ctrl,
+                            log,
+                            marker,
+                            item,
+                            actions[-1],
+                            agent.controller,
+                            previous_slots,
+                            check_window,
+                        )
+                        agent.previous = agent.offer = None
+                        capacity_frame = None
+                        self.status.pop("check_capacity", None)
+                        locator.resume_observation()
+                        watch = RouteWatch(self.supervisor, agent)
+                        watch.preflight = False
+                        deadline = time.monotonic() + 130
+                        continue
+                    if not previous_slots:
+                        raise LaunchError("DISC_FULL", "清理后再次满仓，禁止再次提交")
+                    rejected_repeat(agent.controller, previous_slots)
+                    cmd = Command.for_frame(f, "click_element", (1127, 623, 1135, 631))
+                    cmd.point(f)
+                    ack = self.status["capacity_ack"] = dict(
+                        pair=first.frame_id, frame=f.frame_id, command=asdict(cmd)
+                    )
+                    self.persist()
+                    self.check()
+                    sent = ctrl.perform(f, cmd)
+                    ack["receipt"] = asdict(sent)
+                    log.record(
+                        item,
+                        marker,
+                        detour="capacity_ack",
+                        basis=first.frame_id,
+                        command=ack["command"],
+                        receipt=ack["receipt"],
+                    )
+                    if sent.state != "SENT":
+                        self.persist()
+                        raise LaunchError("UNCONFIRMED", "容量提示未确认，不重发或再次挑战")
+                    self.campaign.limit = agent.controller.runs
+                    self.campaign.run["stop_reason"] = "disc_inventory_full"
+                    self.after = sent.completed_ns
+                    agent.previous = None
+                    self.persist()
+                    print("disc inventory full, verifying prior result", flush=True)
+                    continue
+                capacity_frame = None
+                if self.status.get("check_capacity"):
+                    raise LaunchError("RESUME_UNVERIFIED", "未匹配驱动盘上限提示")
+            if (
+                route == "disc"
+                and self.status.get("capacity_ack")
+                and finish_after_capacity(o, agent.controller, self.status["capacity_ack"])
+            ):
+                # All marks and the full-inventory acknowledgement have receipts.
+                # This observation permits exit only, with the original drops and no debit.
+                from visual_processing.levels.confidence import Confidence
+
+                o = replace(
+                    o,
+                    issues=[],
+                    confidence=Confidence(),
+                    facts={**o.facts, "drops": o.facts["finish_only_drops"]},
+                )
+                o.confidence.finish(o)
+                item = replace(item, observation=o, decision=vision_policy.decide(o))
             if watch.window.gate.delegation is None:
                 watch.window.enable(ctrl)
             window = watch.window
@@ -706,6 +866,43 @@ class Live:
             prior = agent.previous
             expected_at_read = watch.expected if self.supervisor.incidents else ()
             proposal = agent.observe(o, loc)
+            if route == "disc" and agent.controller.lookup_needed:
+                from apps.gear_research import lookup
+                from .build import SUNBRINGER
+
+                patrol = agent.controller
+                farm, patrol.lookup_needed = patrol.lookup_needed, None
+                run = self.campaign.run
+                # A pending navigation to this exact slot is expected. No mark or payment may be pending.
+                inspection = self.status.get("pending") or {}
+                if (
+                    not restoring
+                    and receipt
+                    and inspection.get("intent") == f"inspect_{patrol.index}"
+                    and inspection.get("frame") == receipt.frame_id
+                    and receipt.state == "SENT"
+                    and self.campaign.selection.plan == SUNBRINGER
+                    and not patrol.mark
+                ):
+                    lookup(
+                        self.supervisor.advisor,
+                        "zzz",
+                        farm,
+                        patrol.rules,
+                        run.setdefault("gear_lookups", {}),
+                        self.publish_incidents,
+                        current=lambda: (
+                            self.campaign.selection.plan == SUNBRINGER
+                            and run["screening"]["rules"] is patrol.rules
+                            and self.status.get("pending") is inspection
+                        ),
+                    )
+                # Keep Patrol.verified as the identity anchor. LocalAgent must confirm a new pair.
+                log.record(item, loc, detour="disc_criteria_lookup")
+                agent.previous = agent.offer = None
+                self.after = time.perf_counter_ns()
+                deadline = time.monotonic() + 12
+                continue
             if (
                 route == "daily"
                 and proposal
@@ -748,6 +945,13 @@ class Live:
                         publish([row])
                         self.supervisor.changed()
             handling = {"proposal": asdict(proposal) if proposal else None}
+            if (
+                route == "disc"
+                and proposal
+                and proposal.intent == "back_to_rewards"
+                and agent.controller.keep
+            ):
+                handling["intentional_keep"] = True
             if route == "daily" and getattr(agent.controller, "feedback", None):
                 feedback = agent.controller.feedback
                 agent.controller.feedback = None
@@ -1017,6 +1221,8 @@ class Live:
             self.status["pending"] = row
             if proposal.intent in ("DISC_TEAM", "DISC_AGAIN", "YIXUAN_TEAM"):
                 self.status["farm_pending"] = True
+            if proposal.intent == "DISC_AGAIN":
+                previous_slots = len(o.facts["drops"])
             self.prepare(row)
             try:
                 receipt = ctrl.perform(f, command)

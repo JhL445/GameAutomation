@@ -118,6 +118,44 @@ class UsageTests(TestCase):
         with self.assertRaises(ValueError):
             measure([self.request, use, self.answer], "bound", self.receipts)
 
+    def test_citation_must_match_successful_web_result_in_this_request(self):
+        url = "https://example.org/123"
+        use = self.entry(
+            "assistant",
+            [
+                {
+                    "type": "tool_use",
+                    "name": "WebSearch",
+                    "id": "query",
+                    "input": {"query": "private"},
+                },
+            ],
+        )
+        for text, error, expected in [
+            (url, True, False),
+            (url + "4", False, False),
+            ("[" + url + "]", False, True),
+        ]:
+            result = self.entry(
+                "user",
+                [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": "query",
+                        "content": text,
+                        "is_error": error,
+                    }
+                ],
+            )
+            row = measure(
+                [self.request, use, result, self.answer],
+                "bound",
+                self.receipts,
+                citations={self.ref: url},
+            )[self.ref]
+            self.assertEqual(row["source_matched"], expected)
+            self.assertNotIn(url, str(row))
+
     def test_only_correlated_native_tool_announcement_is_not_an_interruption(self):
         request = json.dumps(dict(json.loads(self.request), promptId="p"))
         search = self.entry(

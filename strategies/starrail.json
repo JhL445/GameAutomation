@@ -1,5 +1,5 @@
 {
-  "revision": "hsr-example-v1",
+  "revision": "hsr-example-v2",
   "stage": "密伶之径·侵蚀隧洞",
   "difficulty": "VI",
   "target": "示例目标",
@@ -11,27 +11,31 @@
       "头部": {
         "生命值": {
           "effective": ["暴击率", "暴击伤害", "速度"],
-          "lock_min": 3,
-          "include_preview": true
+          "core": ["暴击率", "暴击伤害"],
+          "lock_min": 2,
+          "include_preview": false
         }
       },
       "手部": {
         "攻击力": {
           "effective": ["暴击率", "暴击伤害", "速度"],
-          "lock_min": 3,
-          "include_preview": true
+          "core": ["暴击率", "暴击伤害"],
+          "lock_min": 2,
+          "include_preview": false
         }
       },
       "躯干": {
         "暴击伤害": {
           "effective": ["暴击率", "速度"],
+          "core": ["暴击率"],
           "lock_min": 2,
-          "include_preview": true
+          "include_preview": false
         },
         "暴击率": {
           "effective": ["暴击伤害", "速度"],
+          "core": ["暴击伤害"],
           "lock_min": 2,
-          "include_preview": true
+          "include_preview": false
         },
         "生命值百分比": "MARK_DISCARD",
         "治疗量加成": "MARK_DISCARD"
@@ -39,8 +43,9 @@
       "脚部": {
         "速度": {
           "effective": ["暴击率", "暴击伤害"],
+          "core": ["暴击率", "暴击伤害"],
           "lock_min": 2,
-          "include_preview": true
+          "include_preview": false
         },
         "防御力百分比": "MARK_DISCARD",
         "生命值百分比": "MARK_DISCARD",
@@ -51,45 +56,52 @@
       "头部": {
         "生命值": {
           "effective": ["暴击率", "暴击伤害", "速度", "攻击力百分比"],
-          "lock_min": 3,
-          "include_preview": true
+          "core": ["暴击率", "暴击伤害"],
+          "lock_min": 2,
+          "include_preview": false
         }
       },
       "手部": {
         "攻击力": {
           "effective": ["暴击率", "暴击伤害", "速度", "攻击力百分比"],
-          "lock_min": 3,
-          "include_preview": true
+          "core": ["暴击率", "暴击伤害"],
+          "lock_min": 2,
+          "include_preview": false
         }
       },
       "躯干": {
         "治疗量加成": "MARK_DISCARD",
         "暴击率": {
           "effective": ["暴击伤害", "攻击力百分比", "速度"],
-          "lock_min": 3,
-          "include_preview": true
+          "core": ["暴击伤害"],
+          "lock_min": 2,
+          "include_preview": false
         },
         "暴击伤害": {
           "effective": ["暴击率", "攻击力百分比", "速度"],
-          "lock_min": 3,
-          "include_preview": true
+          "core": ["暴击率"],
+          "lock_min": 2,
+          "include_preview": false
         },
         "攻击力百分比": {
           "effective": ["暴击率", "暴击伤害", "速度"],
-          "lock_min": 3,
-          "include_preview": true
+          "core": ["暴击率", "暴击伤害"],
+          "lock_min": 2,
+          "include_preview": false
         }
       },
       "脚部": {
         "速度": {
           "effective": ["暴击率", "暴击伤害", "攻击力百分比"],
-          "lock_min": 3,
-          "include_preview": true
+          "core": ["暴击率", "暴击伤害"],
+          "lock_min": 2,
+          "include_preview": false
         },
         "攻击力百分比": {
           "effective": ["暴击率", "暴击伤害", "速度"],
-          "lock_min": 3,
-          "include_preview": true
+          "core": ["暴击率", "暴击伤害"],
+          "lock_min": 2,
+          "include_preview": false
         },
         "生命值百分比": "MARK_DISCARD",
         "防御力百分比": "MARK_DISCARD"

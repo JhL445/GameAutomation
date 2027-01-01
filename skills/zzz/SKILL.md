@@ -9,7 +9,7 @@ description: 在 GameAutomation 中开发、排查或复盘绝区零（ZZZ）的
 
 ## Ext Agent 常驻规则
 
-登录选区域巡防时一并提交 advice.discs，主套和伴生套分别给标准、确认预设或指定暂留。三词条是否保留单列，保护条件需要实读对应词条。只认回读的标记。
+登录选区域巡防时一并提交 advice.discs，主套和伴生套分别给标准、确认预设或指定暂留。给有效副属性和最高优先组合 core。正式巡防满仓只交 LA 专用流程拆已弃置盘。只认回读的标记。
 
 每日入场后从大世界按字母 O 检查免费签到，联网核对当期名称和日期。F1 庆典邀约不能证明没有签到。检查游戏内邮箱，点击全部领取，空或已领即返回。严禁删除。
 
@@ -67,3 +67,7 @@ python -B -m unittest tests.test_zzz_campaign tests.test_zzz_recovery tests.test
 ## 菜单角标与核验
 
 训练和日常页签的黄色 NEW! 可随扫光变白。只修正标题匹配，档位红标、绿线、完成勾和领取弹窗仍逐项核对。见[六款游戏角标回放](../../docs/Navigation-Badges.md)。
+
+## 掉落筛选与补查
+
+按[装备筛选规则](../../docs/Equipment-Screening.md)核对本轮有效词条及优先组合。缺套装策略时按套补查，核实本次联网来源后交还 LA。交还后复核同一件装备，证据不足保持原样。改动后运行 `python -B -m unittest tests.test_gear_priority tests.test_gear_research`。

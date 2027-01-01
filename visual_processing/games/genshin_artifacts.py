@@ -91,11 +91,8 @@ STATS = {
 }
 MARKS = {
     "锁定": "lock",
-    "标记为弃置": "discard",
     "取消锁定": "unlock",
     "解除锁定": "unlock",
-    "取消弃置": "unmark",
-    "取消弃置标记": "unmark",
 }
 
 
@@ -106,7 +103,7 @@ def parse_detail(rows, title, series):
     if (
         texts.count(title) != 1
         or texts.count("+0") != 1
-        or any(re.search("已装备|装备中|分解|销毁|强化至|是否", s) for s in texts)
+        or any(re.search("已装备|装备中|分解|销毁|强化至|是否|取消弃置", s) for s in texts)
     ):
         return None
     parts = [s for s in texts if s in slots]
@@ -117,9 +114,8 @@ def parse_detail(rows, title, series):
     if len(actions) != sum(s in MARKS for s in texts):
         return None
     mark = {
-        frozenset(("lock", "discard")): "new",
-        frozenset(("unlock", "discard")): "lock",
-        frozenset(("unmark", "lock")): "discard",
+        frozenset(("lock",)): "new",
+        frozenset(("unlock",)): "lock",
     }.get(frozenset(actions))
     if not mark:
         return None
@@ -151,7 +147,7 @@ def parse_detail(rows, title, series):
         "mark": mark,
         "verified": True,
         "equipped": False,
-    }, actions
+    }, (actions if mark == "new" else {})
 
 
 def panel_origin(image):

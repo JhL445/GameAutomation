@@ -216,7 +216,7 @@ class DropsTest(TestCase):
             main="暴击伤害10.3%",
             level=0,
             stars=5,
-            active_lines=3,
+            active_lines=4,
             substats=["防御力16", "暴击率3.2%", "效果抵抗3.8%", "速度2"],
             set_verified=True,
             mark="none",
@@ -249,7 +249,7 @@ class DropsTest(TestCase):
         self.assertIsNone(again.command)
         self.assertEqual(again.intent, "REVIEW")
 
-    def test_excluded_main_does_not_require_substats_or_allow_other_ambiguity(self):
+    def test_excluded_main_and_missing_stats_never_allow_a_mark(self):
         for issue in ("incomplete_substats", "incomplete_relic", "unverified_set"):
             task = ReviewDrops(
                 self.strategy, target=self.strategy["target"], origin="侵蚀隧洞", feedback_dir=None
@@ -260,9 +260,8 @@ class DropsTest(TestCase):
             )
             item.issues.append(issue)
             step = task.step(item)
-            self.assertEqual(
-                step.intent, "MARK_DISCARD" if issue == "incomplete_substats" else "REVIEW"
-            )
+            self.assertEqual(step.intent, "CLOSE_DROPS")
+            self.assertEqual(task.history[-1]["decision"], "KEEP")
 
     def test_reject_already_marked_or_unverified_grids(self):
         for change in (dict(marks=["lock"]), dict(gold_drops=2), dict(success=False)):
